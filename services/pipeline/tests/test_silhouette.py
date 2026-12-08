@@ -28,10 +28,10 @@ from forms_pipeline.config import Settings
 from forms_pipeline.extraction.measure import SLICE_FRACTIONS, extract_measurements
 from forms_pipeline.jobs.runner import ScanInfo
 from forms_pipeline.reconstruct import BundleValidationError, ReconstructionQualityError
+from forms_pipeline.reconstruct.anterior import FOOT_CONE_DEG, SOURCE_FOOT_CONE_EDGE
 from forms_pipeline.reconstruct.handler import handle_reconstructing
 from forms_pipeline.reconstruct.silhouette import (
     View,
-    anterior_world,
     fit_ellipse,
     leg_component,
     project,
@@ -471,23 +471,17 @@ def test_artifacts_record_the_reconstruction() -> None:
     assert np.allclose(art["axis_point_m"][::2], LEG_BASE_XZ, atol=0.02)
 
 
-def test_anterior_world_points_from_the_axis_toward_the_stations() -> None:
+def test_anterior_world_is_the_station_front_bounded_by_the_foot() -> None:
     art = clean_result(0.0).artifacts
     front = np.array(art["anterior_world"])
     assert np.linalg.norm(front) == pytest.approx(1.0, abs=1e-9)
     assert front @ np.array(art["axis_direction"]) == pytest.approx(0.0, abs=1e-9)
-    # Stations sit symmetrically about the leg's front, leg-local (and world) +z.
-    assert np.degrees(np.arccos(front[2])) < 3.0
-
-
-def test_anterior_world_is_withheld_when_the_cameras_have_no_front() -> None:
-    frame = (np.array([1.0, 0.0, 0.0]), np.array([0.0, 0.0, -1.0]), np.array([0.0, 1.0, 0.0]))
-    ring = np.linspace(0.0, 2 * np.pi, 8, endpoint=False)
-    around = np.column_stack([np.sin(ring), np.full_like(ring, 0.3), np.cos(ring)])
-    assert anterior_world(around, np.zeros(3), frame) is None
-    assert anterior_world(around[[7, 0, 1]], np.zeros(3), frame) == pytest.approx(
-        [0.0, 0.0, 1.0], abs=1e-9
-    )
+    # Stations sit symmetrically about the leg's front (leg-local and world +z), but
+    # this leg's foot is turned by ELLIPSE_ANGLE_RAD (20 degrees, a toe-out), beyond the
+    # foot cone: the front is the cone's edge, 5 degrees off.
+    assert art["anterior_source"] == SOURCE_FOOT_CONE_EDGE
+    assert art["anterior_camera_disagreement_deg"] == pytest.approx(20.0, abs=3.0)
+    assert np.degrees(np.arccos(front[2])) == pytest.approx(20.0 - FOOT_CONE_DEG, abs=3.0)
 
 
 # --- body-pose joints ------------------------------------------------------------------

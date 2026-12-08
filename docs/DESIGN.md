@@ -642,15 +642,34 @@ code-CAD port when volume justifies it.
    guarantee that: on a near-round section they are ill-conditioned and can turn
    up to 90 degrees, swapping OW and OD. The LiDAR depth and silhouette
    reconstructions therefore report `anterior_world` (unit world direction from
-   the leg axis toward the mean camera position, perpendicular to the axis; a
-   front sweep's cameras straddle the shin's front) in the job artifacts, and
-   the measure step passes it to `extract_measurements(anterior=...)`, which
-   keeps PCA's long axis but sets depth along the projected hint and width
-   across it (+X is the subject's right). No hint, or an unusable one, keeps the
-   PCA frame exactly; the photogrammetry path has no hint yet. The camera mean
-   is biased toward whichever side a sweep favours; refining it from the
-   section shape (crest in front, calf behind) is open until real captures say
-   how lopsided sweeps are.
+   the leg axis toward the front of the shin, perpendicular to the axis) in the
+   job artifacts, and the measure step passes it to
+   `extract_measurements(anterior=...)`, which keeps PCA's long axis but sets
+   depth along the projected hint and width across it (+X is the subject's
+   right). No hint, or an unusable one, keeps the PCA frame exactly; the
+   photogrammetry path has no hint yet.
+
+   **Where the front comes from (depth 2, silhouette 5, 2026-12-08;
+   `reconstruct/anterior.py`).** The mean camera direction alone followed the
+   user: an arc centred 25 to 55 degrees off the front turned the frame as far
+   and traded OW and OD by 6 to 9 mm with no retake (docs/SCAN-BENCH.md). The
+   front is now anchored on the foot, which points forward whatever the user
+   did: on the depth path the toe direction of the points below the ankle, on
+   the silhouette path the direction from the ankle section's center to the
+   foot sections' centers. The foot is turned out by the thigh-foot angle
+   (about 10 degrees, -5 to 30 in children) and the scan does not say which leg
+   it is, so the foot bounds the front to a cone of 15 degrees either side and
+   the camera mean picks within it; a camera outside the cone is pulled to its
+   edge, never followed further. Worst case: the toe-out plus 15 degrees plus the
+   foot cue's lean toward the cameras (0 to 6 degrees at full resolution), when
+   the arc is lopsided toward the side the foot turns. Without a foot in view
+   (cut away, out of frame) the camera mean is used unchecked. Artifacts
+   `anterior_source` (`camera_in_foot_cone`, `foot_cone_edge`, `foot`, `camera`,
+   `none`) and `anterior_camera_disagreement_deg` record which. Not used yet:
+   the kneecap's forward protrusion, the crest's ridge and the posterior calf,
+   and the bent knee's thigh (always behind); they are the next cues if real
+   captures show toe-out or lopsided sweeps beyond this bound. The depth path's
+   front-edge knee profile still uses the camera mean as its front sector.
 3. **Device floor** - LiDAR-only capture may exclude a large share of the target
    market; server-side reconstruction path (§5) is the hedge. Decide early.
 4. **Protective-equipment compliance** - soccer shin guards are safety gear

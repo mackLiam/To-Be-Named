@@ -48,6 +48,9 @@ Algorithm:
 8. Loft a closed mesh between the ankle and knee planes. Above a thigh onset below the
    knee the rings repeat the last section clear of the thigh, which must lie above the
    top measurement slice.
+9. The anterior_world artifact (the anatomical OW/OD frame): the toe direction of the
+   points below the ankle, refined by the cameras' mean direction within a cone round
+   it (anterior.py). Steps 4 to 7 still use the camera mean as their front sector.
 """
 
 from __future__ import annotations
@@ -62,6 +65,13 @@ from scipy import ndimage
 
 from forms_pipeline.extraction.measure import SLICE_FRACTIONS
 from forms_pipeline.reconstruct import ReconstructionQualityError
+from forms_pipeline.reconstruct.anterior import (
+    Anterior,
+    camera_direction,
+    choose_anterior,
+    foot_from_points,
+    to_world,
+)
 from forms_pipeline.reconstruct.segment import (
     ANKLE_SEARCH_FRACTION,
     BIN_M,
@@ -77,7 +87,7 @@ from forms_pipeline.reconstruct.segment import (
 METHOD = "depth"
 # Versions the algorithm, not the capture contract. Bump whenever the mesh or the
 # failure verdict can change for the same frames.
-DEPTH_VERSION = "1"
+DEPTH_VERSION = "2"
 TRUSTED_TRACKING = "normal"  # a pose ARKit flags as limited is not metric enough
 
 # ARConfidenceLevel.
@@ -191,10 +201,6 @@ HOLD_COVER_MARGIN_M = 0.01
 # sections' points: below these the back of the calf is guesswork.
 MIN_SWEEP_SPAN_DEG = 90.0
 MIN_COVERAGE_DEG = 160.0
-# The anterior_world artifact (the camera mean direction) is withheld below this mean
-# resultant length of the unit camera directions: an even sweep beyond about 325
-# degrees has no front. A 180 degree sweep gives 0.64, 300 degrees 0.19.
-ANTERIOR_MIN_RESULTANT = 0.1
 # Median slab residual, which tracks depth noise: realistic iPhone noise leaves 1.9 mm
 # (OW/OD within 2.1 mm), 1.5 times it 2.7 mm (within 4.2), twice it 3.3 mm (6.8) and
 # three times 3.9 mm (11.8): scripts/depth_accuracy.py, seeds 0-3.
@@ -1176,20 +1182,14 @@ def _loft_rings(rings: np.ndarray) -> trimesh.Trimesh:
     )
 
 
-def anterior_world(axis: _Axis, cam_pos: np.ndarray) -> list[float] | None:
-    """Unit world direction from the axis toward the cameras' mean, perpendicular to it.
-
-    The front of the shin for a sweep around the front (capture contract); biased
-    toward whichever side the sweep favours. None when the sweep has no clear front.
-    """
+def anatomical_anterior(
+    axis: _Axis, leg: np.ndarray, cam_pos: np.ndarray, s_ankle: float, s_knee: float
+) -> Anterior:
+    """The front of the shin from the foot in the leg's points and the cameras (step 9,
+    anterior.py), in axis's slice plane (to_world with axis.e1, axis.e2)."""
     _, cam_xy = axis.coords(cam_pos)
-    dirs = cam_xy / np.maximum(np.linalg.norm(cam_xy, axis=1, keepdims=True), 1e-12)
-    mean = dirs.mean(axis=0)
-    resultant = float(np.linalg.norm(mean))
-    if not np.isfinite(resultant) or resultant < ANTERIOR_MIN_RESULTANT:
-        return None
-    mean /= resultant
-    return [float(x) for x in mean[0] * axis.e1 + mean[1] * axis.e2]
+    s, xy = axis.coords(leg)
+    return choose_anterior(camera_direction(cam_xy), foot_from_points(s, xy, s_ankle, s_knee))
 
 
 def _check_inputs(
@@ -1348,6 +1348,7 @@ def reconstruct_depth(
         [np.interp(ring_at, model.s, flat[:, c]) for c in range(flat.shape[1])]
     ).reshape(len(ring_s), RING_POINTS, 2)
     mesh = _loft_rings(axis.world(ring_s[:, None], ring_xy))
+    front = anatomical_anterior(axis, leg, cam_pos, s_ankle, s_knee)
 
     artifacts: dict[str, Any] = {
         "method": METHOD,
@@ -1364,7 +1365,9 @@ def reconstruct_depth(
         "axis_point_m": [float(x) for x in axis.origin],
         "axis_direction": [float(x) for x in axis.direction],
         "axis_tilt_deg": float(np.degrees(np.arccos(np.clip(axis.direction[1], -1.0, 1.0)))),
-        "anterior_world": anterior_world(axis, cam_pos),
+        "anterior_world": to_world(front.direction, axis.e1, axis.e2),
+        "anterior_source": front.source,
+        "anterior_camera_disagreement_deg": front.camera_disagreement_deg,
         "frame_shift_max_mm": float(meters_to_mm(shift_max)),
         "frame_rotation_max_deg": rot_max,
         "leg_length_mm": float(leg_length_mm),
