@@ -337,6 +337,57 @@ scan's. Fixed in the bench leg; the test legs are unchanged:
   dominates the lower 40% of the profile, and `find_landmarks` loses the ankle
   even on the exact profile. A real adult foot is about 260 mm.
 
+## Knee and ankle pass (2026-12-08, silhouette v5, depth v2)
+
+The Leg_Length leads above, instrumented case by case (profile, truth profile,
+per-view residuals). Root causes, each pinned by tests/test_knee_landmarks.py:
+
+- **standard-mask_eroded-00, -74 mm**: not the knee rule's window but a
+  ripple. The tibial tuberosity flattens the slope from the calf to the knee
+  and eroded-mask noise left a 0.07 mm local minimum there, which the
+  extremum window accepted. The knee now needs the kneecap's rise above it
+  (`segment.KNEE_MIN_RISE_FRACTION`, 3% before the profile falls below the
+  dip again); shared by every path.
+- **standard-helper-00 and -02, -27 and -25 mm**: the ankle, not the knee, was
+  wrong (35 and 21 mm high). From a helper's height (camera 32 to 44 degrees
+  above the ankle) the foot rises into the ankle's rows in the side and back
+  views, so the outline there is the foot and the minimum found is where the
+  foot stops showing. Elevation alone does not decide it (clean captures to 44
+  degrees measured), and dropping the disagreeing edges hid the symptom while
+  the ankle stayed 16 to 30 mm off, so the ankle is not observable there: the
+  sections 10 to 20 mm below the ankle must fit the views as well as the leg
+  does (`silhouette.ankle_flank_hidden`), else a retake asking to hold the
+  phone lower. helper-01 (+7 mm, but ankle -13 and knee -6) retakes too.
+- **lidar-sparse_limited-00, +40 mm**: also the ankle (38 mm low). Eight
+  usable frames left a neck below the malleoli 0.4 mm narrower than the
+  ankle across a 5 mm bump. Two tied waists now leave the ankle unfound
+  (`segment.ankle_tied`); the case falls back to the silhouette and measures.
+- **lidar-large-01, -12 mm (front edge)**: a shorts hem above a straight knee is
+  a thigh onset, and with one the front-edge dip decided; it sits between the
+  tuberosity and the kneecap, 15 mm below the knee. A width dip the front edge
+  confirms now decides; one it contradicts is a retake (`depth.choose_knee`).
+  On seed 1 the contradiction rule also retakes lidar-child-02 (+84 mm: a
+  child's kneecap rose 1.45 mm, under the 1.5 mm front-edge rise, and the
+  front edge took a dip on the bent thigh).
+- **standard bent_knee reasons**: the full-mask axis tilts toward a bent
+  thigh, so a 22 degree shin lean read as over the 30 degree gate; a shin-only
+  axis (`SHIN_CENTERLINE_RANGE`) now tells a bent knee from a leaning shin. A
+  profile running far up the thigh stretched the ankle window up the calf
+  ("show the foot"); the depth path's `ankle_window_cut` is now shared. All
+  three now say the knee is bent; none measures (flexion 68 to 78).
+
+Seed 0 against the committed baseline: Leg_Length p90 lidar 6.8 to 4.3 mm,
+standard 11.1 to 6.0 mm; silent bad lidar 11 to 8, standard 4 to 2; retakes
+lidar 7.5 to 12.5% (+5.0), standard 12.5 to 20% (+7.5, the three helpers).
+Seed 1 (holdout, unchanged code): Leg_Length p90 lidar 8.5 to 6.6 mm, standard
+9.5 to 7.4 mm; silent bad lidar 11 to 9, standard 4 to 3; retakes lidar 7.5 to
+7.5%, standard 25 to 35% (+10: the ankle-flank gate on two helpers,
+close_framing-00 and lopsided_sweep-00). Still silent past 15 mm on seed 1:
+lidar-close_framing-00 (-16 mm, silhouette fallback, ankle 20 mm high from
+sections cut by the frame's lower edge). Both overshoots are the open item:
+the helper retakes are what the masks support, so the lever is the capture
+(the phone at shin height, SCAN-V3-PLAN.md 5.1), not a looser gate.
+
 ## What the bench cannot yet simulate
 
 - Real skin, hair and clothing texture, and Vision's real failure modes

@@ -44,7 +44,9 @@ Algorithm:
    cross-checks the width dip (a false width minimum from a noisy back is replaced or
    retaken), and with the knee bent, where the thigh hides the width dip
    (segment.thigh_onset), the front-edge dip is the knee: it survives because the thigh
-   enters from behind. A knee no rule can trust is a retake, never a short leg.
+   enters from behind. With an onset, a width dip the front edge confirms still decides
+   (a shorts hem is an onset too) and one it contradicts is a retake. A knee no rule
+   can trust is a retake, never a short leg.
 8. Loft a closed mesh between the ankle and knee planes. Above a thigh onset below the
    knee the rings repeat the last section clear of the thigh, which must lie above the
    top measurement slice.
@@ -73,12 +75,12 @@ from forms_pipeline.reconstruct.anterior import (
     to_world,
 )
 from forms_pipeline.reconstruct.segment import (
-    ANKLE_SEARCH_FRACTION,
     BIN_M,
     EXTREMUM_WINDOW_BINS,
     LEG_LENGTH_MAX_MM,
     LEG_LENGTH_MIN_MM,
     SMOOTH_BINS,
+    ankle_window_cut,
     meters_to_mm,
     profile_landmarks,
     thigh_onset,
@@ -186,8 +188,6 @@ FRONT_RISE_WINDOW_M = 0.06
 # Rings above a thigh onset below the knee repeat the section this far below it: the
 # smoothed onset bin trails the raw thigh entry by up to half the smoothing window.
 HOLD_MARGIN_M = BIN_M * (SMOOTH_BINS // 2)
-# The foot's width maximum lies this far above the bottom of the profile.
-FOOT_SEARCH_M = 0.1
 # Width-dip and front-edge knees closer than this confirm each other. Beyond it, the
 # width profile's minimum nearest the front-edge dip is the knee, or the scan is retaken.
 KNEE_AGREE_BINS = 4
@@ -888,24 +888,6 @@ class _Landmarks:
         return float(self.grid[0] + (i + vertex_offset(profile, i)) * BIN_M)
 
 
-def ankle_window_cut(widths: np.ndarray) -> int | None:
-    """Profile length (bins) for a second profile_landmarks call, or None.
-
-    The rule seeks the ankle in the lower ANKLE_SEARCH_FRACTION of the profile, which
-    assumes the profile ends a little above the knee. A scan that saw far above it
-    stretches that window up the calf, and a foot cut obliquely by a tilted shin's
-    slabs is narrower than the calf, so the calf becomes the "foot". Cut so the window
-    ends below the first bin above the foot's maximum that is as wide as it.
-    """
-    foot_bins = max(int(round(FOOT_SEARCH_M / BIN_M)), 1)
-    foot = int(np.argmax(widths[:foot_bins]))
-    wider = np.flatnonzero(widths[foot + 1 :] >= widths[foot])
-    if len(wider) == 0:
-        return None
-    cut = int((foot + 1 + int(wider[0])) / ANKLE_SEARCH_FRACTION)
-    return cut if MIN_PROFILE_BINS <= cut < len(widths) else None
-
-
 def _landmarks(model: _Model) -> _Landmarks:
     grid = np.arange(model.s[0] + BIN_M / 2, model.s[-1], BIN_M)
     if len(grid) < MIN_PROFILE_BINS:
@@ -972,12 +954,13 @@ def front_knee_s(marks: _Landmarks) -> float | None:
 def choose_knee(marks: _Landmarks) -> tuple[float, str]:
     """The knee's position along the axis and the rule that placed it (step 7).
 
-    With a thigh onset the knee is bent and the width dip unreliable near it, so the
-    front-edge dip decides. Straight, the shared width-dip rule decides when the
-    front-edge dip confirms it or is absent (no kneecap rise in view); when they
-    disagree, the width minimum nearest the front-edge dip is the knee, and without
-    one the scan is retaken: a false width minimum from a noisy back would otherwise
-    measure a short leg.
+    With a thigh onset the knee may be bent and the width dip hidden: the front-edge
+    dip decides without a width dip, a width dip it confirms decides, and a width dip
+    it contradicts is a retake. Without an onset, the shared width-dip rule decides
+    when the front-edge dip confirms it or is absent (no kneecap rise in view); when
+    they disagree, the width minimum nearest the front-edge dip is the knee, and
+    without one the scan is retaken: a false width minimum from a noisy back would
+    otherwise measure a short leg.
     """
     if marks.ankle is None:
         raise _retake(_ANKLE_MISSING)
@@ -988,7 +971,18 @@ def choose_knee(marks: _Landmarks) -> tuple[float, str]:
     if marks.onset is not None:
         if knee_f is None or front is None:
             raise _retake(_KNEE_BENT)
-        return marks.s_at(knee_f, front), KNEE_FRONT_EDGE
+        if knee_w is None:
+            return marks.s_at(knee_f, front), KNEE_FRONT_EDGE
+        # A width dip (kept clear of the onset by the shared rule) decides when the
+        # front edge confirms it: the front-edge dip sits between the tuberosity and the
+        # kneecap, up to 15 mm below the knee, and a shorts hem above a straight knee is
+        # an onset too (scan bench seed 0, lidar-large-01: -12 mm by the front edge).
+        # When they disagree neither is trusted: a small kneecap rises too little for
+        # the front-edge rule, which then takes a dip on the bent thigh (scan bench seed
+        # 1, lidar-child-02: +84 mm by the front edge, the width dip at the knee).
+        if abs(knee_w - knee_f) <= KNEE_AGREE_BINS:
+            return marks.s_at(knee_w, marks.widths), KNEE_WIDTH_DIP
+        raise _retake(_KNEE_BENT)
     if knee_f is None:
         # Unconfirmed: only trusted with leg in view above it, so a false minimum where
         # the scan ends (the knee out of frame) is never measured.
