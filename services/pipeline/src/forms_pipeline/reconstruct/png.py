@@ -1,9 +1,13 @@
-"""Minimal PNG reader for the silhouette masks: 8-bit grayscale, non-interlaced only.
+"""Minimal PNG reader for capture bundles: grayscale, non-interlaced only.
+
+8-bit for the silhouette masks and LiDAR confidence maps, 16-bit (big-endian, as
+the PNG spec stores samples) for LiDAR depth maps in millimetres.
 
 Stdlib zlib plus numpy, no imaging dependency. The file is untrusted: every
 chunk length is bounds-checked, every CRC verified, and the inflated stream is
 capped at exactly the size the header implies, so a zlib bomb cannot allocate
-past it. Errors are ValueError with generic text (no file contents).
+past it. Callers cap the header's width and height before decoding, which bounds
+that size. Errors are ValueError with generic text (no file contents).
 """
 
 from __future__ import annotations
@@ -67,17 +71,29 @@ def png_header(data: bytes) -> PngHeader:
 
 def decode_gray8(data: bytes) -> np.ndarray:
     """(height, width) uint8 pixels of an 8-bit grayscale, non-interlaced PNG."""
+    return _decode_gray(data, 8)
+
+
+def decode_gray16(data: bytes) -> np.ndarray:
+    """(height, width) uint16 pixels of a 16-bit grayscale, non-interlaced PNG."""
+    rows = _decode_gray(data, 16)
+    return (rows[:, 0::2].astype(np.uint16) << 8) | rows[:, 1::2]
+
+
+def _decode_gray(data: bytes, bit_depth: int) -> np.ndarray:
+    """Unfiltered sample bytes, (height, width * bit_depth // 8) uint8."""
     chunks = _chunks(data)
     kind, body = next(chunks)
     if kind != b"IHDR":
         raise ValueError("corrupt PNG")
     header = _parse_ihdr(body)
-    if (header.bit_depth, header.color_type, header.interlace) != (8, COLOR_GRAYSCALE, 0):
-        raise ValueError("PNG is not 8-bit grayscale non-interlaced")
+    if (header.bit_depth, header.color_type, header.interlace) != (bit_depth, COLOR_GRAYSCALE, 0):
+        raise ValueError(f"PNG is not {bit_depth}-bit grayscale non-interlaced")
     idat = b"".join(body for kind, body in chunks if kind == b"IDAT")  # runs to IEND
 
-    w, h = header.width, header.height
-    expected = h * (w + 1)  # one filter-type byte per row
+    bpp = bit_depth // 8
+    h, stride = header.height, header.width * bpp
+    expected = h * (stride + 1)  # one filter-type byte per row
     inflater = zlib.decompressobj()
     try:
         raw = inflater.decompress(idat, expected)
@@ -85,26 +101,28 @@ def decode_gray8(data: bytes) -> np.ndarray:
         raise ValueError("corrupt PNG") from exc
     if len(raw) != expected or inflater.unconsumed_tail:
         raise ValueError("corrupt PNG")
-    return _unfilter(np.frombuffer(raw, dtype=np.uint8).reshape(h, w + 1))
+    return _unfilter(np.frombuffer(raw, dtype=np.uint8).reshape(h, stride + 1), bpp)
 
 
-def _unfilter(rows: np.ndarray) -> np.ndarray:
-    """PNG filter reconstruction (spec section 9) for one byte per pixel."""
-    h, w = rows.shape[0], rows.shape[1] - 1
-    out = np.empty((h, w), dtype=np.uint8)
-    prev = np.zeros(w, dtype=np.uint8)
+def _unfilter(rows: np.ndarray, bpp: int) -> np.ndarray:
+    """PNG filter reconstruction (spec section 9) on bytes, bpp bytes per pixel."""
+    h, stride = rows.shape[0], rows.shape[1] - 1
+    out = np.empty((h, stride), dtype=np.uint8)
+    prev = np.zeros(stride, dtype=np.uint8)
     for y in range(h):
         kind, line = int(rows[y, 0]), rows[y, 1:]
         if kind == 0:
             cur = line.copy()
-        elif kind == 1:  # Sub: running sum mod 256
-            cur = np.cumsum(line, dtype=np.uint8)
+        elif kind == 1:  # Sub: running sum mod 256 per byte lane
+            cur = np.cumsum(line.reshape(-1, bpp), axis=0, dtype=np.uint8).reshape(-1)
         elif kind == 2:  # Up
             cur = line + prev
         elif kind in (3, 4):
-            # ponytail: per-pixel Python loop, about 1 s for a 1920x1440 mask filtered
+            # ponytail: per-byte Python loop, about 1 s for a 1920x1440 mask filtered
             # entirely with Average/Paeth; vectorize if it shows up in job latency.
-            cur = np.frombuffer(_sequential(kind, line.tolist(), prev.tolist()), dtype=np.uint8)
+            cur = np.frombuffer(
+                _sequential(kind, line.tolist(), prev.tolist(), bpp), dtype=np.uint8
+            )
         else:
             raise ValueError("corrupt PNG")
         out[y] = cur
@@ -112,10 +130,11 @@ def _unfilter(rows: np.ndarray) -> np.ndarray:
     return out
 
 
-def _sequential(kind: int, line: list[int], up: list[int]) -> bytes:
+def _sequential(kind: int, line: list[int], up: list[int], bpp: int) -> bytes:
     cur = bytearray(len(line))
-    left = up_left = 0
     for i, x in enumerate(line):
+        left = cur[i - bpp] if i >= bpp else 0
+        up_left = up[i - bpp] if i >= bpp else 0
         b = up[i]
         if kind == 3:
             pred = (left + b) >> 1
@@ -123,7 +142,5 @@ def _sequential(kind: int, line: list[int], up: list[int]) -> bytes:
             p = left + b - up_left
             pa, pb, pc = abs(p - left), abs(p - b), abs(p - up_left)
             pred = left if pa <= pb and pa <= pc else (b if pb <= pc else up_left)
-        left = (x + pred) & 0xFF
-        cur[i] = left
-        up_left = b
+        cur[i] = (x + pred) & 0xFF
     return bytes(cur)

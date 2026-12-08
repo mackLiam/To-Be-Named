@@ -18,12 +18,17 @@ import {
   uploadScanWith,
   validatePhotoManifest,
   SILHOUETTE_BUNDLE_LIMITS,
+  SWEEP_BUNDLE_LIMITS,
   SWEEP_MAX_IMAGES,
   SWEEP_STATION_PATTERN,
   uploadSilhouetteBundle,
   uploadSilhouetteBundleWith,
+  uploadSweepBundle,
+  uploadSweepBundleWith,
   validateSilhouetteManifest,
+  validateSweepManifest,
   type PhotoBundleDeps,
+  type SweepManifestImage,
   type UploadDeps,
 } from './upload';
 
@@ -1092,6 +1097,393 @@ describe('uploadSilhouetteBundleWith', () => {
 describe('uploadSilhouetteBundle: fake mode', () => {
   it('simulates success and reuses a provided scan id', async () => {
     const res = await uploadSilhouetteBundle({ ...BUNDLE, scanId: 'fixed' });
+    expect(res).toMatchObject({ scanId: 'fixed', fake: true });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Sweep bundle (capture.json v3)
+// ---------------------------------------------------------------------------
+
+type Doc = Record<string, unknown>;
+
+function sweepImageV3(index: number, depth = false): SweepManifestImage {
+  const id = String(index).padStart(3, '0');
+  return {
+    id,
+    photo: null,
+    mask: `${id}.png`,
+    depth: depth ? `${id}.png` : null,
+    depth_confidence: depth ? `${id}.png` : null,
+    timestamp: 12 + 0.1 * index,
+    camera_to_world: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.1, 1.2, -0.5, 1],
+    intrinsics: [50, 50, 31.5, 23.5],
+    width: 64,
+    height: 48,
+    tracking: 'normal',
+    sharpness: 182.5,
+    azimuth_rad: 1.31,
+    joints: { knee: [32.0, 10.2, 0.81], ankle: [30.4, 40.0, 0.77] },
+  };
+}
+
+/** Same shape as v3_doc in services/pipeline/tests/sweep_synth.py. */
+function sweepManifestV3(imageCount = 8, options: { lidar?: boolean; depth?: boolean } = {}) {
+  return {
+    format: 'forms.photo-capture',
+    version: 3,
+    method: 'sweep',
+    device: { model: 'iPhone17,3', os: '26.1', lidar: options.lidar ?? false },
+    floor_y: -0.42,
+    capture: {
+      mode: 'solo',
+      anchor_world: [0.01, -0.18, -0.46],
+      front_azimuth_rad: 0,
+      coverage: 0.6,
+      finished_early: false,
+    },
+    images: Array.from({ length: imageCount }, (_, i) => sweepImageV3(i, options.depth ?? false)),
+  };
+}
+
+type Path = readonly (string | number)[];
+
+function parentOf(doc: Doc, path: Path): Record<string | number, unknown> {
+  let target = doc as Record<string | number, unknown>;
+  for (const key of path.slice(0, -1)) {
+    target = target[key] as Record<string | number, unknown>;
+  }
+  return target;
+}
+
+const set =
+  (path: Path, value: unknown) =>
+  (doc: Doc): void => {
+    parentOf(doc, path)[path[path.length - 1] as string | number] = value;
+  };
+const drop =
+  (path: Path) =>
+  (doc: Doc): void => {
+    delete parentOf(doc, path)[path[path.length - 1] as string | number];
+  };
+const image = (field: string, value: unknown, index = 1) => set(['images', index, field], value);
+const both =
+  (...mutations: ((doc: Doc) => void)[]) =>
+  (doc: Doc): void => {
+    mutations.forEach((m) => m(doc));
+  };
+
+const NON_RIGID = Array.from({ length: 16 }, () => 1);
+
+/** Twin of V3_REJECTIONS in services/pipeline/tests/sweep_synth.py: same ids,
+ * same mutations, so both validators reject exactly these bundles. */
+const V3_REJECTIONS: [string, 'plain' | 'depth', (doc: Doc) => void][] = [
+  ['method-missing', 'plain', drop(['method'])],
+  ['method-silhouette', 'plain', set(['method'], 'silhouette')],
+  ['leg-field', 'plain', set(['leg'], 'L')],
+  ['unknown-top-field', 'plain', set(['station'], 'front')],
+  ['floor-missing', 'plain', drop(['floor_y'])],
+  ['floor-string', 'plain', set(['floor_y'], '0')],
+  ['floor-bool', 'plain', set(['floor_y'], true)],
+  ['capture-missing', 'plain', drop(['capture'])],
+  ['capture-key-missing', 'plain', drop(['capture', 'coverage'])],
+  ['capture-mode', 'plain', set(['capture', 'mode'], 'tripod')],
+  ['device-missing', 'plain', drop(['device'])],
+  ['device-extra-key', 'plain', set(['device', 'name'], 'x')],
+  ['device-lidar-missing', 'plain', drop(['device', 'lidar'])],
+  ['device-lidar-string', 'plain', set(['device', 'lidar'], 'true')],
+  ['device-model-empty', 'plain', set(['device', 'model'], '')],
+  ['device-model-space', 'plain', set(['device', 'model'], 'iPhone 17')],
+  ['device-model-long', 'plain', set(['device', 'model'], 'i'.repeat(65))],
+  ['device-os-prefixed', 'plain', set(['device', 'os'], 'iOS 26.1')],
+  ['device-os-four-parts', 'plain', set(['device', 'os'], '26.1.2.3')],
+  ['images-not-list', 'plain', set(['images'], {})],
+  ['image-not-object', 'plain', set(['images', 1], '001')],
+  ['image-key-missing', 'plain', drop(['images', 1, 'sharpness'])],
+  ['image-station-field', 'plain', image('station', 'sweep_01')],
+  ['image-file-field', 'plain', image('file', '001.jpg')],
+  ['id-short', 'plain', image('id', '1')],
+  ['id-letters', 'plain', image('id', 'abc')],
+  ['id-number', 'plain', image('id', 1)],
+  ['id-duplicate', 'plain', both(image('id', '000'), image('mask', '000.png'))],
+  ['mask-null', 'plain', image('mask', null)],
+  ['mask-other-id', 'plain', image('mask', '002.png')],
+  ['mask-traversal', 'plain', image('mask', '../001.png')],
+  ['photo-png', 'plain', image('photo', '001.png')],
+  ['photo-other-id', 'plain', image('photo', '002.jpg')],
+  [
+    'depth-without-lidar',
+    'plain',
+    both(image('depth', '001.png'), image('depth_confidence', '001.png')),
+  ],
+  ['depth-name', 'depth', image('depth', '001.jpg')],
+  ['depth-other-id', 'depth', image('depth', '002.png')],
+  ['confidence-name', 'depth', image('depth_confidence', 'conf.png')],
+  ['depth-without-confidence', 'depth', image('depth_confidence', null)],
+  ['confidence-without-depth', 'depth', image('depth', null)],
+  ['timestamp-null', 'plain', image('timestamp', null)],
+  ['timestamp-nan', 'plain', image('timestamp', NaN)],
+  [
+    'pose-short',
+    'plain',
+    image(
+      'camera_to_world',
+      Array.from({ length: 15 }, () => 0),
+    ),
+  ],
+  ['pose-not-rigid', 'plain', image('camera_to_world', NON_RIGID)],
+  ['intrinsics-zero-fx', 'plain', image('intrinsics', [0, 50, 32, 24])],
+  ['intrinsics-short', 'plain', image('intrinsics', [50, 50])],
+  ['width-zero', 'plain', image('width', 0)],
+  ['width-over-1024', 'plain', image('width', 1025)],
+  ['height-fraction', 'plain', image('height', 48.5)],
+  ['tracking-number', 'plain', image('tracking', 3)],
+  ['tracking-long', 'plain', image('tracking', 'x'.repeat(33))],
+  ['sharpness-negative', 'plain', image('sharpness', -1)],
+  ['sharpness-string', 'plain', image('sharpness', 'high')],
+  ['azimuth-null', 'plain', image('azimuth_rad', null)],
+  ['joints-list', 'plain', image('joints', [])],
+  ['joints-missing-ankle', 'plain', image('joints', { knee: null })],
+  ['joints-hip', 'plain', image('joints', { knee: null, ankle: null, hip: null })],
+  ['joint-short', 'plain', image('joints', { knee: [1, 2], ankle: null })],
+  ['joint-u-at-width', 'plain', image('joints', { knee: [64, 2, 0.5], ankle: null })],
+  ['joint-v-negative', 'plain', image('joints', { knee: [1, -1, 0.5], ankle: null })],
+  ['joint-confidence', 'plain', image('joints', { knee: [1, 2, 1.5], ankle: null })],
+  ['joint-bool', 'plain', image('joints', { knee: [1, true, 0.5], ankle: null })],
+];
+
+/** Twin of V3_ACCEPTED in sweep_synth.py. */
+const V3_ACCEPTED: [string, (doc: Doc) => void][] = [
+  ['floor-null', set(['floor_y'], null)],
+  ['photo-consented', image('photo', '001.jpg')],
+  ['joints-null', image('joints', null)],
+  ['joints-both-null', image('joints', { knee: null, ankle: null })],
+  ['lidar-without-depth', set(['device', 'lidar'], true)],
+  [
+    'lidar-some-depth',
+    both(
+      set(['device', 'lidar'], true),
+      image('depth', '001.png'),
+      image('depth_confidence', '001.png'),
+    ),
+  ],
+  ['tracking-limited', image('tracking', 'limited')],
+  ['os-major-only', set(['device', 'os'], '26')],
+  ['model-simulator', set(['device', 'model'], 'arm64')],
+];
+
+function mutatedV3(kind: 'plain' | 'depth', mutate: (doc: Doc) => void): Doc {
+  const doc = sweepManifestV3(8, { lidar: kind === 'depth', depth: kind === 'depth' }) as Doc;
+  mutate(doc);
+  return doc;
+}
+
+const ALLOW = { allowSweep: true };
+
+describe('validateSweepManifest (capture.json v3)', () => {
+  it('accepts a manifest without depth and one with LiDAR depth on every image', () => {
+    const plain = validateSweepManifest(sweepManifestV3(), ALLOW);
+    expect(plain.images.map((i) => i.id)).toEqual(
+      Array.from({ length: 8 }, (_, i) => String(i).padStart(3, '0')),
+    );
+    const lidar = validateSweepManifest(sweepManifestV3(8, { lidar: true, depth: true }), ALLOW);
+    expect(lidar.images.every((i) => i.depth === `${i.id}.png`)).toBe(true);
+  });
+
+  it.each(V3_ACCEPTED)('accepts %s', (_case, mutate) => {
+    expect(validateSweepManifest(mutatedV3('plain', mutate), ALLOW).images).toHaveLength(8);
+  });
+
+  it.each(V3_REJECTIONS)('rejects %s', (_case, kind, mutate) => {
+    expect(() => validateSweepManifest(mutatedV3(kind, mutate), ALLOW)).toThrow(UploadError);
+    try {
+      validateSweepManifest(mutatedV3(kind, mutate), ALLOW);
+    } catch (error) {
+      expect((error as UploadError).code).toBe('ERR_UPLOAD_INVALID_BUNDLE');
+    }
+  });
+
+  it('enforces 8..36 images', () => {
+    const { minImages, maxImages } = SWEEP_BUNDLE_LIMITS;
+    expect([minImages, maxImages]).toEqual([8, 36]);
+    for (const count of [minImages, maxImages]) {
+      expect(validateSweepManifest(sweepManifestV3(count), ALLOW).images).toHaveLength(count);
+    }
+    for (const count of [minImages - 1, maxImages + 1]) {
+      expect(() => validateSweepManifest(sweepManifestV3(count), ALLOW)).toThrow(
+        /expected 8 to 36 images/,
+      );
+    }
+  });
+
+  it('refuses every v3 bundle unless allowSweep is set, like the server flag', () => {
+    expect(() => validateSweepManifest(sweepManifestV3())).toThrow(/sweep capture is not enabled/);
+    expect(() => validateSweepManifest(sweepManifestV3(), { allowSweep: false })).toThrow(
+      /sweep capture is not enabled/,
+    );
+  });
+
+  it('leaves v1 and v2 to their own validators', () => {
+    expect(() => validateSweepManifest(silhouetteManifest(), ALLOW)).toThrow(/unsupported version/);
+    expect(() => validateSilhouetteManifest(sweepManifestV3(), { allowSweep: true })).toThrow(
+      /unsupported version/,
+    );
+    expect(() => validatePhotoManifest(sweepManifestV3())).toThrow(/unsupported version/);
+  });
+});
+
+function sweepHarness(doc: unknown, options: PhotoHarnessOptions = {}) {
+  return photoHarness({
+    manifestText: JSON.stringify(doc),
+    readFile: async () => ({ size: 10, body: new ArrayBuffer(1) }),
+    ...options,
+  });
+}
+
+const SWEEP_BUNDLE = { ...BUNDLE, allowSweep: true };
+
+describe('uploadSweepBundleWith', () => {
+  it('without depth or photos uploads only the masks, then capture.json last', async () => {
+    const h = sweepHarness(sweepManifestV3());
+    const res = await uploadSweepBundleWith(h.deps, { ...SWEEP_BUNDLE, pairId: 'pair-1' });
+    const paths = h.uploadCalls.map((c) => c.path);
+    expect(paths).toHaveLength(9);
+    expect(new Set(paths.slice(0, 8))).toEqual(
+      new Set(Array.from({ length: 8 }, (_, i) => `user-1/scan-1/masks/00${i}.png`)),
+    );
+    expect(paths[8]).toBe('user-1/scan-1/capture.json');
+    expect(h.uploadCalls.every((c) => c.bucket === MESHES_BUCKET && c.options.upsert)).toBe(true);
+    expect(h.order.slice(-2)).toEqual(['upsert', 'rpc']);
+    expect(h.upsertCalls[0]?.row).toMatchObject({ capture_kind: 'photos', pair_id: 'pair-1' });
+    expect(res).toMatchObject({ scanId: 'scan-1', bundlePath: 'user-1/scan-1', imageCount: 8 });
+  });
+
+  it('lists depth/, depth_conf/ and consented photos under the scan prefix', async () => {
+    const doc = sweepManifestV3(8, { lidar: true, depth: true });
+    doc.images = doc.images.map((img) => (img.id === '002' ? { ...img, photo: '002.jpg' } : img));
+    const h = sweepHarness(doc);
+    await uploadSweepBundleWith(h.deps, SWEEP_BUNDLE);
+    const paths = h.uploadCalls.map((c) => c.path);
+    expect(paths).toHaveLength(8 * 3 + 1 + 1);
+    for (let i = 0; i < 8; i += 1) {
+      for (const dir of ['masks', 'depth', 'depth_conf']) {
+        expect(paths).toContain(`user-1/scan-1/${dir}/00${i}.png`);
+      }
+    }
+    expect(paths).toContain('user-1/scan-1/images/002.jpg');
+    expect(paths.filter((p) => p.includes('/images/'))).toHaveLength(1);
+    expect(paths.at(-1)).toBe('user-1/scan-1/capture.json');
+    expect(h.readUris).toContain('file:///sandbox/photo-captures/s1/depth_conf/007.png');
+    const typeOf = (suffix: string) =>
+      h.uploadCalls.find((c) => c.path.endsWith(suffix))?.options.contentType;
+    expect(typeOf('depth/000.png')).toBe('image/png');
+    expect(typeOf('depth_conf/000.png')).toBe('image/png');
+    expect(typeOf('images/002.jpg')).toBe('image/jpeg');
+  });
+
+  it('caps each file kind: depth and confidence at 128 KB, masks at 256 KB', async () => {
+    const limits = SWEEP_BUNDLE_LIMITS;
+    const cases: [string, number, RegExp][] = [
+      ['/depth/003.png', limits.maxDepthBytes, /^Depth map/],
+      ['/depth_conf/003.png', limits.maxConfidenceBytes, /^Confidence map/],
+      ['/masks/003.png', limits.maxMaskBytes, /^Mask/],
+    ];
+    for (const [suffix, cap, message] of cases) {
+      const over = sweepHarness(sweepManifestV3(8, { lidar: true, depth: true }), {
+        readFile: async (uri) => ({
+          size: uri.endsWith(suffix) ? cap + 1 : 10,
+          body: new ArrayBuffer(1),
+        }),
+      });
+      await expect(uploadSweepBundleWith(over.deps, SWEEP_BUNDLE)).rejects.toMatchObject({
+        code: 'ERR_UPLOAD_TOO_LARGE',
+        message: expect.stringMatching(message),
+      });
+      expect(over.upsertCalls).toHaveLength(0);
+      const exact = sweepHarness(sweepManifestV3(8, { lidar: true, depth: true }), {
+        readFile: async (uri) => ({
+          size: uri.endsWith(suffix) ? cap : 10,
+          body: new ArrayBuffer(1),
+        }),
+      });
+      await expect(uploadSweepBundleWith(exact.deps, SWEEP_BUNDLE)).resolves.toMatchObject({
+        imageCount: 8,
+      });
+    }
+  });
+
+  it('caps the whole bundle at 16 MB, capture.json included', async () => {
+    // Eight consented photos just under their own 2 MB cap fill the 16 MB bundle.
+    const photoDoc = sweepManifestV3(8);
+    photoDoc.images = photoDoc.images.map((img) => ({ ...img, photo: `${img.id}.jpg` }));
+    const photoText = JSON.stringify(photoDoc);
+    const budget =
+      SWEEP_BUNDLE_LIMITS.maxBundleBytes - new TextEncoder().encode(photoText).length - 8 * 10;
+    const photo = Math.floor(budget / 8);
+    const remainder = budget - 8 * photo;
+    const sized = (extra: number) => async (uri: string) => ({
+      size: uri.endsWith('.jpg') ? photo + (uri.endsWith('/000.jpg') ? remainder + extra : 0) : 10,
+      body: new ArrayBuffer(1),
+    });
+    const atCap = sweepHarness(photoDoc, { readFile: sized(0) });
+    await expect(uploadSweepBundleWith(atCap.deps, SWEEP_BUNDLE)).resolves.toMatchObject({
+      imageCount: 8,
+    });
+    const overCap = sweepHarness(photoDoc, { readFile: sized(1) });
+    await expect(uploadSweepBundleWith(overCap.deps, SWEEP_BUNDLE)).rejects.toMatchObject({
+      code: 'ERR_UPLOAD_TOO_LARGE',
+      message: expect.stringMatching(/Scan files are over/),
+    });
+    expect(overCap.uploadCalls.some((c) => c.path.endsWith('capture.json'))).toBe(false);
+    expect(overCap.upsertCalls).toHaveLength(0);
+    expect(photo + remainder + 1).toBeLessThanOrEqual(SWEEP_BUNDLE_LIMITS.maxPhotoBytes);
+  });
+
+  it('an invalid manifest, or a sweep without allowSweep, fails before any network call', async () => {
+    const bad = sweepHarness(mutatedV3('plain', set(['leg'], 'L')));
+    await expect(uploadSweepBundleWith(bad.deps, SWEEP_BUNDLE)).rejects.toMatchObject({
+      code: 'ERR_UPLOAD_INVALID_BUNDLE',
+    });
+    expect(bad.order).toEqual([]);
+    const off = sweepHarness(sweepManifestV3());
+    await expect(uploadSweepBundleWith(off.deps, BUNDLE)).rejects.toThrow(
+      /sweep capture is not enabled/,
+    );
+    expect(off.order).toEqual([]);
+  });
+
+  it('an unreadable depth map fails ERR_UPLOAD_READ', async () => {
+    const h = sweepHarness(sweepManifestV3(8, { lidar: true, depth: true }), {
+      readFile: async (uri) => {
+        if (uri.includes('/depth/')) {
+          throw new Error('gone');
+        }
+        return { size: 10, body: new ArrayBuffer(1) };
+      },
+    });
+    await expect(uploadSweepBundleWith(h.deps, SWEEP_BUNDLE)).rejects.toMatchObject({
+      code: 'ERR_UPLOAD_READ',
+      message: 'Could not read a depth map from the device.',
+    });
+  });
+
+  it('retrying with the same scan id hits the same paths and row', async () => {
+    const doc = sweepManifestV3(8, { lidar: true, depth: true });
+    const first = sweepHarness(doc, { rpcResult: { data: null, error: { message: 'down' } } });
+    await expect(uploadSweepBundleWith(first.deps, SWEEP_BUNDLE)).rejects.toMatchObject({
+      code: 'ERR_UPLOAD_ENQUEUE',
+    });
+    const second = sweepHarness(doc, { newScanId: () => 'other' });
+    await uploadSweepBundleWith(second.deps, { ...SWEEP_BUNDLE, scanId: 'scan-1' });
+    expect(second.uploadCalls.map((c) => c.path).sort()).toEqual(
+      first.uploadCalls.map((c) => c.path).sort(),
+    );
+  });
+});
+
+describe('uploadSweepBundle: fake mode', () => {
+  it('simulates success and reuses a provided scan id', async () => {
+    const res = await uploadSweepBundle({ ...SWEEP_BUNDLE, scanId: 'fixed' });
     expect(res).toMatchObject({ scanId: 'fixed', fake: true });
   });
 });

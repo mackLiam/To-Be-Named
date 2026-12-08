@@ -1,7 +1,8 @@
 """Reconstructing step: photo bundle in storage -> metric ankle-to-knee OBJ (mm).
 
 Capture v1 (photogrammetry) runs only on a macOS worker with the forms-reconstruct
-CLI built (services/reconstruct). Capture v2 (silhouette) is pure Python and runs on
+CLI built (services/reconstruct). Capture v2 (silhouette) and v3 (sweep: LiDAR depth
+when the bundle carries enough depth maps, else silhouette) are pure Python and run on
 any worker. Storage keys are derived from the scan row's storage_user_id
 and scan_id, never from client input (A1), and every write is an upsert to a key
 derived from them, so re-running a job lands in the same state.
@@ -30,13 +31,27 @@ from forms_pipeline.reconstruct.bundle import (
     FILE_NAME_RE,
     METHOD_SILHOUETTE,
     CaptureBundle,
+    SweepBundle,
+    SweepImage,
+    check_sweep_bundle_size,
     matrix_from_column_major,
     parse_capture,
+    validate_depth,
+    validate_depth_confidence,
     validate_jpeg,
     validate_mask,
+    validate_sweep_mask,
 )
+from forms_pipeline.reconstruct.depth import METHOD as METHOD_DEPTH
+from forms_pipeline.reconstruct.depth import MIN_FRAMES as DEPTH_MIN_FRAMES
+from forms_pipeline.reconstruct.depth import DepthFrame, DepthResult, reconstruct_depth
 from forms_pipeline.reconstruct.segment import meters_to_mm, segment_leg
-from forms_pipeline.reconstruct.silhouette import View, reconstruct_silhouette
+from forms_pipeline.reconstruct.silhouette import (
+    MASK_THRESHOLD,
+    SilhouetteResult,
+    View,
+    reconstruct_silhouette,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -183,10 +198,11 @@ def handle_reconstructing(
     owner, scan_id = _uuid(scan.storage_user_id), _uuid(job.scan_id)
     prefix = f"{owner}/{scan_id}/"
 
-    bundle = parse_capture(
-        ctx.storage.download(BUCKET, f"{prefix}capture.json"),
-        sweep_enabled=settings.sweep_capture_enabled,
-    )
+    capture_json = ctx.storage.download(BUCKET, f"{prefix}capture.json")
+    bundle = parse_capture(capture_json, sweep_enabled=settings.sweep_capture_enabled)
+    if isinstance(bundle, SweepBundle):
+        _handle_sweep(job, ctx, settings, bundle, len(capture_json), owner, scan_id)
+        return
     if bundle.method == METHOD_SILHOUETTE:
         _handle_silhouette(job, ctx, settings, bundle, owner, scan_id)
         return
@@ -308,5 +324,157 @@ def _handle_silhouette(
         artifacts["views_used"],
         artifacts["total"],
         artifacts["residual_median_m"],
+    )
+    _publish(job, ctx, settings, result.mesh, owner, scan_id, artifacts)
+
+
+# --- capture v3 (sweep) -------------------------------------------------------------------
+
+
+def depth_mm_to_m(depth_mm: np.ndarray) -> np.ndarray:
+    """Capture depth (uint16 millimetres, 0 = no data) -> float32 meters, 0 kept.
+
+    The one place uploaded depth enters the meters-based geometry (SCAN-V3-PLAN.md 5.5).
+    """
+    return depth_mm.astype(np.float32) / np.float32(1000.0)
+
+
+def depth_intrinsics(
+    intrinsics: tuple[float, float, float, float],
+    mask_size: tuple[int, int],
+    depth_size: tuple[int, int],
+) -> tuple[float, float, float, float]:
+    """The mask's (fx, fy, cx, cy) rescaled to the depth map; sizes are (width, height).
+
+    Same sensor orientation and field of view (ARKit's sceneDepth matches the captured
+    image's aspect). Pixel centers sit at integer coordinates in both images, hence the
+    half-pixel shifts on the principal point.
+    """
+    fx, fy, cx, cy = intrinsics
+    sx, sy = depth_size[0] / mask_size[0], depth_size[1] / mask_size[1]
+    return (fx * sx, fy * sy, (cx + 0.5) * sx - 0.5, (cy + 0.5) * sy - 0.5)
+
+
+def downsample_mask(mask: np.ndarray, shape: tuple[int, int]) -> np.ndarray:
+    """Leg mask (uint8, >= MASK_THRESHOLD is leg) -> (h, w) bool at the depth map's size.
+
+    A depth pixel is leg when at least half of the mask pixels whose centers fall in its
+    footprint are; a depth pixel no mask pixel center falls in (a mask smaller than the
+    depth map) takes the nearest mask pixel.
+    """
+    h, w = shape
+    mh, mw = mask.shape
+    leg = mask >= MASK_THRESHOLD
+    rows = np.minimum(((np.arange(mh) + 0.5) * (h / mh)).astype(np.int64), h - 1)
+    cols = np.minimum(((np.arange(mw) + 0.5) * (w / mw)).astype(np.int64), w - 1)
+    cell = (rows[:, None] * w + cols[None, :]).ravel()
+    total = np.bincount(cell, minlength=h * w)
+    hits = np.bincount(cell, weights=leg.ravel(), minlength=h * w)
+    near_r = np.minimum(((np.arange(h) + 0.5) * (mh / h)).astype(np.int64), mh - 1)
+    near_c = np.minimum(((np.arange(w) + 0.5) * (mw / w)).astype(np.int64), mw - 1)
+    nearest = leg[near_r[:, None], near_c[None, :]].ravel()
+    return np.where(total > 0, 2 * hits >= total, nearest).reshape(h, w)
+
+
+def build_depth_frame(
+    image: SweepImage, mask: np.ndarray, depth_mm: np.ndarray, confidence: np.ndarray
+) -> DepthFrame:
+    """A validated keyframe (mask, depth in mm, confidence) -> reconstruct_depth's input."""
+    h, w = depth_mm.shape
+    return DepthFrame(
+        depth_m=depth_mm_to_m(depth_mm),
+        confidence=confidence,
+        intrinsics=depth_intrinsics(image.intrinsics, (image.width, image.height), (w, h)),
+        camera_to_world=image.camera_to_world,
+        mask=downsample_mask(mask, (h, w)),
+        tracking=image.tracking,
+    )
+
+
+def _handle_sweep(
+    job: ReconstructJob,
+    ctx: ReconstructContext,
+    settings: Settings,
+    bundle: SweepBundle,
+    capture_json_bytes: int,
+    owner: str,
+    scan_id: str,
+) -> None:
+    """Depth when device.lidar and at least DEPTH_MIN_FRAMES keyframes carry depth, else
+    silhouette.
+
+    A depth quality failure falls back to the silhouette on the same masks; when that
+    fails too, the depth reason is raised (the better retake instruction for a LiDAR
+    sweep). An invalid file is rejected, never fallen back from.
+    """
+    prefix = f"{owner}/{scan_id}/"
+    downloaded = capture_json_bytes
+
+    def fetch(path: str) -> bytes:
+        nonlocal downloaded
+        # parse_capture pinned every name to <id>.png with id ^\d{3}$.
+        data = ctx.storage.download(BUCKET, f"{prefix}{path}")
+        downloaded += len(data)
+        check_sweep_bundle_size(downloaded)
+        return data
+
+    masks = [validate_sweep_mask(img, fetch(f"masks/{img.mask}")) for img in bundle.images]
+    depth_count = bundle.depth_count()
+    use_depth = bundle.lidar and depth_count >= DEPTH_MIN_FRAMES
+    frames: list[DepthFrame] = []
+    if use_depth:
+        for image, mask in zip(bundle.images, masks, strict=True):
+            if image.depth is None:
+                continue
+            depth_mm = validate_depth(image, fetch(f"depth/{image.depth}"))
+            confidence = validate_depth_confidence(
+                image, fetch(f"depth_conf/{image.depth_confidence}"), depth_mm.shape
+            )
+            frames.append(build_depth_frame(image, mask, depth_mm, confidence))
+    views = [
+        View(
+            station=image.id,
+            mask=mask,
+            camera_to_world=image.camera_to_world,
+            intrinsics=image.intrinsics,
+            tracking=image.tracking,
+            joints=image.joints,
+        )
+        for image, mask in zip(bundle.images, masks, strict=True)
+    ]
+
+    capture = bundle.capture
+    common: dict[str, Any] = {
+        "total": len(bundle.images),
+        "mode": capture.mode,
+        "finished_early": capture.finished_early,
+        "coverage": capture.coverage,
+        "lidar": bundle.lidar,
+        "depth_frames": depth_count,
+    }
+    result: DepthResult | SilhouetteResult
+    if use_depth:
+        try:
+            result = reconstruct_depth(
+                frames, bundle.floor_y, anchor_world=np.array(capture.anchor_world)
+            )
+            extra: dict[str, Any] = {"method_used": METHOD_DEPTH}
+        except ReconstructionQualityError as depth_error:
+            try:
+                result = reconstruct_silhouette(views, floor_y=bundle.floor_y)
+            except ReconstructionQualityError as silhouette_error:
+                raise depth_error from silhouette_error
+            extra = {"method_used": METHOD_SILHOUETTE, "depth_fallback_reason": str(depth_error)}
+    else:
+        result = reconstruct_silhouette(views, floor_y=bundle.floor_y)
+        extra = {"method_used": METHOD_SILHOUETTE}
+    artifacts = {**result.artifacts, **common, **extra}
+
+    logger.info(
+        "job %s: sweep reconstructed by %s from %d keyframes (%d with depth)",
+        job.id,
+        artifacts["method_used"],
+        len(bundle.images),
+        depth_count,
     )
     _publish(job, ctx, settings, result.mesh, owner, scan_id, artifacts)
