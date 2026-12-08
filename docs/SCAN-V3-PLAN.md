@@ -414,6 +414,26 @@ of section 4.6 when the verdict asks for one.
 It feels like taking a video because it is one: one continuous gesture, no
 dots to hit. Internally it is ARKit frames, not a movie file.
 
+Phone height and distance (scan bench, 2026-12-08, silhouette v6): a phone
+32 to 44 degrees above the ankle (a standing helper holding it at chest
+height, or any phone held closer than the framing check allows) sees the foot
+rise into the ankle's rows in the views where the foot points away from it.
+Silhouette v6 leaves those outlines out near the ankle and measures, but only
+while at least 70% of the outlines at each height agree; past that it is a
+retake. Holding the phone at shin height keeps every capture far from that
+limit, so the copy should keep saying it, and say it to helpers too.
+Recommended in-app text (not yet in the app):
+
+- Get set, solo and helper: "Hold the phone level with the middle of the
+  shin, about an arm's length away. Keep it at that height all the way round."
+- Get set, helper only: "Crouch or kneel so the phone stays at shin height,
+  not chest height."
+- Framing hint when the foot or knee touches the frame edge: "Step back
+  until the whole foot and the knee are in the frame."
+- Retake reason (server, unchanged): "The foot hid the ankle in some of the
+  photos; hold the phone lower, about level with the shin, as you go round
+  the leg."
+
 Why this beats both earlier attempts:
 
 - Versus the v2 sweep: no coverage requirement around the back. The front

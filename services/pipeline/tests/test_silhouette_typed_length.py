@@ -195,6 +195,6 @@ def test_without_a_typed_length_the_landmark_rule_is_unchanged() -> None:
     art = result.artifacts
     assert art["leg_length_source"] == "landmark"
     assert art["thigh_onset_fraction"] is None
-    assert art["silhouette_version"] == "5"
+    assert art["silhouette_version"] == "6"
     assert max(relative_errors(measured(result.mesh)).values()) < CLEAN_TOLERANCE
     assert art["leg_length_m"] == pytest.approx(TRUE_LENGTH_M, rel=CLEAN_TOLERANCE)
