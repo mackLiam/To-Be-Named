@@ -388,6 +388,97 @@ sections cut by the frame's lower edge). Both overshoots are the open item:
 the helper retakes are what the masks support, so the lever is the capture
 (the phone at shin height, SCAN-V3-PLAN.md 5.1), not a looser gate.
 
+## Standard round two (2026-12-08, silhouette v6)
+
+The overshoot above, instrumented per view against the true sections (each
+tangent line's gap to the true convex section at its height).
+
+- **The foot seen from above, not the frame.** In every case left over, the
+  camera sat 31 to 44 degrees above the ankle (helpers 32 to 43; close framing
+  33 to 39, because a closer phone aimed at mid-shin looks down more). In the
+  views where the foot points away from the camera, the foot (and in some
+  cases the bench's box beside it) shows in the ankle's rows, so those
+  outlines are 5 to 100 mm outside the leg's section from the floor up to
+  10 to 90 mm above the ankle. Every view counted equally in the per-slice
+  ellipse, so the sections there came out wide and the ankle minimum landed
+  where the foot stops showing: seed 0 standard-close_framing-00 ankle +11 mm
+  (Leg_Length -13, measured), helper-00 and -02 +23 and +22 (retaken by the
+  v5 flank gate, as was helper-01 whose ankle was right), and, latent behind
+  the depth path, lidar-helper-01 through the silhouette +16 mm (-19, no
+  retake). Seed 1 lidar-close_framing-00 is the same (ankle +18 before the
+  fix; all 18 views also cut at the bottom of the frame, which the fix does
+  not touch).
+- **Fix: the ankle walk** (`silhouette.ankle_walk`). From the calf down, each
+  slice is refitted from only the lines within 3 mm of the section fitted one
+  slice up; a foot outline leaves the leg's section at once and drops out,
+  the leg's own taper moves each line a fraction of a millimetre per slice
+  and stays. The walk stops where fewer than 70% of a slice's lines agree
+  (the foot proper, which every view sees) and the slices below keep their
+  own fits; an ankle found less than 10 mm above that stop is a retake (the
+  foot hid it, same "hold the phone lower" reason). The foot cue for the
+  anterior frame keeps using the sections from before the walk. The v5 flank
+  gate is gone: after the walk its residual ratio no longer separates
+  anything (helper-00 measures within 2 mm at 2.02, lidar-clean-00 sits at
+  2.21).
+- **Tuned on seed 0 only**, all 80 captures run through the silhouette (the
+  40 LiDAR ones too, as extra data). Ankle error within 3.9 mm in all 65 it
+  measures (v5: 60 measured, up to 15.7 mm), worst Leg_Length 18.6 to 6.4 mm
+  against truth projected on the reconstructed axis, and the walk reached at
+  least 14.5 mm below every ankle it found. The window is narrow on one side: a 2.5 mm tolerance or a 0.75
+  stop ends the walk above the true ankle in helper sweeps (lidar-helper-01
+  back to +11 mm, standard-helper-00 +8). 3.5 mm or a 0.65 stop moves no
+  ankle by more than 5 mm (slightly low: the walk lags the real flare below
+  the ankle, which is why the stop exists). Tried and dropped: a
+  median-centred tolerance (no better, worse at 2 mm), a hull rule keeping
+  the tightest line per normal direction (helper-00 -19 mm: an occluder's
+  line is tighter than the leg), and a check that the traced sections widen
+  below the ankle (retook helper-00, measured within 2 mm, because of that
+  lag).
+
+Seed 0 against the committed baseline: standard retakes 20 to 12.5% (the
+three helpers measure: -2.2, +7.1, +0.4 mm), Leg_Length p90 5.98 to 5.25 mm,
+OD p90 3.61 to 3.37; OW p90 3.57 to 3.80 comes only from the three helpers
+joining the measured set (3.57 to 3.57 on the 32 cases measured by both);
+close_framing-00 -13.1 to -3.1, realistic-02 -8.1 to -3.1. LiDAR retakes
+12.5 to 10% (sparse_limited-01 now measures through the fallback, +3.2),
+nothing else moves. Seed 1 (holdout, run once, unchanged): standard retakes
+35 to 22.5%, LiDAR silent bad 6 to 5 (lidar-close_framing-00 -16.2 to +3.8
+mm), Leg_Length p90 standard 7.36 to 6.94 and LiDAR 6.56 to 5.80, OW/OD p90
+down 0.2 to 0.3 mm on standard.
+
+The eight seed 0 standard retakes under v5, one by one: bent_knee-00, -01,
+-02 (flexion 68 to 78 degrees) justified, the thigh crosses the slices well
+below the dip; large-01 (flexion 35) conservative, the dip below the kneecap
+is visible 3 bins under a thigh onset and would measure within about 5 mm,
+but the extremum-window rule that refuses it protects 45 to 90 degrees,
+where the minimum at the foot of the thigh is 1 to 15% low (segment.py,
+shared, not changed here); close_framing-02 justified, the profile ends at
+the true knee, under the top of the frame; helper-00, -01, -02 not
+justified, now measured.
+
+Still silent, and why no change in the silhouette can fix them:
+
+- **standard-mask_eroded-00 (seed 0, OD -7.2 mm) and -02 (seed 1, -7.0).** A
+  systematic mask erosion of 2.9 and 3.8 px shrinks every section evenly:
+  with the true frame the sections are 5 to 6 mm small in both directions,
+  circumference 14 to 20 mm short, the shrink 2 x erosion x distance / focal
+  length predicts. A uniformly eroded set of outlines is a consistent outline
+  of a thinner leg; no residual, view correction or landmark reacts to it
+  (the in-leg residual follows the edge jitter, not the erosion). The frame
+  adds 1 to 2 mm on seed 0 (12.9 degrees off, foot cone edge). The fix is
+  upstream: a mask bias measured on phantoms with known girth (tier 1) and
+  either corrected on the phone or used as a calibration constant here.
+- **lidar-sparse_limited-00 through the fallback (seed 0, S2_OD +8.6).** 9
+  usable views over 135 degrees, lopsided by 20 degrees: the front-to-back
+  extent is set by the few lines at the end of the arc, and 1 to 5 mm of edge
+  error in several of them makes a 25 mm long +10 mm bump in OD. Its
+  leave-one-view-out spread (1.4 mm at S2) is no larger than in sparse cases
+  that measure well (standard-sparse_limited-01, 2.6 mm, error 3.4), and
+  dropping lines the other views disagree with by 3 mm left the bump, so
+  neither a conditioning gate nor per-line rejection separates it. Not a
+  regression (same as baseline); the depth path's ankle tie is what sends it
+  here.
+
 ## What the bench cannot yet simulate
 
 - Real skin, hair and clothing texture, and Vision's real failure modes

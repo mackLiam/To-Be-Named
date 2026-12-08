@@ -33,7 +33,11 @@ Algorithm:
    capture fail, with a reason naming what the frame left out.
 4. Per slice, fit an ellipse to the tangent lines through the dual conic
    (l^T C* l = 0, 6 unknowns, SVD), with one pass of residual-based outlier rejection.
-5. Smooth along the axis, find ankle and knee with segment.profile_landmarks (the
+5. Ankle walk: from the calf of a first profile down, refit each slice from only the
+   lines that agree with the section one slice up (ankle_walk), so views whose
+   outline near the ankle is the foot seen from above are left out there; the ankle
+   found must lie clearly above where too few lines agreed, else a retake.
+   Smooth along the axis, find ankle and knee with segment.profile_landmarks (the
    photogrammetry path's rule), crop, and loft a closed mesh. When the photos carry
    on-device body-pose joints, the triangulated ankle and knee seed the search: the
    cut is the narrowest smoothed width within JOINT_WINDOW_M of each joint, so the
@@ -47,8 +51,9 @@ Algorithm:
    enter the slices above the highest measurement slice (S4) but not below it, and the
    loft repeats the last section below the thigh up to the knee (typed_cut).
 7. The anterior_world artifact (the anatomical OW/OD frame): the direction from the
-   ankle section's center to the foot sections' centers, refined by the cameras' mean
-   direction within a cone round it (anterior.py).
+   ankle section's center to the foot sections' centers (before the walk, which keeps
+   the leg and drops the foot), refined by the cameras' mean direction within a cone
+   round it (anterior.py).
 """
 
 from __future__ import annotations
@@ -85,7 +90,7 @@ METHOD = "silhouette"
 # Versions the algorithm, not the capture contract (reconstruct/bundle.py versions
 # that). Bump whenever the mesh or the failure verdict can change for the same
 # capture. Unversioned artifacts are the algorithm before "2".
-SILHOUETTE_VERSION = "5"
+SILHOUETTE_VERSION = "6"
 TRUSTED_TRACKING = "normal"  # a pose ARKit flags as limited is not metric enough
 
 # Tuning values, not physical constants: revisit against real captures.
@@ -147,16 +152,24 @@ _SCAN_CHUNK = 32
 # slice's section and the smoothing around it see reconstructed leg, not extrapolation.
 TYPED_COVER_MARGIN_M = 0.02
 TOP_SLICE_FRACTION = max(SLICE_FRACTIONS.values())
-# Sections from 10 to 20 mm below the ankle must fit the views as well as the leg
-# does: no worse than ANKLE_FLANK_MAX_RATIO times the in-leg median residual, or than
-# ANKLE_FLANK_MIN_RESIDUAL_M. Where the outline at those heights is the foot seen from
-# above or from the side (a helper's sweep), the views disagree there and the minimum
-# found is where the foot stops showing, not the ankle. Scan bench seed 0, the three
-# standard helper cases: 2.6 to 6.1 times (1.7 to 3.6 mm), ankle 13 to 35 mm off;
-# every other standard case 1.8 times or less, or under 1.6 mm.
-ANKLE_FLANK_BAND_M = (0.01, 0.02)
-ANKLE_FLANK_MAX_RATIO = 2.0
-ANKLE_FLANK_MIN_RESIDUAL_M = 0.001
+# The ankle walk (ankle_walk). From above the ankle (a helper's height, or a phone held
+# close: 32 to 44 degrees down) the foot rises into the ankle's rows in the views it
+# points away from, so the outline there is the foot: the sections fitted from every
+# view come out wide and the ankle minimum lands where the foot stops showing. Walking
+# down from the calf, each slice is refitted from only the tangent lines within
+# ANKLE_WALK_TOL_M of the section fitted one slice up; the walk stops where fewer than
+# ANKLE_WALK_MIN_KEPT of a slice's lines agree (the foot proper, which every view sees),
+# and the slices below keep their own fits. The ankle must lie ANKLE_WALK_MIN_REACH_M or
+# more above where the walk stopped, else the foot hid it: a retake. Scan bench seed 0
+# (docs/SCAN-BENCH.md, standard round two), all 80 captures of both types through the
+# silhouette: 65 measure (v5: 60) with the ankle within 3.9 mm (v5: up to 15.7, and
+# +23 in retaken helpers), worst Leg_Length 18.6 to 6.4 mm; the walk reached at least
+# 14.5 mm below every ankle it found. A 2.5 mm tolerance or a 0.75 stop ends the walk
+# above the ankle in helper sweeps (lidar-helper-01 back to +11 mm); 3.5 mm or 0.65
+# moves no ankle by more than 5 mm.
+ANKLE_WALK_TOL_M = 0.003
+ANKLE_WALK_MIN_KEPT = 0.7
+ANKLE_WALK_MIN_REACH_M = 0.01
 
 LEG_LENGTH_TYPED = "typed"
 LEG_LENGTH_LANDMARK = "landmark"
@@ -752,19 +765,6 @@ def _landmark_reason(
     return _ANKLE_MISSING
 
 
-def ankle_flank_hidden(
-    s: np.ndarray, rms: np.ndarray, s_ankle: float, residual_median: float
-) -> bool:
-    """Whether the sections just below the ankle fit the views too badly for the ankle
-    minimum to be the leg's (ANKLE_FLANK_BAND_M). s, rms: per fitted section."""
-    lo, hi = ANKLE_FLANK_BAND_M
-    band = (s >= s_ankle - hi) & (s < s_ankle - lo) & np.isfinite(rms)
-    if not band.any():
-        return False
-    flank = float(np.median(rms[band]))
-    return flank > ANKLE_FLANK_MIN_RESIDUAL_M and flank > ANKLE_FLANK_MAX_RATIO * residual_median
-
-
 def check_typed_length(leg_length_m: float) -> None:
     """Raise unless leg_length_m (meters) lies in the schema's Leg_Length range."""
     length_mm = meters_to_mm(float(leg_length_m))
@@ -814,6 +814,114 @@ def typed_cut(
         s_hold=profile_top if s_onset is None else min(profile_top, s_onset),
         onset_fraction=None if s_onset is None else (s_onset - s_ankle) / leg_length_m,
     )
+
+
+@dataclass(frozen=True)
+class _Profile:
+    s_run: np.ndarray  # slice positions of the longest run of fitted slices
+    params: np.ndarray  # (R, 5) gap-filled and smoothed along the axis
+    rms: np.ndarray  # (R,) per-slice fit residual, NaN where unfitted
+    grid: np.ndarray  # BIN_M bins along the run
+    raw: np.ndarray  # equivalent diameter per bin
+
+
+def _profile(s: np.ndarray, params: np.ndarray, rms: np.ndarray) -> _Profile | None:
+    """The longest run of fitted slices, smoothed, and its width profile; None when too
+    short or degenerate to trace."""
+    valid = np.isfinite(params[:, 0])
+    if valid.sum() < MIN_PROFILE_BINS:
+        return None
+    run = _longest_run(valid)
+    s_run, p_run, rms_run = s[run], params[run].copy(), rms[run]
+    ok = np.isfinite(p_run[:, 0])
+    for col in range(5):
+        p_run[:, col] = np.interp(s_run, s_run[ok], p_run[ok, col])
+    p_run = ndimage.median_filter(p_run, size=(SMOOTH_STEPS, 1), mode="nearest")
+    p_run = ndimage.uniform_filter1d(p_run, SMOOTH_STEPS, axis=0, mode="nearest")
+    det = p_run[:, 2] * p_run[:, 4] - p_run[:, 3] ** 2
+    if np.any(det <= 0) or np.any(p_run[:, 2] <= 0):
+        return None
+    grid = np.arange(s_run[0] + BIN_M / 2, s_run[-1], BIN_M)
+    if len(grid) < MIN_PROFILE_BINS:
+        return None
+    diameter = 2.0 * np.sqrt(np.sqrt(det))
+    return _Profile(s_run, p_run, rms_run, grid, np.interp(grid, s_run, diameter))
+
+
+def _landmarks(
+    prof: _Profile,
+) -> tuple[np.ndarray, tuple[np.ndarray, tuple[int | None, ...]]]:
+    """(grid, (smoothed widths, (ankle, calf, knee))) by segment.profile_landmarks, cut
+    short when the profile runs far up the thigh.
+
+    A profile running far up a bent knee's thigh stretches the ankle window up the calf
+    (scan bench seed 0, standard-bent_knee-00 was told to show its foot).
+    """
+    widths, marks = profile_landmarks(prof.raw)
+    if marks[0] is None:
+        cut = ankle_window_cut(widths)
+        if cut is not None:
+            retry_widths, retry = profile_landmarks(prof.raw[:cut])
+            if retry[0] is not None:
+                return prof.grid[:cut], (retry_widths, retry)
+    return prof.grid, (widths, marks)
+
+
+def _walk_start(
+    s: np.ndarray, params: np.ndarray, grid: np.ndarray, widths: np.ndarray, calf: int | None
+) -> int:
+    """Fitted slice nearest the calf, where the ankle walk starts (the widest bin of the
+    profile's middle half when no calf was found): above the heights the foot reaches
+    in any view (up to 90 mm above the ankle in the bench's helper sweeps)."""
+    if calf is None:
+        lo, hi = len(widths) // 4, max(3 * len(widths) // 4, len(widths) // 4 + 1)
+        calf = lo + int(np.argmax(widths[lo:hi]))
+    fitted = np.flatnonzero(np.isfinite(params[:, 0]))
+    return int(fitted[np.argmin(np.abs(s[fitted] - grid[calf]))])
+
+
+def ankle_walk(
+    lines: np.ndarray, params: np.ndarray, rms: np.ndarray, s: np.ndarray, start: int
+) -> tuple[np.ndarray, np.ndarray, int]:
+    """Refit the slices below start, each from only the tangent lines within
+    ANKLE_WALK_TOL_M of the section fitted one slice up.
+
+    lines (V, S, 2, 3), params (S, 5) and rms (S,) as _fit_slices returns them; start
+    is a slice no foot reaches (the calf). A view whose outline at some height is the
+    foot or an occluder leaves the leg's section by more than the tolerance there and
+    is not used, while the leg's own taper moves every outline a fraction of a
+    millimetre per slice. The walk ends where fewer than ANKLE_WALK_MIN_KEPT of a
+    slice's lines agree, or after MAX_GAP_STEPS slices with too few agreeing views to
+    fit. Returns (params, rms, lowest): refitted from lowest up to start, unchanged
+    below lowest and from start up.
+    """
+    out_p, out_r = params.copy(), rms.copy()
+    if not np.isfinite(params[start, 0]):
+        return out_p, out_r, start
+    ref = params[start]
+    lowest = start
+    for j in range(start - 1, -1, -1):
+        if lowest - j > MAX_GAP_STEPS:
+            break
+        at = lines[:, j]
+        res = _signed_residuals(at, np.tile(ref, (len(at), 1)))
+        seen = np.isfinite(res)
+        keep = seen & (np.abs(res) <= ANKLE_WALK_TOL_M)
+        if keep.sum() < ANKLE_WALK_MIN_KEPT * seen.sum():
+            break
+        fit = None
+        if keep.any(axis=1).sum() >= MIN_VIEWS and keep.sum() >= 2 * MIN_VIEWS:
+            fit = _fit_slice(at[keep])
+        if fit is None:
+            out_p[j], out_r[j] = np.nan, np.nan
+            continue
+        sh = fit.shape
+        out_p[j] = [fit.center[0], fit.center[1], sh[0, 0], sh[0, 1], sh[1, 1]]
+        out_r[j] = float(np.sqrt(np.mean(fit.residuals**2)))
+        ref = out_p[j]
+        lowest = j
+    out_p[:lowest], out_r[:lowest] = params[:lowest], rms[:lowest]
+    return out_p, out_r, lowest
 
 
 def _longest_run(valid: np.ndarray) -> slice:
@@ -939,34 +1047,17 @@ def reconstruct_silhouette(
     shift_max = float(corrections[:, 1].max())
     if correction_max > MAX_VIEW_CORRECTION_DEG or shift_max > MAX_VIEW_SHIFT_M:
         raise _retake(_DISAGREE)
-    valid = np.isfinite(params[:, 0])
-    if valid.sum() < MIN_PROFILE_BINS:
+    first = _profile(s, params, rms)
+    if first is None:
         raise _retake(not_traced)
-    run = _longest_run(valid)
-    s_run, p_run, rms_run = s[run], params[run], rms[run]
-    ok = np.isfinite(p_run[:, 0])
-    for col in range(5):
-        p_run[:, col] = np.interp(s_run, s_run[ok], p_run[ok, col])
-    p_run = ndimage.median_filter(p_run, size=(SMOOTH_STEPS, 1), mode="nearest")
-    p_run = ndimage.uniform_filter1d(p_run, SMOOTH_STEPS, axis=0, mode="nearest")
-    det = p_run[:, 2] * p_run[:, 4] - p_run[:, 3] ** 2
-    if np.any(det <= 0) or np.any(p_run[:, 2] <= 0):
+    first_grid, (first_widths, first_marks) = _landmarks(first)
+    start = _walk_start(s, params, first_grid, first_widths, first_marks[1])
+    params, rms, walk_lowest = ankle_walk(lines, params, rms, s, start)
+    prof = _profile(s, params, rms)
+    if prof is None:
         raise _retake(not_traced)
-
-    grid = np.arange(s_run[0] + BIN_M / 2, s_run[-1], BIN_M)
-    if len(grid) < MIN_PROFILE_BINS:
-        raise _retake(not_traced)
-    diameter = 2.0 * np.sqrt(np.sqrt(det))
-    raw = np.interp(grid, s_run, diameter)
-    widths, (ankle, calf, knee) = profile_landmarks(raw)
-    if ankle is None:
-        # A profile running far up a bent knee's thigh stretches the ankle window up
-        # the calf (scan bench seed 0, standard-bent_knee-00 was told to show its foot).
-        cut = ankle_window_cut(widths)
-        if cut is not None:
-            retry_widths, retry = profile_landmarks(raw[:cut])
-            if retry[0] is not None:
-                grid, widths, (ankle, calf, knee) = grid[:cut], retry_widths, retry
+    s_run, p_run, rms_run = prof.s_run, prof.params, prof.rms
+    grid, (widths, (ankle, calf, knee)) = _landmarks(prof)
     seeds, joints_used = _joint_seeds(usable, origin, axis)
     seeded_ankle = _seeded_minimum(widths, grid, seeds["ankle"]) if "ankle" in seeds else None
     onset_fraction: float | None = None
@@ -1002,7 +1093,8 @@ def reconstruct_silhouette(
     residual_median = float(np.median(rms_run[in_leg])) if in_leg.any() else float("inf")
     if residual_median > MAX_MEDIAN_RESIDUAL_M:
         raise _retake(_DISAGREE)
-    if ankle_flank_hidden(s_run, rms_run, s_ankle, residual_median):
+    walk_reach = s_ankle - float(s[walk_lowest])
+    if walk_reach < ANKLE_WALK_MIN_REACH_M:
         raise _retake(_ANKLE_HIDDEN)
 
     ring_s = np.append(np.arange(s_ankle, s_knee, STEP_M), s_knee)
@@ -1010,7 +1102,8 @@ def reconstruct_silhouette(
     ring_params = np.column_stack([np.interp(ring_at, s_run, p_run[:, c]) for c in range(5)])
     mesh = _loft(ring_s, ring_params, origin, frame)
     front = choose_anterior(
-        camera_direction(pivots), foot_from_centers(s_run, p_run[:, :2], s_ankle, s_knee)
+        camera_direction(pivots),
+        foot_from_centers(first.s_run, first.params[:, :2], s_ankle, s_knee),
     )
 
     artifacts = {
@@ -1042,5 +1135,6 @@ def reconstruct_silhouette(
         "edges_at_border_fraction": border_fraction,
         "views_cut_off_below": int(runs_off[:, 0].sum()),
         "views_cut_off_above": int(runs_off[:, 1].sum()),
+        "ankle_walk_reach_m": walk_reach,
     }
     return SilhouetteResult(mesh=mesh, artifacts=artifacts)

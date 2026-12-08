@@ -12,7 +12,8 @@ so the corpus need not be on disk):
   even when it contradicted the width dip: lidar-large-01, -12 mm.
 - A helper's sweep from above sees the foot where the ankle should be; the minimum
   found is where the foot stops showing: standard-helper-00 and -02, -27 and -25 mm.
-  Now a retake that says how to hold the phone.
+  Silhouette v5 made it a retake; v6 leaves those views out near the ankle and
+  measures (tests/test_silhouette_ankle_walk.py).
 - A bent knee's thigh tilted the triangulated axis past the tilt gate and the user
   was told to keep the shin upright (standard-bent_knee-01, shin lean 22 degrees);
   a profile running far up the thigh hid the ankle window (standard-bent_knee-00,
@@ -40,7 +41,6 @@ from forms_pipeline.reconstruct.segment import (
     profile_landmarks,
     rises_above,
 )
-from forms_pipeline.reconstruct.silhouette import ankle_flank_hidden
 
 LEG_LENGTH_TOLERANCE_MM = 15.0  # the bench's silent-bad bound (docs/SCAN-BENCH.md)
 
@@ -164,24 +164,7 @@ def test_with_an_onset_and_no_width_dip_the_front_edge_decides() -> None:
     assert s == pytest.approx(91 * BIN_M, abs=BIN_M)
 
 
-# --- silhouette: the sections below the ankle must fit the views ----------------------
-
-
-def test_a_flank_the_views_disagree_on_hides_the_ankle() -> None:
-    s = np.arange(0.0, 0.3, 0.002)
-    rms = np.full(len(s), 0.0006)
-    s_ankle = 0.1
-    assert not ankle_flank_hidden(s, rms, s_ankle, 0.0006)
-    band = (s >= s_ankle - 0.02) & (s < s_ankle - 0.01)
-    rms[band] = 0.003
-    assert ankle_flank_hidden(s, rms, s_ankle, 0.0006)
-    # Noisy everywhere is no hidden ankle (the in-leg residual gate owns that).
-    assert not ankle_flank_hidden(s, rms, s_ankle, 0.002)
-    # Twice the leg's residual but under a millimetre: a tidy fit, not a hidden ankle.
-    rms[band] = 0.0009
-    assert not ankle_flank_hidden(s, rms, s_ankle, 0.0003)
-    # No sections fitted below the ankle: nothing to judge.
-    assert not ankle_flank_hidden(s, np.where(band, np.nan, rms), s_ankle, 0.0006)
+# --- silhouette: retake reasons -------------------------------------------------------
 
 
 def test_the_new_reasons_are_plain() -> None:
@@ -213,15 +196,6 @@ def test_bench_cases_measure_within_tolerance(tmp_path: Path, case_id: str) -> N
     row = _bench_case(tmp_path, case_id)
     assert row["outcome"] == "measured", row.get("reason")
     assert abs(_leg_error_mm(row)) <= LEG_LENGTH_TOLERANCE_MM
-
-
-@pytest.mark.parametrize("case_id", ["standard-helper-00"])
-def test_a_helper_sweep_from_above_is_a_retake_that_says_hold_lower(
-    tmp_path: Path, case_id: str
-) -> None:
-    row = _bench_case(tmp_path, case_id)
-    assert row["outcome"] == "retake"
-    assert "hold the phone lower" in row.get("reason", "")
 
 
 @pytest.mark.parametrize("case_id", ["standard-bent_knee-00", "standard-bent_knee-01"])
