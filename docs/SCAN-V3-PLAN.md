@@ -592,7 +592,10 @@ Rules (both validators):
 
 - Same flow and same bundle; `device.lidar` true and depth maps attached.
 - Server: depth points on the leg become surface observations (section 4.4)
-  and an independent check of ARKit scale. If depth and silhouette disagree
+  and an independent check of ARKit scale. Since depth 3 the depth fit
+  estimates the scale of the depth against the poses over all frames and
+  corrects the poses to it; beyond 2 percent the scan is a retake
+  (docs/SCAN-BENCH.md, LiDAR depth pass). If depth and silhouette disagree
   beyond a threshold, depth is dropped for that scan and the event logged; the
   silhouette result still stands. So an untested sensor can only help.
 - ObjectCapture (T1) stays in the code but leaves the default path: it needs a
