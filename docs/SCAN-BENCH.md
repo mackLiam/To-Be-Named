@@ -388,6 +388,84 @@ sections cut by the frame's lower edge). Both overshoots are the open item:
 the helper retakes are what the masks support, so the lever is the capture
 (the phone at shin height, SCAN-V3-PLAN.md 5.1), not a looser gate.
 
+## LiDAR depth pass (2026-12-08, depth 3)
+
+The LiDAR silent-bad cases left after the knee and ankle pass were mostly
+depth-path OW/OD errors. Instrumented case by case (per-slab points, per-frame
+coverage, residuals against the fitted surface, the generator's parameters);
+tuned on seed 0 only, seed 1 run once unchanged. Root causes, each pinned in
+tests/test_reconstruct_depth.py:
+
+- **Depth against pose scale, the largest.** A visual-inertial scale error s
+  on the poses against true-scale depth, or a depth bias b, moves every
+  frame's points along its own line of sight by about (b - s) times the
+  camera distance. The frames agree with each other on the result, so it
+  reads as a smaller or larger leg. Over seed 0's depth-measured cases the mean
+  OW/OD error followed b - s with correlation 0.81 (0.56 mm per 0.1 percent;
+  removing it took the RMS from 2.3 to 1.4 mm), and four rounds of per-frame
+  alignment left 64 percent of it. The mask_dilated silent bads were this, not
+  the mask: lidar-mask_dilated-01 and -02 carried b - s of +0.58 and +0.35
+  percent. Fix: `depth.depth_scale_error` regresses each point's offset from
+  the fitted surface on its camera's offset from the leg, after removing each
+  surface cell's mean (so the model's own error cancels), over all frames at
+  once. The camera positions are then rescaled about the leg after every
+  refinement round, and the model is rebuilt. Beyond 2 percent it is a retake
+  ("motion tracking and depth disagree"). The `depth_scale_error` artifact
+  records what was removed.
+- **The scale fit read depth noise as scale.** Judged at the noisy point (its
+  own normal, surface cell and incidence), noise along a ray also slides the
+  point round the section, so noise correlated with the regressor. The bench
+  estimate sat -0.22 percent off truth on average, worse with noise (legs
+  about 1.7 mm small). Judged where the pixel's ray meets the surface, the
+  error on an exact cylinder is under 0.01 percent at 2 to 3 mm of noise
+  against -0.3 to -0.6 percent before.
+- **The arc ends were thrown away.** Fusion required 3 frames per 6 mm cell.
+  The first and last frames of a sweep each see about 25 degrees of section
+  nobody else does (lidar-mask_eroded-02: frame 0 saw the side to -129
+  degrees from the front, the fused cloud stopped at -103), and that is what
+  pins the unseen back of the calf: with it cut the ellipse put the back 12 mm
+  too deep at S2. Every voxel now counts; stray points are the slab fit's
+  outliers. The realistic synthetic sweep's coverage went from 280 to 299
+  degrees.
+- **The front-edge knee only offered its lowest dip.** On a flat calf top a
+  0.5 mm ripple passed the kneecap-rise test 125 mm below the knee, so with a
+  thigh onset (a shorts hem) the true width dip was "contradicted" and the
+  scan went to the silhouette fallback, which measured S2 OD +8.8 mm
+  (lidar-sparse_limited-00). Any front-edge dip that passes the rule now
+  confirms a width dip; a width dip none confirms is still a retake.
+
+Checked and not the cause here: the mask boundary. The phone zeroes depth
+outside the mask, and the ring a dilated mask adds is a depth discontinuity,
+low confidence or background; a 2 pixel dilation at depth resolution (8
+pixels of a 1024 pixel mask) changes no measurement (a test pins it). Tried
+and not kept: a discontinuity filter judged on the 3x3 median depth (no
+change), no mask erosion (one more retake), 8 refinement rounds (sway does not
+converge further: it is weakly observable, not slowly converging), only rays
+within 60 degrees of the surface normal in the scale fit (OW p90 +0.9 mm).
+
+| corpus | lidar | silent bad | retake | Leg_Length p90 | OW p90 | OD p90 | circumference S1-S4 p90 |
+|---|---|---|---|---|---|---|---|
+| seed 0 (tuning) | baseline to depth 3 | 5 to 0 | 12.5 to 5.0% | 4.34 to 4.72 | 4.56 to 2.37 | 4.37 to 2.77 | 12.8 to 4.7 |
+| seed 1 (holdout) | develop to depth 3 | 6 to 1 | 7.5 to 5.0% | 6.56 to 7.12 | 5.14 to 2.94 | 4.66 to 2.62 | 13.3 to 6.7 |
+
+The standard capture type is identical on both seeds (no shared code moved).
+Leg_Length p90 rose on both, over the 0.5 mm gate on seed 1 (+0.55): over the
+cases measured before and after it moved 4.34 to 4.51 (seed 0) and 6.56 to
+7.13 mm (seed 1) with the mean absolute error unchanged (2.21, 3.33 to 3.38),
+and the cases that were retakes and now measure add errors of 4 to 6 mm. No
+landmark rule moved except the front-edge confirmation; this is landmark
+noise on changed profiles. Left over:
+
+- seed 1 lidar-close_framing-00 (-16 mm Leg_Length, silent): depth refuses it
+  correctly (the foot is below the frame's edge, "the ankle could not be
+  found") and the silhouette fallback measures it. The fix belongs to the
+  silhouette's ankle or to the fallback, not the depth path.
+- A +0.6 to +0.9 mm OW bias, mostly sway (sway family +2 to +3 mm): sway that
+  is smooth across the sweep is nearly a change of shape, so per-frame
+  alignment corrects about half of it however long it runs.
+- LiDAR OD worst cases are now sparse sweeps (lidar-sparse_limited-00 S3 OD
+  -5.6 mm on 8 usable frames): the back of the calf from few frames.
+
 ## What the bench cannot yet simulate
 
 - Real skin, hair and clothing texture, and Vision's real failure modes

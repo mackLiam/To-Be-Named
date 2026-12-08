@@ -20,9 +20,9 @@ Algorithm:
    depth within [MIN_DEPTH_M, MAX_DEPTH_M], inside the mask when one is given (eroded),
    and not next to a depth discontinuity (flying pixels); back-project to world and
    crop to a box around the axis the cameras aim at (or the anchor).
-2. Fuse on a VOXEL_M grid: points are kept only where at least MIN_SUPPORT_FRAMES
-   distinct frames saw the surrounding SUPPORT_CELL_M cell (transient outliers), then
-   averaged per voxel.
+2. Fuse on a VOXEL_M grid: points averaged per voxel. No multi-frame support is
+   required: the ends of a sweep's arc are seen by one frame, and they are what pins
+   the unseen back of the calf (fuse). Stray points are rejected per slab (step 5).
 3. Remove the floor (floor_y, else the lowest dense horizontal band) and keep the
    connected component nearest the anchor, else the largest one near the aimed-at
    axis. Per slab, only the 2D cluster nearest the axis counts (a chair seat touching
@@ -38,15 +38,21 @@ Algorithm:
    smoothed along the axis.
 6. Per-frame rigid refinement (pose drift, subject sway): each frame's points are
    aligned to the fitted surface (point-to-surface Gauss-Newton with a zero-mean prior),
-   then fusion, axis and contours are redone, REFINE_ROUNDS times.
+   then fusion, axis and contours are redone, REFINE_ROUNDS times. After each round the
+   scale of the depth against the poses is estimated over all frames at once
+   (depth_scale_error), the camera positions are rescaled about the leg and the model
+   is rebuilt: a visual-inertial scale error or a depth bias moves every frame along
+   its own line of sight, a breathing the frames agree on that per-frame alignment
+   barely removes. A disagreement beyond MAX_DEPTH_SCALE_ERROR is a retake.
 7. Landmarks: segment.profile_landmarks on the equivalent-diameter profile, the cut
    placed inside its bin by a parabola. The front-edge profile's dip below the kneecap
    cross-checks the width dip (a false width minimum from a noisy back is replaced or
    retaken), and with the knee bent, where the thigh hides the width dip
    (segment.thigh_onset), the front-edge dip is the knee: it survives because the thigh
    enters from behind. With an onset, a width dip the front edge confirms still decides
-   (a shorts hem is an onset too) and one it contradicts is a retake. A knee no rule
-   can trust is a retake, never a short leg.
+   (a shorts hem is an onset too) and one it contradicts is a retake. Any front-edge dip
+   that passes the rule confirms, not only the lowest: a flat calf top can hold a
+   shallow one below the knee. A knee no rule can trust is a retake, never a short leg.
 8. Loft a closed mesh between the ankle and knee planes. Above a thigh onset below the
    knee the rings repeat the last section clear of the thigh, which must lie above the
    top measurement slice.
@@ -89,7 +95,7 @@ from forms_pipeline.reconstruct.segment import (
 METHOD = "depth"
 # Versions the algorithm, not the capture contract. Bump whenever the mesh or the
 # failure verdict can change for the same frames.
-DEPTH_VERSION = "2"
+DEPTH_VERSION = "3"
 TRUSTED_TRACKING = "normal"  # a pose ARKit flags as limited is not metric enough
 
 # ARConfidenceLevel.
@@ -114,8 +120,6 @@ MAX_DEPTH_M = 1.2
 EDGE_JUMP_FRACTION = 0.04
 MASK_ERODE_PX = 1  # mask edges are the least certain pixels of a segmentation
 VOXEL_M = 0.002
-SUPPORT_CELL_M = 0.006
-MIN_SUPPORT_FRAMES = 3
 # Horizontal radius around the aimed-at axis kept before fusion: the leg plus a
 # seated thigh's first part, not the room.
 CROP_RADIUS_M = 0.4
@@ -227,6 +231,29 @@ REFINE_REACH_M = 0.3
 # A frame whose correction moves the measured segment's ends further than this saw a
 # different leg pose: the leg moved. Spin about the shin axis moves neither end.
 MAX_FRAME_SHIFT_M = 0.025
+# Depth against pose scale (step 6, depth_scale_error). Scan bench seed 0, before this
+# step: the mean OW/OD error followed the depth bias minus the pose scale error with
+# correlation 0.81 (about 0.56 mm per 0.1 percent), and four rounds of per-frame
+# alignment left 64 percent of it; correcting it took lidar OW p90 from 4.6 to 2.2 mm.
+# Points are grouped into cells of the fitted surface, SCALE_S_BIN_M along the axis by
+# 360 / SCALE_ANGLE_BINS degrees round it; only differences between frames within a
+# cell count, so the model's own error in a cell cancels.
+SCALE_S_BIN_M = 0.01
+SCALE_ANGLE_BINS = 36
+SCALE_BAND_M = 0.01  # farther from the surface is not the leg or not aligned yet
+# Incidence (cosine) below which a pixel's ray meets the surface too obliquely to place
+# the intersection: the step along the ray is the residual over this.
+SCALE_MIN_INCIDENCE = 0.3
+SCALE_MIN_POINTS = 2000
+# Spread of the camera-offset regressor between the frames seeing a cell, below which
+# their lines of sight do not differ enough to tell scale from a frame's own shift.
+SCALE_MIN_SPREAD_M = 0.01
+# A correction smaller than this changes no contour measurably: the rebuild is skipped.
+SCALE_STABLE = 0.0002
+# LiDAR iPhones keep the visual-inertial scale within about 0.15 percent (sd); the
+# bench's scale_error family reaches 0.8 and its depth bias 0.33 (largest correction
+# 0.75 percent on seed 0, 0.87 on seed 1). Twice that is not a phone keeping track.
+MAX_DEPTH_SCALE_ERROR = 0.02
 THIGH_MIN_POINTS = 200
 THIGH_START_M = 0.04
 THIGH_REACH_M = 0.45
@@ -255,6 +282,10 @@ _KNEE_BENT = (
 _MOVED = (
     "The leg surfaces in the scan do not agree; keep the leg still and move the phone "
     "slowly, about half a meter from the leg."
+)
+_SCALE = (
+    "The phone's motion tracking and its depth sensor disagree about the leg's size; "
+    "move the phone slowly and steadily, about half a meter from the leg, in good light."
 )
 
 
@@ -379,23 +410,21 @@ def _cell_keys(points: np.ndarray, cell: float) -> np.ndarray:
     return (idx[:, 0] * dims[1] + idx[:, 1]) * dims[2] + idx[:, 2]
 
 
-def fuse(points: np.ndarray, frame_ids: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Supported voxel means (M, 3) and points per voxel (M,) (step 2)."""
+def fuse(points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Voxel means (M, 3) and points per voxel (M,) (step 2).
+
+    Every voxel counts, also one a single frame saw. A sweep's arc ends are seen by
+    one frame each, about 25 degrees of section either side; requiring 3 frames per
+    6 mm cell cut them, and the ellipse then extrapolated the back of the calf from a
+    200 degree arc (scan bench seed 0, lidar-mask_eroded-02: S2 OD +12 mm; dropping the
+    requirement took lidar OD p90 from 3.3 to 2.7 mm and retakes from 12.5 to 5
+    percent). Stray points are the slab fit's outliers (fit_contour)."""
     if len(points) == 0:
         return np.zeros((0, 3)), np.zeros(0, dtype=np.int64)
-    cells = _cell_keys(points, SUPPORT_CELL_M)
-    n_frames = int(frame_ids.max()) + 1
-    pairs = np.unique(cells * n_frames + frame_ids)
-    cell_of_pair = pairs // n_frames
-    uniq_cells, frames_seen = np.unique(cell_of_pair, return_counts=True)
-    support = frames_seen[np.searchsorted(uniq_cells, cells)]
-    pts = points[support >= MIN_SUPPORT_FRAMES]
-    if len(pts) == 0:
-        return np.zeros((0, 3)), np.zeros(0, dtype=np.int64)
     _, inverse, counts = np.unique(
-        _cell_keys(pts, VOXEL_M), return_inverse=True, return_counts=True
+        _cell_keys(points, VOXEL_M), return_inverse=True, return_counts=True
     )
-    means = np.column_stack([np.bincount(inverse, weights=pts[:, k]) / counts for k in range(3)])
+    means = np.column_stack([np.bincount(inverse, weights=points[:, k]) / counts for k in range(3)])
     return means, counts
 
 
@@ -925,10 +954,12 @@ def _landmarks(model: _Model) -> _Landmarks:
     )
 
 
-def front_edge_knee(front: np.ndarray, ankle: int, calf: int) -> int | None:
-    """First local minimum of the smoothed front-edge profile above the calf with a
-    plausible Leg_Length and the kneecap rising MIN_FRONT_RISE_M in front of it."""
+def front_edge_knees(front: np.ndarray, ankle: int, calf: int) -> list[int]:
+    """Every local minimum of the smoothed front-edge profile above the calf with a
+    plausible Leg_Length and the kneecap rising MIN_FRONT_RISE_M in front of it, lowest
+    first."""
     rise_bins = int(round(FRONT_RISE_WINDOW_M / BIN_M))
+    found = []
     for i in range(max(calf + 1, EXTREMUM_WINDOW_BINS), len(front) - EXTREMUM_WINDOW_BINS):
         length_mm = meters_to_mm((i - ankle) * BIN_M)
         if length_mm > LEG_LENGTH_MAX_MM:
@@ -939,8 +970,14 @@ def front_edge_knee(front: np.ndarray, ankle: int, calf: int) -> int | None:
         if front[i] != window.min():
             continue
         if front[i + 1 : i + 1 + rise_bins].max(initial=-np.inf) - front[i] >= MIN_FRONT_RISE_M:
-            return i
-    return None
+            found.append(i)
+    return found
+
+
+def front_edge_knee(front: np.ndarray, ankle: int, calf: int) -> int | None:
+    """The lowest of front_edge_knees, or None: the knee when no width dip decides."""
+    found = front_edge_knees(front, ankle, calf)
+    return found[0] if found else None
 
 
 def front_knee_s(marks: _Landmarks) -> float | None:
@@ -954,42 +991,45 @@ def front_knee_s(marks: _Landmarks) -> float | None:
 def choose_knee(marks: _Landmarks) -> tuple[float, str]:
     """The knee's position along the axis and the rule that placed it (step 7).
 
-    With a thigh onset the knee may be bent and the width dip hidden: the front-edge
-    dip decides without a width dip, a width dip it confirms decides, and a width dip
-    it contradicts is a retake. Without an onset, the shared width-dip rule decides
-    when the front-edge dip confirms it or is absent (no kneecap rise in view); when
-    they disagree, the width minimum nearest the front-edge dip is the knee, and
-    without one the scan is retaken: a false width minimum from a noisy back would
-    otherwise measure a short leg.
+    A width dip any front-edge dip confirms decides. Otherwise, with a thigh onset the
+    knee may be bent and the width dip hidden: the lowest front-edge dip decides
+    without a width dip, and a width dip it contradicts is a retake. Without an onset,
+    the shared width-dip rule decides when the front edge has no dip (no kneecap rise
+    in view); when they disagree, the width minimum nearest the lowest front-edge dip
+    is the knee, and without one the scan is retaken: a false width minimum from a
+    noisy back would otherwise measure a short leg.
     """
     if marks.ankle is None:
         raise _retake(_ANKLE_MISSING)
     knee_w, front = marks.knee, marks.front
-    knee_f = None
+    dips: list[int] = []
     if front is not None and marks.calf is not None:
-        knee_f = front_edge_knee(front, marks.ankle, marks.calf)
+        dips = front_edge_knees(front, marks.ankle, marks.calf)
+    knee_f = dips[0] if dips else None
+    # Any front-edge dip at the width dip confirms it, not just the lowest: a flat calf
+    # top can hold a 0.5 mm ripple that passes the rise test below the knee (scan bench
+    # seed 0, lidar-sparse_limited-00: width dip within 1 mm of the true knee, the
+    # lowest front dip 125 mm below it, a retake by contradiction).
+    if knee_w is not None and any(abs(knee_w - i) <= KNEE_AGREE_BINS for i in dips):
+        return marks.s_at(knee_w, marks.widths), KNEE_WIDTH_DIP
     if marks.onset is not None:
         if knee_f is None or front is None:
             raise _retake(_KNEE_BENT)
         if knee_w is None:
             return marks.s_at(knee_f, front), KNEE_FRONT_EDGE
-        # A width dip (kept clear of the onset by the shared rule) decides when the
-        # front edge confirms it: the front-edge dip sits between the tuberosity and the
-        # kneecap, up to 15 mm below the knee, and a shorts hem above a straight knee is
-        # an onset too (scan bench seed 0, lidar-large-01: -12 mm by the front edge).
-        # When they disagree neither is trusted: a small kneecap rises too little for
-        # the front-edge rule, which then takes a dip on the bent thigh (scan bench seed
-        # 1, lidar-child-02: +84 mm by the front edge, the width dip at the knee).
-        if abs(knee_w - knee_f) <= KNEE_AGREE_BINS:
-            return marks.s_at(knee_w, marks.widths), KNEE_WIDTH_DIP
+        # A confirmed width dip (kept clear of the onset by the shared rule) decided
+        # above: the front-edge dip sits between the tuberosity and the kneecap, up to
+        # 15 mm below the knee, and a shorts hem above a straight knee is an onset too
+        # (scan bench seed 0, lidar-large-01: -12 mm by the front edge). When they
+        # disagree neither is trusted: a small kneecap rises too little for the
+        # front-edge rule, which then takes a dip on the bent thigh (scan bench seed 1,
+        # lidar-child-02: +84 mm by the front edge, the width dip at the knee).
         raise _retake(_KNEE_BENT)
     if knee_f is None:
         # Unconfirmed: only trusted with leg in view above it, so a false minimum where
         # the scan ends (the knee out of frame) is never measured.
         if knee_w is None or marks.s_top < marks.grid[knee_w] + UNCONFIRMED_KNEE_CLEARANCE_M:
             raise _retake(_KNEE_OUT)
-        return marks.s_at(knee_w, marks.widths), KNEE_WIDTH_DIP
-    if knee_w is not None and abs(knee_w - knee_f) <= KNEE_AGREE_BINS:
         return marks.s_at(knee_w, marks.widths), KNEE_WIDTH_DIP
     lo = max(knee_f - KNEE_AGREE_BINS, 0)
     hi = min(knee_f + KNEE_AGREE_BINS, len(marks.widths) - 1)
@@ -1109,10 +1149,97 @@ def _apply(transform: np.ndarray, pts: np.ndarray) -> np.ndarray:
     return pts @ transform[:3, :3].T + transform[:3, 3]
 
 
+def _ray_residuals(
+    model: _Model, pts: np.ndarray, cam: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Where each point's ray from cam meets the model surface, and the point's offset.
+
+    Returns (keep (N,) bool, the intersection (N, 3), its unit normal (N, 3), the
+    point's signed distance from it along its ray, projected on that normal (N,)).
+    Depth noise moves a point along its ray, so judged at the intersection neither the
+    normal, the surface cell nor whether the point is kept depends on the noise. Judged
+    at the point, noise also slides it round the section and turns its normal: the
+    scale fit read noise as scale, -0.3 percent at 2 mm of noise on an exact cylinder
+    (tests/test_reconstruct_depth.py pins the intersection form)."""
+    u = pts - cam
+    u /= np.maximum(np.linalg.norm(u, axis=1, keepdims=True), 1e-12)
+    d, n, _ = _surface(model, pts)
+    near = np.abs(d) <= SCALE_BAND_M
+    t = np.zeros(len(pts))
+    for _ in range(2):  # Newton along the ray: the second step absorbs the curvature
+        un = np.minimum((u * n).sum(axis=1), -SCALE_MIN_INCIDENCE)
+        t -= d / un
+        d, n, _ = _surface(model, pts + t[:, None] * u)
+    un = (u * n).sum(axis=1)
+    keep = (
+        near
+        & (un < -SCALE_MIN_INCIDENCE)
+        & (np.abs(d) <= OUTLIER_FLOOR_M)  # converged onto the surface
+        & (np.abs(t) <= SCALE_BAND_M / SCALE_MIN_INCIDENCE)
+    )
+    return keep, pts + t[:, None] * u, n, -t * un
+
+
+def depth_scale_error(
+    per_frame: Sequence[np.ndarray],
+    cams: np.ndarray,
+    model: _Model,
+    center: np.ndarray,
+    s_range: tuple[float, float],
+) -> float | None:
+    """Relative scale of the depth against the poses (step 6), or None when the sweep
+    cannot tell it from shape. per_frame: each frame's world points; cams (K, 3): their
+    camera positions; center: a point on the leg.
+
+    Depth too long by beta (or camera positions too close by beta: a pose scale error)
+    moves frame k's points by -beta (cams[k] - center), so a surface point's offset
+    along its normal n is -beta n.(cams[k] - center). Within one cell of the surface the
+    model's own error is the same for every frame; regressing the offsets on that
+    camera term after removing each cell's means leaves beta. The correction translates
+    frame k by +beta (cams[k] - center)."""
+    offsets, regressor, cells, frame_ids = [], [], [], []
+    for k, (pts, cam) in enumerate(zip(per_frame, cams, strict=True)):
+        if len(pts) == 0:
+            continue
+        keep, hit, normal, offset = _ray_residuals(model, pts, cam)
+        s, xy = model.axis.coords(hit[keep])
+        inside = (s >= s_range[0]) & (s <= s_range[1])
+        angle = np.arctan2(xy[inside, 1], xy[inside, 0])
+        s_bin = np.floor((s[inside] - s_range[0]) / SCALE_S_BIN_M).astype(np.int64)
+        a_bin = np.floor((angle + np.pi) / (2 * np.pi) * SCALE_ANGLE_BINS).astype(np.int64)
+        cells.append(s_bin * SCALE_ANGLE_BINS + np.clip(a_bin, 0, SCALE_ANGLE_BINS - 1))
+        offsets.append(offset[keep][inside])
+        regressor.append(normal[keep][inside] @ (cam - center))
+        frame_ids.append(np.full(int(inside.sum()), k))
+    if not cells:
+        return None
+    d, g, cell = np.concatenate(offsets), np.concatenate(regressor), np.concatenate(cells)
+    frame = np.concatenate(frame_ids)
+    keep = np.ones(len(d), dtype=bool)
+    beta = 0.0
+    for _ in range(3):  # trimmed: refit without the points beyond OUTLIER_FACTOR MADs
+        if keep.sum() < SCALE_MIN_POINTS:
+            return None
+        _, inverse = np.unique(cell[keep], return_inverse=True)
+        counts = np.bincount(inverse)
+        d_in = d[keep] - (np.bincount(inverse, d[keep]) / counts)[inverse]
+        g_in = g[keep] - (np.bincount(inverse, g[keep]) / counts)[inverse]
+        # Between frames only: within one frame the regressor varies with the normal,
+        # which a frame's own translation explains as well as a scale.
+        _, pair = np.unique(cell[keep] * len(cams) + frame[keep], return_inverse=True)
+        g_pair = (np.bincount(pair, g_in) / np.bincount(pair))[pair]
+        if float(np.sqrt(np.mean(g_pair**2))) < SCALE_MIN_SPREAD_M:
+            return None
+        beta = -float(d_in @ g_in) / float(g_in @ g_in)
+        resid = d_in + beta * g_in
+        mad = 1.4826 * float(np.median(np.abs(resid - np.median(resid))))
+        idx = np.flatnonzero(keep)
+        keep[idx[np.abs(resid) > max(OUTLIER_FACTOR * mad, OUTLIER_FLOOR_M)]] = False
+    return beta
+
+
 def _fused(per_frame: list[np.ndarray]) -> np.ndarray:
-    points = np.vstack(per_frame)
-    frame_ids = np.concatenate([np.full(len(p), k) for k, p in enumerate(per_frame)])
-    fused, _ = fuse(points, frame_ids)
+    fused, _ = fuse(np.vstack(per_frame))
     if len(fused) < MIN_LEG_POINTS:
         raise _retake(_NO_LEG)
     return fused
@@ -1279,6 +1406,9 @@ def reconstruct_depth(
 
     axis, model = _shin_axis(leg, axis, anterior)
     corrections = [np.eye(4) for _ in per_frame]
+    # The scale correction's share of each frame's translation: it is not leg motion.
+    scale_shift = np.zeros((len(per_frame), 3))
+    scale_error = 0.0
     s_range = (0.0, 0.0)
     for _ in range(REFINE_ROUNDS):
         marks = _landmarks(model)
@@ -1291,11 +1421,37 @@ def reconstruct_depth(
         fused = _fused([_apply(m, p) for m, p in zip(corrections, per_frame, strict=True)])
         leg = _leg(fused, floor, anchor, center_xz)
         axis, model = _shin_axis(leg, axis, anterior)
+        # Rebuilt before the next alignment, which would otherwise pull every frame
+        # back onto the model the scale error shaped.
+        pivot = axis.world(np.array(0.5 * (s_range[0] + s_range[1])), np.zeros(2))
+        cams_now = np.array([_apply(m, c) for m, c in zip(corrections, cam_pos, strict=True)])
+        beta = depth_scale_error(
+            [_apply(m, p) for m, p in zip(corrections, per_frame, strict=True)],
+            cams_now,
+            model,
+            pivot,
+            s_range,
+        )
+        if beta is None or abs(beta) < SCALE_STABLE:
+            continue
+        scale_error += beta
+        if abs(scale_error) > MAX_DEPTH_SCALE_ERROR:
+            raise _retake(_SCALE)
+        shifts = beta * (cams_now - pivot)
+        scale_shift += shifts
+        for i, shift in enumerate(shifts):
+            corrections[i] = corrections[i].copy()
+            corrections[i][:3, 3] += shift
+        fused = _fused([_apply(m, p) for m, p in zip(corrections, per_frame, strict=True)])
+        leg = _leg(fused, floor, anchor, center_xz)
+        axis, model = _shin_axis(leg, axis, anterior)
     # Measured at the segment's ends: a matrix's own translation is the world origin's,
-    # meters away.
+    # meters away. The scale correction is taken out (later rotations turn it by under
+    # a degree).
     ends = axis.world(np.array(s_range)[:, None], np.zeros((2, 2)))
     shift_max = max(
-        float(np.linalg.norm(_apply(m, ends) - ends, axis=1).max()) for m in corrections
+        float(np.linalg.norm(_apply(m, ends) - ends - shift, axis=1).max())
+        for m, shift in zip(corrections, scale_shift, strict=True)
     )
     rot_max = max(
         float(np.degrees(np.arccos(np.clip((np.trace(m[:3, :3]) - 1) / 2, -1.0, 1.0))))
@@ -1363,6 +1519,9 @@ def reconstruct_depth(
         "anterior_source": front.source,
         "anterior_camera_disagreement_deg": front.camera_disagreement_deg,
         "frame_shift_max_mm": float(meters_to_mm(shift_max)),
+        # The depth-against-pose scale this step removed (+: the depth read long), after
+        # per-frame alignment had taken part of it.
+        "depth_scale_error": float(scale_error),
         "frame_rotation_max_deg": rot_max,
         "leg_length_mm": float(leg_length_mm),
         "coverage_median_deg": coverage_median,

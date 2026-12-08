@@ -31,6 +31,7 @@ from lidar_synth import (
     render_sweep,
     truth_values,
 )
+from scipy import ndimage
 from test_silhouette import FLOOR_Y
 
 from forms_pipeline.extraction.measure import SLICE_FRACTIONS
@@ -43,10 +44,13 @@ from forms_pipeline.reconstruct.depth import (
     DepthFrame,
     ankle_window_cut,
     choose_knee,
+    depth_scale_error,
     detect_floor,
     fit_contour,
     fit_ellipse,
     frame_points,
+    front_edge_knees,
+    fuse,
     reconstruct_depth,
     vertex_offset,
 )
@@ -256,6 +260,112 @@ def test_an_unconfirmed_width_dip_at_the_scan_edge_is_a_retake() -> None:
         choose_knee(_marks(_WIDTHS, flat_front, knee=91, s_top=93 * BIN_M))
 
 
+def _front_with_a_ripple_below_the_knee() -> np.ndarray:
+    """_FRONT plus a 2.5 mm dip at bin 66 that passes the kneecap-rise test: a flat calf
+    top can hold one (scan bench seed 0, lidar-sparse_limited-00)."""
+    front = _FRONT.copy()
+    front[62:71] -= np.interp(np.arange(62, 71), [62, 66, 70], [0.0, 0.0025, 0.0])
+    return front
+
+
+def test_any_front_edge_dip_can_confirm_the_width_dip() -> None:
+    front = _front_with_a_ripple_below_the_knee()
+    assert front_edge_knees(front, 15, 54) == [66, 91]  # the ripple is the lowest
+    for onset in (None, 110):  # 110: a shorts hem above a straight knee
+        s, method = choose_knee(_marks(_WIDTHS, front, knee=91, onset=onset))
+        assert method == KNEE_WIDTH_DIP
+        assert s == pytest.approx(91 * BIN_M, abs=BIN_M / 2)
+
+
+def test_a_width_dip_no_front_edge_dip_confirms_is_still_a_retake_with_an_onset() -> None:
+    """A false width dip at bin 80 with the thigh in view: the front edge dips at 66 and
+    91, neither at 80, so neither rule is trusted (scan bench seed 1, lidar-child-02)."""
+    widths = _WIDTHS.copy()
+    widths[78:83] -= np.array([0.0, 0.002, 0.004, 0.002, 0.0])
+    with retake("bent too far"):
+        choose_knee(_marks(widths, _front_with_a_ripple_below_the_knee(), knee=80, onset=110))
+
+
+def test_fusion_keeps_what_one_frame_saw() -> None:
+    """The ends of a sweep's arc are seen by one frame each, and they pin the back of the
+    calf: fusion averages per voxel and drops nothing."""
+    pts = np.random.default_rng(0).uniform(0.0, 0.05, (500, 3))
+    fused, counts = fuse(pts)
+    assert counts.sum() == len(pts)
+    assert len(fused) == len(np.unique(np.floor(pts / depth.VOXEL_M), axis=0))
+    assert fuse(np.zeros((0, 3)))[0].shape == (0, 3)
+
+
+# --- depth against pose scale --------------------------------------------------------------
+
+_SEMI_X, _SEMI_Z = 0.045, 0.038
+_SCALE_CENTER = np.array([0.0, 0.15, 0.0])
+_SCALE_RANGE = (0.05, 0.25)
+
+
+def _cylinder(theta: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Points and unit outward normals of an elliptic cylinder along +Y."""
+    p = np.stack([_SEMI_X * np.cos(theta), y, _SEMI_Z * np.sin(theta)], axis=-1)
+    n = np.stack([np.cos(theta) / _SEMI_X, np.zeros_like(theta), np.sin(theta) / _SEMI_Z], -1)
+    return p, n / np.linalg.norm(n, axis=-1, keepdims=True)
+
+
+@functools.lru_cache
+def _cylinder_model() -> depth._Model:
+    theta, y = np.meshgrid(np.linspace(0, 2 * np.pi, 720, endpoint=False), np.arange(0, 0.3, 1e-3))
+    pts, _ = _cylinder(theta.ravel(), y.ravel())
+    axis = depth._Axis.of(np.zeros(3), np.array([0.0, 1.0, 0.0]))
+    return depth._build_model(pts, axis, np.array([0.0, -1.0]))
+
+
+def _cylinder_frames(
+    beta: float, sigma_m: float, frames: int = 21
+) -> tuple[list[np.ndarray], np.ndarray]:
+    """A 180 degree sweep of the cylinder at 0.5 m: each frame's visible points with
+    depth noise along its rays (growing at grazing incidence, as tests/lidar_synth.py),
+    the frame then moved as depth too long by beta moves it."""
+    rng = np.random.default_rng(0)
+    theta, y = np.meshgrid(np.radians(np.arange(0.0, 360.0, 0.5)), np.arange(0.02, 0.28, 0.002))
+    surface, normal = _cylinder(theta.ravel(), y.ravel())
+    out, cams = [], []
+    for az in np.radians(np.linspace(-90.0, 90.0, frames)):
+        cam = _SCALE_CENTER + 0.5 * np.array([np.sin(az), 0.0, np.cos(az)])
+        ray = surface - cam
+        ray /= np.linalg.norm(ray, axis=1, keepdims=True)
+        cos = -(ray * normal).sum(axis=1)
+        seen = cos > 0.42  # high confidence only, as ARKit's
+        noise = rng.normal(size=seen.sum()) * sigma_m * (1.0 + 1.5 * (1.0 - cos[seen]))
+        out.append(surface[seen] + noise[:, None] * ray[seen] - beta * (cam - _SCALE_CENTER))
+        cams.append(cam)
+    return out, np.array(cams)
+
+
+@pytest.mark.parametrize("sigma_m", [0.002, 0.003])
+def test_depth_scale_error_reads_scale_not_depth_noise(sigma_m: float) -> None:
+    """Noise moves a point along its ray; judged at the point (its own normal and cell),
+    it read as -0.3 percent of scale at 2 mm and -0.6 at 3 mm: a leg shrunk by about
+    2 mm. Judged where the ray meets the surface it reads as none."""
+    model = _cylinder_model()
+    beta = depth_scale_error(*_cylinder_frames(0.0, sigma_m), model, _SCALE_CENTER, _SCALE_RANGE)
+    assert beta is not None
+    assert abs(beta) < 0.0002
+    for true in (0.006, -0.006):
+        frames, cams = _cylinder_frames(true, sigma_m)
+        beta = depth_scale_error(frames, cams, model, _SCALE_CENTER, _SCALE_RANGE)
+        assert beta == pytest.approx(true, abs=0.0005)  # 0.25 mm at 0.5 m
+
+
+def test_depth_scale_error_needs_lines_of_sight_that_differ() -> None:
+    model = _cylinder_model()
+    frames, cams = _cylinder_frames(0.0, 0.002)
+    one_view = depth_scale_error([frames[10]] * 5, np.repeat(cams[10:11], 5, axis=0), model,
+                                 _SCALE_CENTER, _SCALE_RANGE)  # fmt: skip
+    assert one_view is None  # a frame's own translation explains it as well
+    sparse = [f[:: len(f) // 50] for f in frames]  # about 50 points per frame
+    assert depth_scale_error(sparse, cams, model, _SCALE_CENTER, _SCALE_RANGE) is None
+    assert depth_scale_error([], np.zeros((0, 3)), model, _SCALE_CENTER, _SCALE_RANGE) is None
+
+
 # --- whole sweeps ------------------------------------------------------------------------
 
 
@@ -269,6 +379,52 @@ def test_realistic_sweep_measures_within_tolerance() -> None:
     result = result_of(REALISTIC)
     assert_within(errors(result), REALISTIC_LEG_MM, REALISTIC_OW_OD_MM)
     assert result.artifacts["frame_shift_max_mm"] > 1.0  # drift and sway were corrected
+    # A 180 degree arc plus about 60 degrees past either end that one frame saw (280
+    # when 3 frames had to see every cell).
+    assert result.artifacts["coverage_median_deg"] > 290.0
+    # The depth reads 0.25 percent long (NoiseConfig.realistic's bias).
+    assert result.artifacts["depth_scale_error"] == pytest.approx(0.0025, abs=0.001)
+
+
+def _pose_scaled(frames: tuple[DepthFrame, ...], scale_error: float) -> list[DepthFrame]:
+    """The poses as a visual-inertial scale error records them: positions scaled about
+    the world origin, rotations and the true-scale depth untouched."""
+    out = []
+    for f in frames:
+        c2w = f.camera_to_world.copy()
+        c2w[:3, 3] *= 1.0 + scale_error
+        out.append(replace(f, camera_to_world=c2w))
+    return out
+
+
+@pytest.mark.parametrize("scale_error", [0.012, -0.012])
+def test_a_pose_scale_error_against_true_scale_depth_is_corrected(scale_error: float) -> None:
+    """Every frame's points move along its line of sight by the scale error times the
+    camera distance: the old fit read it as a leg 6.8 to 7.4 mm wider or narrower on
+    average (worst 9.2 mm). The scale step removes it."""
+    result = reconstruct_depth(_pose_scaled(render_sweep(REALISTIC), scale_error), FLOOR_Y)
+    assert_within(errors(result), REALISTIC_LEG_MM, REALISTIC_OW_OD_MM)
+    # Cameras too far read as depth too short, on top of the 0.25 percent depth bias;
+    # per-frame alignment removes part of it first.
+    found = result.artifacts["depth_scale_error"]
+    assert np.sign(found) == -np.sign(scale_error)
+    assert 0.004 < abs(found - 0.0025) < 0.014
+
+
+def test_a_dilated_mask_changes_nothing() -> None:
+    """Depth tells the leg from what a dilated mask lets in: the extra ring is a
+    discontinuity or background, never surface (two depth pixels here, six to eight
+    mask pixels at 1024 x 768)."""
+    frames = render_sweep(replace(REALISTIC, with_mask=True))
+    grown = [replace(f, mask=ndimage.binary_dilation(f.mask, iterations=2)) for f in frames]
+    dilated = reconstruct_depth(grown, FLOOR_Y)
+    plain = result_of(REALISTIC)  # no mask at all
+    assert dilated.artifacts["leg_length_mm"] == pytest.approx(
+        plain.artifacts["leg_length_mm"], abs=0.5
+    )
+    err_dilated, err_plain = errors(dilated), errors(plain)
+    for key in WIDTHS:
+        assert err_dilated[key] == pytest.approx(err_plain[key], abs=0.5), key
 
 
 @pytest.mark.parametrize("cfg", [SweepConfig(), REALISTIC], ids=["clean", "realistic"])
@@ -414,6 +570,13 @@ def test_a_narrow_sweep_is_a_retake() -> None:
     cfg = replace(REALISTIC, span_deg=40.0, frames=20)
     with retake("around the front of the leg"):
         reconstruct_depth(render_sweep(cfg), FLOOR_Y)
+
+
+def test_an_implausible_depth_scale_disagreement_is_a_retake() -> None:
+    """Three percent between the motion tracking and the depth is not a phone keeping
+    track; the old fit lost the knee on it instead."""
+    with retake("disagree about the leg's size"):
+        reconstruct_depth(_pose_scaled(render_sweep(REALISTIC), 0.03), FLOOR_Y)
 
 
 def test_very_noisy_depth_is_a_retake_not_a_rough_guess() -> None:
