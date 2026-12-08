@@ -35,6 +35,7 @@ from test_silhouette import FLOOR_Y
 
 from forms_pipeline.extraction.measure import SLICE_FRACTIONS
 from forms_pipeline.reconstruct import ReconstructionQualityError, depth
+from forms_pipeline.reconstruct.anterior import FOOT_CONE_DEG, SOURCE_FOOT_CONE_EDGE
 from forms_pipeline.reconstruct.depth import (
     DEPTH_VERSION,
     KNEE_FRONT_EDGE,
@@ -277,8 +278,13 @@ def test_anterior_world_points_at_the_front_of_the_shin(cfg: SweepConfig) -> Non
     assert front.shape == (3,)
     assert np.linalg.norm(front) == pytest.approx(1.0, abs=1e-9)
     assert front @ np.array(art["axis_direction"]) == pytest.approx(0.0, abs=1e-9)
-    # The sweep is symmetric about the leg's front (+z): within a few degrees of it.
-    assert np.degrees(np.arccos(front @ np.array(TRUE_ANTERIOR))) < 3.0
+    # The sweep is symmetric about the leg's front (+z), but test_silhouette's leg turns
+    # its foot 20 degrees (a toe-out), beyond the foot cone: the front is the cone's
+    # edge, 5 degrees off.
+    assert art["anterior_source"] == SOURCE_FOOT_CONE_EDGE
+    assert art["anterior_camera_disagreement_deg"] == pytest.approx(20.0, abs=3.0)
+    off = np.degrees(np.arccos(front @ np.array(TRUE_ANTERIOR)))
+    assert off == pytest.approx(20.0 - FOOT_CONE_DEG, abs=3.0)
 
 
 def test_hinted_ow_od_match_the_anatomical_truth() -> None:
@@ -287,15 +293,6 @@ def test_hinted_ow_od_match_the_anatomical_truth() -> None:
     truth = truth_values(TRUE_ANTERIOR)
     worst = max(WIDTHS, key=lambda k: abs(hinted[k] - truth[k]))
     assert abs(hinted[worst] - truth[worst]) <= REALISTIC_OW_OD_MM, worst
-
-
-def test_anterior_world_is_withheld_when_the_cameras_have_no_front() -> None:
-    axis = depth._Axis.of(np.zeros(3), np.array([0.0, 1.0, 0.0]))
-    ring = np.linspace(0.0, 2 * np.pi, 36, endpoint=False)
-    around = np.column_stack([np.sin(ring), np.zeros_like(ring), np.cos(ring)]) * 0.5
-    assert depth.anterior_world(axis, around) is None
-    front = depth.anterior_world(axis, around[[34, 35, 0, 1, 2]])
-    assert front == pytest.approx([0.0, 0.0, 1.0], abs=1e-9)
 
 
 def test_mesh_is_closed_and_in_meters() -> None:

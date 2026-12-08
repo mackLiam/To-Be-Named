@@ -282,6 +282,43 @@ not tuned here):
 - Circumference error p90 is 11 to 14 mm on both types: girth integrates the
   OW/OD errors and the back of the calf neither sensor sees well.
 
+### Anterior from the foot (depth 2, silhouette 5)
+
+Fix for the lopsided-sweep lead above (`reconstruct/anterior.py`, DESIGN.md
+12.2): the foot direction bounds the front to a 15 degree cone and the camera
+mean picks within it. Tuned on seed 0 only; seed 1 run unchanged as the
+holdout.
+
+| corpus | type | silent bad | lopsided silent bad | OW p90 | OD p90 | anterior error median / p90 / max |
+|---|---|---|---|---|---|---|
+| seed 0 | lidar | 11 -> 7 | 3 -> 0 | 4.94 -> 4.60 | 5.69 -> 4.35 | 12.0 / 28.6 / 54.2 -> 7.9 / 19.5 / 28.3 deg |
+| seed 0 | standard | 4 -> 3 | 1 -> 0 | 3.77 -> 3.83 | 3.56 -> 3.56 | 9.9 / 25.7 / 51.1 -> 9.8 / 16.7 / 33.4 deg |
+| seed 1 | lidar | 11 -> 8 | 1 -> 0 | 5.54 -> 4.94 | 6.43 -> 5.20 | 7.5 / 28.8 / 56.4 -> 6.0 / 13.9 / 23.6 deg |
+| seed 1 | standard | 4 -> 2 | 1 -> 0 | 5.48 -> 3.93 | 4.61 -> 4.16 | 11.5 / 22.1 / 54.1 -> 7.8 / 18.3 / 26.5 deg |
+
+No family's silent bad rose on either seed. What was learned:
+
+- The generator does model toe-out: the foot turns with `section_angle_deg`
+  (-15 to 25 degrees toward leg-local -x, the lateral side), wider than adult
+  thigh-foot angles. Every leg has the same handedness, so a fixed-sign
+  toe-out correction would score well here and be wrong on the other leg; none
+  is applied.
+- The foot cue was found in every measured case of both corpora but one (a
+  seed 1 retake). It leans toward the cameras by 0 to 6 degrees at full
+  resolution and 4 to 11 at the smoke suite's half size.
+- The rest of the frame error is the toe-out. Worst case: an arc lopsided
+  toward the side the foot turns, where the frame lands near the toe-out plus
+  15 degrees plus that lean (33 degrees on standard-lopsided_sweep-02, still
+  within OW/OD tolerance on that leg's rounder sections).
+- Tried and not kept: the mean of both cues within 30 degrees, else the foot
+  (same lopsided fix, standard OW p90 +0.32 mm); camera within 15 degrees,
+  mean to 30, else foot; a 2 to 1 camera-weighted mean. All fixed the
+  lopsided family; the cone has the tightest worst case.
+- Of the 20 silent bad cases left over both seeds, 19 have frame errors under
+  14 degrees: shape error, not the frame. The exception, seed 0
+  lidar-large-01 (22 degrees, silent bad before too), had its camera mean
+  just inside the cone.
+
 ### Synthetic-leg lessons
 
 Building the bench exposed three traits of the reference leg in

@@ -46,6 +46,9 @@ Algorithm:
    bent far enough to hide the dip below the kneecap still measures. The thigh may
    enter the slices above the highest measurement slice (S4) but not below it, and the
    loft repeats the last section below the thigh up to the knee (typed_cut).
+7. The anterior_world artifact (the anatomical OW/OD frame): the direction from the
+   ankle section's center to the foot sections' centers, refined by the cameras' mean
+   direction within a cone round it (anterior.py).
 """
 
 from __future__ import annotations
@@ -60,6 +63,12 @@ from scipy import ndimage
 
 from forms_pipeline.extraction.measure import SLICE_FRACTIONS
 from forms_pipeline.reconstruct import ReconstructionQualityError
+from forms_pipeline.reconstruct.anterior import (
+    camera_direction,
+    choose_anterior,
+    foot_from_centers,
+    to_world,
+)
 from forms_pipeline.reconstruct.segment import (
     BIN_M,
     EXTREMUM_WINDOW_BINS,
@@ -75,7 +84,7 @@ METHOD = "silhouette"
 # Versions the algorithm, not the capture contract (reconstruct/bundle.py versions
 # that). Bump whenever the mesh or the failure verdict can change for the same
 # capture. Unversioned artifacts are the algorithm before "2".
-SILHOUETTE_VERSION = "4"
+SILHOUETTE_VERSION = "5"
 TRUSTED_TRACKING = "normal"  # a pose ARKit flags as limited is not metric enough
 
 # Tuning values, not physical constants: revisit against real captures.
@@ -84,10 +93,6 @@ MIN_MASK_AREA_FRACTION = 0.005
 MAX_MASK_AREA_FRACTION = 0.8
 MIN_VIEWS = 3
 MIN_SPAN_DEG = 120.0
-# The anterior_world artifact (the camera mean direction) is withheld below this mean
-# resultant length of the unit camera directions: stations evenly round more than
-# about 325 degrees have no front. The five solo stations (180 degrees) give 0.48.
-ANTERIOR_MIN_RESULTANT = 0.1
 MAX_TILT_DEG = 30.0
 # Second / first singular value of the centerline-plane normals: below this the
 # views are too close in direction for the axis to be triangulated.
@@ -323,26 +328,6 @@ def triangulate_axis(normals: np.ndarray, centers: np.ndarray) -> tuple[np.ndarr
     a = np.vstack([normals, direction])
     b = np.append((normals * centers).sum(axis=1), direction @ centers.mean(axis=0))
     return np.linalg.lstsq(a, b, rcond=None)[0], direction
-
-
-def anterior_world(
-    cameras: np.ndarray, origin: np.ndarray, frame: tuple[np.ndarray, np.ndarray, np.ndarray]
-) -> list[float] | None:
-    """Unit world direction from the axis toward the cameras' mean, perpendicular to it.
-
-    The front of the shin for stations around the front (capture contract); biased
-    toward whichever side the stations favour. None when they have no clear front.
-    """
-    e1, e2, _ = frame
-    rel = cameras - origin
-    xy = np.column_stack([rel @ e1, rel @ e2])
-    dirs = xy / np.maximum(np.linalg.norm(xy, axis=1, keepdims=True), 1e-12)
-    mean = dirs.mean(axis=0)
-    resultant = float(np.linalg.norm(mean))
-    if not np.isfinite(resultant) or resultant < ANTERIOR_MIN_RESULTANT:
-        return None
-    mean /= resultant
-    return [float(x) for x in mean[0] * e1 + mean[1] * e2]
 
 
 def _slice_frame(axis: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -948,6 +933,9 @@ def reconstruct_silhouette(
     ring_at = np.minimum(ring_s, s_hold)
     ring_params = np.column_stack([np.interp(ring_at, s_run, p_run[:, c]) for c in range(5)])
     mesh = _loft(ring_s, ring_params, origin, frame)
+    front = choose_anterior(
+        camera_direction(pivots), foot_from_centers(s_run, p_run[:, :2], s_ankle, s_knee)
+    )
 
     artifacts = {
         "method": METHOD,
@@ -960,7 +948,9 @@ def reconstruct_silhouette(
         "axis_tilt_deg": tilt,
         "axis_point_m": [float(x) for x in origin],
         "axis_direction": [float(x) for x in axis],
-        "anterior_world": anterior_world(cameras, origin, frame),
+        "anterior_world": to_world(front.direction, e1, e2),
+        "anterior_source": front.source,
+        "anterior_camera_disagreement_deg": front.camera_disagreement_deg,
         "residual_median_m": residual_median,
         "view_correction_max_deg": correction_max,
         "view_shift_max_m": shift_max,
