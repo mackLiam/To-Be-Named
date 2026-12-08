@@ -146,6 +146,7 @@ class JobStore(Protocol):
     ) -> None: ...
     def get_measurements(self, scan_id: str) -> dict[str, float]: ...
     def get_cad_model(self, job: Job) -> dict[str, Any] | None: ...
+    def get_scan_anterior_world(self, scan_id: str) -> Any | None: ...
     def advance(
         self, job_id: str, next_step: str, artifacts: dict[str, Any] | None = None
     ) -> None: ...
@@ -178,16 +179,7 @@ def get_scan_mesh_path(store: JobStore, scan_id: str) -> str:
     return owned_mesh_path(scan.storage_user_id, scan.mesh_path)
 
 
-def anterior_hint(job: Job) -> list[float] | None:
-    """The reconstruct step's "anterior_world" artifact, or None when absent or unusable.
-
-    Server-written (advance_pipeline_job merges each step's artifacts into the
-    same job row), but checked anyway: a bad hint must cost the anatomical
-    frame, never the job. A direction, so the OBJ's mm scaling does not touch it.
-    """
-    value = job.artifacts.get("anterior_world")
-    if value is None:
-        return None
+def _parse_anterior(value: Any, source: str) -> list[float] | None:
     hint: list[float] | None = None
     if (
         isinstance(value, list)
@@ -199,9 +191,38 @@ def anterior_hint(job: Job) -> list[float] | None:
         except OverflowError:  # a JSON integer beyond float range
             hint = None
     if hint is None or not all(math.isfinite(x) for x in hint) or not any(hint):
-        logger.warning("job %s: anterior_world artifact is malformed; measuring without it", job.id)
+        logger.warning("%s: anterior_world artifact is malformed; measuring without it", source)
         return None
     return hint
+
+
+def anterior_hint(job: Job) -> list[float] | None:
+    """The reconstruct step's "anterior_world" artifact, or None when absent or unusable.
+
+    Server-written (advance_pipeline_job merges each step's artifacts into the
+    same job row), but checked anyway: a bad hint must cost the anatomical
+    frame, never the job. A direction, so the OBJ's mm scaling does not touch it.
+    """
+    value = job.artifacts.get("anterior_world")
+    if value is None:
+        return None
+    return _parse_anterior(value, f"job {job.id}")
+
+
+def resolve_anterior_hint(job: Job, store: JobStore) -> list[float] | None:
+    """The job's own hint, else the scan's latest stored one (same validation).
+
+    A re-fusion measuring job (0021) starts with empty artifacts; without the
+    fallback it would re-measure in the PCA frame and overwrite the hinted row
+    under the same (scan_id, extraction_version) key. Only an absent hint falls
+    back: a malformed own hint means PCA, as before.
+    """
+    if job.artifacts.get("anterior_world") is not None:
+        return anterior_hint(job)
+    stored = store.get_scan_anterior_world(job.scan_id)
+    if stored is None:
+        return None
+    return _parse_anterior(stored, f"job {job.id} (stored hint of scan {job.scan_id})")
 
 
 def handle_measuring(job: Job, ctx: JobContext) -> None:
@@ -227,7 +248,7 @@ def handle_measuring(job: Job, ctx: JobContext) -> None:
         tmp.write(data)
         tmp.flush()
         mesh = load_mesh(tmp.name)
-        result = extract_measurements(mesh, anterior=anterior_hint(job))
+        result = extract_measurements(mesh, anterior=resolve_anterior_hint(job, ctx.store))
 
     violations = validate_measurements(result.values)
     if violations:
@@ -557,6 +578,19 @@ class PostgresJobStore:
         if row is None or row[0] is None:
             return None
         return dict(row[0])
+
+    def get_scan_anterior_world(self, scan_id: str) -> Any | None:
+        """The "anterior_world" artifact of the scan's most recent job that has one."""
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "select artifacts -> 'anterior_world' from public.pipeline_jobs "
+                "where scan_id = %s "
+                "and jsonb_typeof(artifacts -> 'anterior_world') <> 'null' "
+                "order by created_at desc, id desc limit 1",
+                (scan_id,),
+            )
+            row = cur.fetchone()
+        return None if row is None else row[0]
 
     def advance(self, job_id: str, next_step: str, artifacts: dict[str, Any] | None = None) -> None:
         import json

@@ -54,6 +54,8 @@ class FakeJobStore:
         self.advanced: list[tuple[str, str, dict[str, Any] | None]] = []
         self.completed: list[tuple[str, str, dict[str, Any] | None]] = []
         self.failed: list[tuple[str, dict[str, Any], bool]] = []
+        # Earlier jobs of any scan, oldest first (the pipeline_jobs history).
+        self.history: list[Job] = []
 
     def claim_jobs(self, worker_id: str, steps: tuple[str, ...], limit: int = 1) -> list[Job]:
         # Mirrors claim_pipeline_job: only jobs whose step is in `steps`.
@@ -100,6 +102,13 @@ class FakeJobStore:
 
     def get_cad_model(self, job: Job) -> dict[str, Any] | None:
         return self.cad_models.get(job.id)
+
+    def get_scan_anterior_world(self, scan_id: str) -> Any | None:
+        # Mirrors the Postgres query: newest job of the scan with a non-null hint.
+        for job in reversed(self.history):
+            if job.scan_id == scan_id and job.artifacts.get("anterior_world") is not None:
+                return job.artifacts["anterior_world"]
+        return None
 
     def advance(self, job_id: str, next_step: str, artifacts: dict[str, Any] | None = None) -> None:
         self.advanced.append((job_id, next_step, artifacts))

@@ -127,3 +127,63 @@ def test_hint_parallel_to_the_leg_axis_measures_as_pca(frustum_mesh: trimesh.Tri
     # Well formed for the runner, unusable for extraction: still never a failure.
     obj = frustum_mesh.export(file_type="obj").encode("utf-8")
     assert _measure(obj, {"anterior_world": [0.0, 0.0, 1.0]}) == _measure(obj, {})
+
+
+def _measure_with_history(
+    mesh_obj: bytes, own: dict[str, Any], history: list[runner.Job]
+) -> tuple[dict[str, float], FakeJobStore]:
+    store = FakeJobStore()
+    store.history = history
+    storage = FakeStorageClient(files={("meshes", "user-1/scan.obj"): mesh_obj})
+    store.scans = {"scan-1": "user-1/scan.obj", "scan-2": "user-1/scan.obj"}
+    handle_measuring(_job_with(own), JobContext(store, storage, _dry_run_cad()))
+    return store.measurements[("scan-1", EXTRACTION_VERSION)], store
+
+
+def _past(scan_id: str, artifacts: dict[str, Any]) -> runner.Job:
+    return replace(_measuring_job("old", scan_id), artifacts=artifacts)
+
+
+def test_refusion_job_measures_like_the_original(frustum_mesh: trimesh.Trimesh) -> None:
+    obj = frustum_mesh.export(file_type="obj").encode("utf-8")
+    hint = {"anterior_world": [1.0, 0.0, 0.0]}
+    original = _measure(obj, hint)
+    refused, _ = _measure_with_history(obj, {}, [_past("scan-1", hint)])
+    assert refused == original
+    assert refused != _measure(obj, {})
+
+
+def test_own_hint_wins_over_the_stored_one(frustum_mesh: trimesh.Trimesh) -> None:
+    obj = frustum_mesh.export(file_type="obj").encode("utf-8")
+    own = {"anterior_world": [1.0, 0.0, 0.0]}
+    values, _ = _measure_with_history(obj, own, [_past("scan-1", {"anterior_world": [0, 1, 0]})])
+    assert values == _measure(obj, own)
+
+
+def test_no_stored_hint_anywhere_is_pca_without_failure(
+    frustum_mesh: trimesh.Trimesh, caplog: pytest.LogCaptureFixture
+) -> None:
+    obj = frustum_mesh.export(file_type="obj").encode("utf-8")
+    history = [_past("scan-1", {}), _past("scan-1", {"anterior_world": None})]
+    with caplog.at_level(logging.WARNING, logger="forms_pipeline.jobs.runner"):
+        values, store = _measure_with_history(obj, {}, history)
+    assert values == _measure(obj, {})
+    assert [step for _, step, _ in store.completed] == ["measured"]
+    assert not caplog.records
+
+
+def test_malformed_stored_hint_is_ignored_with_a_log(
+    frustum_mesh: trimesh.Trimesh, caplog: pytest.LogCaptureFixture
+) -> None:
+    obj = frustum_mesh.export(file_type="obj").encode("utf-8")
+    with caplog.at_level(logging.WARNING, logger="forms_pipeline.jobs.runner"):
+        values, _ = _measure_with_history(obj, {}, [_past("scan-1", {"anterior_world": [0, 0, 0]})])
+    assert values == _measure(obj, {})
+    assert any("anterior_world" in r.getMessage() for r in caplog.records)
+
+
+def test_another_scans_hint_is_never_used(frustum_mesh: trimesh.Trimesh) -> None:
+    obj = frustum_mesh.export(file_type="obj").encode("utf-8")
+    other = [_past("scan-2", {"anterior_world": [1.0, 0.0, 0.0]})]
+    values, _ = _measure_with_history(obj, {}, other)
+    assert values == _measure(obj, {})
