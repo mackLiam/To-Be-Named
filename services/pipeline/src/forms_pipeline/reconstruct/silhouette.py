@@ -66,6 +66,7 @@ from forms_pipeline.reconstruct.segment import (
     LEG_LENGTH_MAX_MM,
     LEG_LENGTH_MIN_MM,
     angular_span_deg,
+    ankle_window_cut,
     meters_to_mm,
     profile_landmarks,
     thigh_onset,
@@ -75,7 +76,7 @@ METHOD = "silhouette"
 # Versions the algorithm, not the capture contract (reconstruct/bundle.py versions
 # that). Bump whenever the mesh or the failure verdict can change for the same
 # capture. Unversioned artifacts are the algorithm before "2".
-SILHOUETTE_VERSION = "4"
+SILHOUETTE_VERSION = "5"
 TRUSTED_TRACKING = "normal"  # a pose ARKit flags as limited is not metric enough
 
 # Tuning values, not physical constants: revisit against real captures.
@@ -96,6 +97,13 @@ STEP_M = 0.002
 EDGE_WINDOW_PX = 10
 CENTERLINE_CUTS = 15
 CENTERLINE_RANGE = (0.25, 0.75)  # of the mask's length: clear of foot and frame edge
+# The same, counted from the mask's upper end in the world: the shin between the knee and
+# the foot. A bent knee's thigh fills the upper half of the mask and turns the full-range
+# axis toward it; when that axis fails the tilt gate, this one tells a leaning shin
+# (keep it upright) from a bent knee (straighten it). Scan bench seed 0,
+# standard-bent_knee-01 (flexion 78, shin lean 22 degrees) was told to keep the shin
+# upright.
+SHIN_CENTERLINE_RANGE = (0.5, 0.8)
 # Share of the views (or of the edges) running out of the frame from which a failure is
 # blamed on framing; it picks the wording only, never pass or fail.
 FRAMING_BLAME_FRACTION = 0.5
@@ -134,6 +142,16 @@ _SCAN_CHUNK = 32
 # slice's section and the smoothing around it see reconstructed leg, not extrapolation.
 TYPED_COVER_MARGIN_M = 0.02
 TOP_SLICE_FRACTION = max(SLICE_FRACTIONS.values())
+# Sections from 10 to 20 mm below the ankle must fit the views as well as the leg
+# does: no worse than ANKLE_FLANK_MAX_RATIO times the in-leg median residual, or than
+# ANKLE_FLANK_MIN_RESIDUAL_M. Where the outline at those heights is the foot seen from
+# above or from the side (a helper's sweep), the views disagree there and the minimum
+# found is where the foot stops showing, not the ankle. Scan bench seed 0, the three
+# standard helper cases: 2.6 to 6.1 times (1.7 to 3.6 mm), ankle 13 to 35 mm off;
+# every other standard case 1.8 times or less, or under 1.6 mm.
+ANKLE_FLANK_BAND_M = (0.01, 0.02)
+ANKLE_FLANK_MAX_RATIO = 2.0
+ANKLE_FLANK_MIN_RESIDUAL_M = 0.001
 
 LEG_LENGTH_TYPED = "typed"
 LEG_LENGTH_LANDMARK = "landmark"
@@ -153,6 +171,11 @@ _KNEE_OUT = (
     "The knee was outside the frame in most of the photos; keep the whole lower leg, "
     "from the ankle to above the knee, in view."
 )
+_ANKLE_HIDDEN = (
+    "The foot hid the ankle in some of the photos; hold the phone lower, about level "
+    "with the shin, as you go round the leg."
+)
+_SHIN_LEANS = "Keep your shin upright."
 _KNEE_BENT = (
     "The knee was bent too far to measure; sit with your foot further forward so the "
     "leg is straighter."
@@ -275,16 +298,23 @@ def centerline_normal(view: View, leg: np.ndarray) -> np.ndarray | None:
     return _centerline(view, leg)[0]
 
 
-def _centerline(view: View, leg: np.ndarray) -> tuple[np.ndarray | None, bool]:
+def _centerline(
+    view: View, leg: np.ndarray, span: tuple[float, float] = CENTERLINE_RANGE
+) -> tuple[np.ndarray | None, bool]:
     """centerline_normal, and whether a missing centerline is the frame's doing: the
     cuts found both mask edges but too many of them were the image border. Cuts with an
-    edge on the border are left out: there the mask edge is the frame, not the leg."""
+    edge on the border are left out: there the mask edge is the frame, not the leg.
+    span: the stretch of the mask's length cut, from its upper end in the world."""
     rows, cols = np.nonzero(leg[::4, ::4])
     pts = np.column_stack([cols, rows]).astype(np.float64) * 4.0
     mean = pts.mean(axis=0)
     direction = np.linalg.svd(pts - mean, full_matrices=False)[2][0]
+    # World down in this view's pixels (camera +Y is image up): the far end is the foot.
+    down = view.camera_to_world[:3, :3].T @ np.array([0.0, -1.0, 0.0])
+    if direction @ np.array([down[0], -down[1]]) < 0:
+        direction = -direction
     q = (pts - mean) @ direction
-    reach = q.min() + np.linspace(*CENTERLINE_RANGE, CENTERLINE_CUTS) * (q.max() - q.min())
+    reach = q.min() + np.linspace(*span, CENTERLINE_CUTS) * (q.max() - q.min())
     origins = mean + reach[:, None] * direction
     perp = np.array([-direction[1], direction[0]])
     n = len(origins)
@@ -323,6 +353,28 @@ def triangulate_axis(normals: np.ndarray, centers: np.ndarray) -> tuple[np.ndarr
     a = np.vstack([normals, direction])
     b = np.append((normals * centers).sum(axis=1), direction @ centers.mean(axis=0))
     return np.linalg.lstsq(a, b, rcond=None)[0], direction
+
+
+def _tilt_reason(
+    usable: Sequence[tuple[View, np.ndarray]], axis_views: Sequence[int], cameras: np.ndarray
+) -> str:
+    """Why the axis failed the tilt gate: the shin leans, or (the shin's own axis
+    passing the gate) a bent knee's thigh turned the whole-mask axis."""
+    idx, normals = [], []
+    for i in axis_views:
+        view, leg = usable[i]
+        normal = _centerline(view, leg, SHIN_CENTERLINE_RANGE)[0]
+        if normal is not None:
+            idx.append(i)
+            normals.append(normal)
+    if len(normals) >= MIN_VIEWS:
+        try:
+            _, shin = triangulate_axis(np.array(normals), cameras[idx])
+        except ReconstructionQualityError:
+            return _SHIN_LEANS
+        if np.degrees(np.arccos(np.clip(shin[1], -1.0, 1.0))) <= MAX_TILT_DEG:
+            return _KNEE_BENT
+    return _SHIN_LEANS
 
 
 def anterior_world(
@@ -715,6 +767,19 @@ def _landmark_reason(
     return _ANKLE_MISSING
 
 
+def ankle_flank_hidden(
+    s: np.ndarray, rms: np.ndarray, s_ankle: float, residual_median: float
+) -> bool:
+    """Whether the sections just below the ankle fit the views too badly for the ankle
+    minimum to be the leg's (ANKLE_FLANK_BAND_M). s, rms: per fitted section."""
+    lo, hi = ANKLE_FLANK_BAND_M
+    band = (s >= s_ankle - hi) & (s < s_ankle - lo) & np.isfinite(rms)
+    if not band.any():
+        return False
+    flank = float(np.median(rms[band]))
+    return flank > ANKLE_FLANK_MIN_RESIDUAL_M and flank > ANKLE_FLANK_MAX_RATIO * residual_median
+
+
 def check_typed_length(leg_length_m: float) -> None:
     """Raise unless leg_length_m (meters) lies in the schema's Leg_Length range."""
     length_mm = meters_to_mm(float(leg_length_m))
@@ -857,7 +922,7 @@ def reconstruct_silhouette(
     origin, axis = triangulate_axis(np.array(normals), cameras[axis_views])
     tilt = float(np.degrees(np.arccos(np.clip(axis[1], -1.0, 1.0))))
     if tilt > MAX_TILT_DEG:
-        raise _retake("Keep your shin upright.")
+        raise _retake(_tilt_reason(usable, axis_views, cameras))
     e1, e2 = _slice_frame(axis)
     frame = (e1, e2, axis)
     rel = cameras - origin
@@ -907,7 +972,16 @@ def reconstruct_silhouette(
     if len(grid) < MIN_PROFILE_BINS:
         raise _retake(not_traced)
     diameter = 2.0 * np.sqrt(np.sqrt(det))
-    widths, (ankle, calf, knee) = profile_landmarks(np.interp(grid, s_run, diameter))
+    raw = np.interp(grid, s_run, diameter)
+    widths, (ankle, calf, knee) = profile_landmarks(raw)
+    if ankle is None:
+        # A profile running far up a bent knee's thigh stretches the ankle window up
+        # the calf (scan bench seed 0, standard-bent_knee-00 was told to show its foot).
+        cut = ankle_window_cut(widths)
+        if cut is not None:
+            retry_widths, retry = profile_landmarks(raw[:cut])
+            if retry[0] is not None:
+                grid, widths, (ankle, calf, knee) = grid[:cut], retry_widths, retry
     seeds, joints_used = _joint_seeds(usable, origin, axis)
     seeded_ankle = _seeded_minimum(widths, grid, seeds["ankle"]) if "ankle" in seeds else None
     onset_fraction: float | None = None
@@ -943,6 +1017,8 @@ def reconstruct_silhouette(
     residual_median = float(np.median(rms_run[in_leg])) if in_leg.any() else float("inf")
     if residual_median > MAX_MEDIAN_RESIDUAL_M:
         raise _retake(_DISAGREE)
+    if ankle_flank_hidden(s_run, rms_run, s_ankle, residual_median):
+        raise _retake(_ANKLE_HIDDEN)
 
     ring_s = np.append(np.arange(s_ankle, s_knee, STEP_M), s_knee)
     ring_at = np.minimum(ring_s, s_hold)

@@ -15,13 +15,17 @@ thigh) is cut away here:
    around the axis. Partial back coverage is recorded, never failed on.
 5. Width profile from horizontal cross-sections every BIN_M. Ankle = narrowest
    bin above the foot (the wide low region) in the lower ANKLE_SEARCH_FRACTION of
-   the height; calf = first width maximum above it; knee = first width minimum
-   above the calf whose ankle-to-knee length is within the schema's plausible
-   Leg_Length range and whose extremum window lies below the thigh onset: the
-   first bin above the calf where the width rises faster than MAX_LIMB_SLOPE.
-   With the knee bent, slices perpendicular to the shin cut the thigh from there
-   up, so a minimum at the foot of that rise is where the thigh came in, not the
-   dip below the kneecap; with no dip below it the knee is not found.
+   the height, unless a second minimum there ties with it across a bump (then the
+   ankle is not found: below the true ankle the leg only widens); calf = first width
+   maximum above it; knee = first width minimum above the calf whose ankle-to-knee
+   length is within the schema's plausible Leg_Length range, above which the width
+   climbs KNEE_MIN_RISE_FRACTION before it falls below the minimum again (the
+   kneecap and the thigh: a ripple on the slope down from the calf is not the knee),
+   and whose extremum window lies below the thigh onset: the first bin above the calf
+   where the width rises faster than MAX_LIMB_SLOPE. With the knee bent, slices
+   perpendicular to the shin cut the thigh from there up, so a minimum at the foot of
+   that rise is where the thigh came in, not the dip below the kneecap; with no dip
+   below it the knee is not found.
 """
 
 from __future__ import annotations
@@ -53,6 +57,24 @@ MIN_WIDTH_CHANGE_FRACTION = 0.03
 # 45 degrees of flexion (knee 1% low), 1.2 at 60 (3% low) and 7 at 90 (15% low):
 # tests/bent_knee_synth.py.
 MAX_LIMB_SLOPE = 0.8
+# Above the dip below the kneecap the width climbs at least this share before it falls
+# below the dip again: the kneecap, then the thigh (the bench leg about 7%, a real knee
+# more). On the slope from the calf to the knee the tibial tuberosity makes a plateau
+# that segmentation noise turns into a minimum of a tenth of a millimetre, which the
+# extremum window alone accepted: standard-mask_eroded-00 (scan bench seed 0) cut the
+# knee 70 mm low there, with no retake.
+KNEE_MIN_RISE_FRACTION = 0.03
+# A second minimum in the ankle window within this share of the ankle's width, with
+# the profile between them rising MIN_WIDTH_CHANGE_FRACTION above both, is a tie: the
+# ankle could be either. Below the true ankle the malleoli and the foot only widen, so
+# a second waist is a reconstruction artifact; which one is false cannot be told from
+# the profile. Scan bench seed 0, lidar-sparse_limited-00: a neck 35 mm below the ankle,
+# 0.4 mm narrower than it across a 5 mm bump, measured Leg_Length 40 mm long.
+ANKLE_TIE_FRACTION = 0.03
+# ankle_window_cut: the foot's maximum is sought this far up from the profile's bottom,
+# and a cut shorter than MIN_ANKLE_WINDOW_BINS is no profile.
+FOOT_SEARCH_M = 0.1
+MIN_ANKLE_WINDOW_BINS = 10
 MIN_CIRCLE_ARC_DEG = 200.0
 MAX_CIRCLE_RESIDUAL_FRACTION = 0.15  # RMS radial residual / fitted radius
 # Below this median slice span the back of the calf is missing or hallucinated,
@@ -199,6 +221,29 @@ def thigh_onset(widths: np.ndarray, calf: int) -> int | None:
     return calf + 1 + int(steep[0]) if len(steep) else None
 
 
+def rises_above(widths: np.ndarray, i: int, fraction: float) -> bool:
+    """Whether the profile climbs fraction above widths[i] before it drops below it."""
+    after = widths[i + 1 :]
+    up = np.flatnonzero(after >= widths[i] * (1 + fraction))
+    down = np.flatnonzero(after < widths[i])
+    return len(up) > 0 and (len(down) == 0 or up[0] < down[0])
+
+
+def ankle_tied(widths: np.ndarray, ankle: int, lo: int, hi: int) -> bool:
+    """Whether another minimum in widths[lo:hi] ties with the ankle across a bump."""
+    for j in range(lo, hi):
+        if j == ankle or not _is_extremum(widths, j, np.min):
+            continue
+        if widths[j] > widths[ankle] * (1 + ANKLE_TIE_FRACTION):
+            continue
+        a, b = sorted((ankle, j))
+        if widths[a : b + 1].max() >= max(widths[ankle], widths[j]) * (
+            1 + MIN_WIDTH_CHANGE_FRACTION
+        ):
+            return True
+    return False
+
+
 def find_landmarks(widths: np.ndarray) -> tuple[int | None, int | None, int | None]:
     """(ankle, calf, knee) bin indices into a smoothed width profile; None if absent."""
     n = len(widths)
@@ -207,7 +252,7 @@ def find_landmarks(widths: np.ndarray) -> tuple[int | None, int | None, int | No
     ankle = foot + int(np.argmin(widths[foot:lower_end]))
     if ankle == foot or not widths[ankle] < widths[foot] * (1 - MIN_WIDTH_CHANGE_FRACTION):
         return None, None, None
-    if not _is_extremum(widths, ankle, np.min):
+    if not _is_extremum(widths, ankle, np.min) or ankle_tied(widths, ankle, foot, lower_end):
         return None, None, None
 
     calf = next(
@@ -232,9 +277,29 @@ def find_landmarks(widths: np.ndarray) -> tuple[int | None, int | None, int | No
             length_mm >= LEG_LENGTH_MIN_MM
             and _is_extremum(widths, i, np.min)
             and widths[i] < widths[calf] * (1 - MIN_WIDTH_CHANGE_FRACTION)
+            and rises_above(widths, i, KNEE_MIN_RISE_FRACTION)
         ):
             return ankle, calf, i
     return ankle, calf, None
+
+
+def ankle_window_cut(widths: np.ndarray) -> int | None:
+    """Profile length (bins) for a second profile_landmarks call when the first found no
+    ankle, or None.
+
+    The rule seeks the ankle in the lower ANKLE_SEARCH_FRACTION of the profile, which
+    assumes the profile ends a little above the knee. A scan that saw far above it
+    stretches that window up the calf, and a foot cut obliquely by a tilted shin's
+    slabs is narrower than the calf, so the calf becomes the "foot". Cut so the window
+    ends below the first bin above the foot's maximum that is as wide as it.
+    """
+    foot_bins = max(int(round(FOOT_SEARCH_M / BIN_M)), 1)
+    foot = int(np.argmax(widths[:foot_bins]))
+    wider = np.flatnonzero(widths[foot + 1 :] >= widths[foot])
+    if len(wider) == 0:
+        return None
+    cut = int((foot + 1 + int(wider[0])) / ANKLE_SEARCH_FRACTION)
+    return cut if MIN_ANKLE_WINDOW_BINS <= cut < len(widths) else None
 
 
 def profile_landmarks(raw: np.ndarray) -> tuple[np.ndarray, tuple[int | None, ...]]:

@@ -344,7 +344,8 @@ def test_leg_masks_and_an_anchor_without_floor_height_still_measure() -> None:
 @pytest.mark.parametrize("flexion_deg", [45.0, 90.0])
 def test_bent_knee_measures_and_is_never_short(flexion_deg: float) -> None:
     """Seated (a chair under the thigh at 90): the thigh hides the width dip, the front
-    edge finds the knee. A retake would also be acceptable; a short leg never is."""
+    edge finds the knee; at 45 the width dip survives and the front edge confirms it.
+    A retake would also be acceptable; a short leg never is."""
     cfg = replace(REALISTIC, flexion_deg=flexion_deg)
     try:
         result = result_of(cfg)
@@ -353,7 +354,8 @@ def test_bent_knee_measures_and_is_never_short(flexion_deg: float) -> None:
     err = errors(result)
     assert err["Leg_Length"] > -NEVER_SHORT_MM
     assert_within(err, REALISTIC_LEG_MM, REALISTIC_OW_OD_MM)
-    assert result.artifacts["knee_method"] == KNEE_FRONT_EDGE
+    expected = KNEE_FRONT_EDGE if flexion_deg >= 90.0 else KNEE_WIDTH_DIP
+    assert result.artifacts["knee_method"] == expected
 
 
 def test_simulation_and_reconstruction_are_deterministic() -> None:

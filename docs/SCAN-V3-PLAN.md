@@ -393,7 +393,14 @@ of section 4.6 when the verdict asks for one.
    through the masks and dual-conic slices, the shin-thigh hinge as a second
    finder, and tape ground truth on real seated legs. Scale for in-app
    captures comes from ARKit world tracking (metric on every iPhone),
-   accuracy unmeasured.
+   accuracy unmeasured. Scan bench (2026-12-08, depth v2): a thigh onset no
+   longer hands the knee to the front edge outright. A shorts hem above a
+   straight knee is an onset too, and the front-edge dip sits up to 15 mm
+   below the knee (between the tuberosity and the kneecap), so a width dip
+   the front edge confirms decides, the front edge decides alone only
+   without a width dip, and a width dip it contradicts is a retake. Every
+   width dip must also have the kneecap's rise above it (silhouette v5 and
+   the photogrammetry rule alike, reconstruct/segment.py).
 2. Hold the phone at shin height, about an arm's length away, pointing at the
    shin. The app finds the leg automatically (Vision body pose, as in da1b01b).
 3. **Press record, keep the phone at shin height, and move it slowly round
