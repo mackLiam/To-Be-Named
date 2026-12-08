@@ -635,6 +635,22 @@ code-CAD port when volume justifies it.
    1.1.0 leg meaning; its leg model's crest is model-derived (the section's
    anterior extreme in v1), and profile.py stays the only crest-relative
    converter.
+
+   **Anatomical frame for OW/OD (extraction 0.3.0, 2026-12-08).** profile.py v1
+   puts the crest at the anterior extreme of an ellipse built from OW and OD, so
+   OD must run front to back and OW across. PCA's two minor axes do not
+   guarantee that: on a near-round section they are ill-conditioned and can turn
+   up to 90 degrees, swapping OW and OD. The LiDAR depth and silhouette
+   reconstructions therefore report `anterior_world` (unit world direction from
+   the leg axis toward the mean camera position, perpendicular to the axis; a
+   front sweep's cameras straddle the shin's front) in the job artifacts, and
+   the measure step passes it to `extract_measurements(anterior=...)`, which
+   keeps PCA's long axis but sets depth along the projected hint and width
+   across it (+X is the subject's right). No hint, or an unusable one, keeps the
+   PCA frame exactly; the photogrammetry path has no hint yet. The camera mean
+   is biased toward whichever side a sweep favours; refining it from the
+   section shape (crest in front, calf behind) is open until real captures say
+   how lopsided sweeps are.
 3. **Device floor** - LiDAR-only capture may exclude a large share of the target
    market; server-side reconstruction path (§5) is the hedge. Decide early.
 4. **Protective-equipment compliance** - soccer shin guards are safety gear

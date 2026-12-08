@@ -23,6 +23,7 @@ no real Postgres in this module's test suite.
 from __future__ import annotations
 
 import logging
+import math
 import tempfile
 import time
 from dataclasses import dataclass, field
@@ -177,6 +178,32 @@ def get_scan_mesh_path(store: JobStore, scan_id: str) -> str:
     return owned_mesh_path(scan.storage_user_id, scan.mesh_path)
 
 
+def anterior_hint(job: Job) -> list[float] | None:
+    """The reconstruct step's "anterior_world" artifact, or None when absent or unusable.
+
+    Server-written (advance_pipeline_job merges each step's artifacts into the
+    same job row), but checked anyway: a bad hint must cost the anatomical
+    frame, never the job. A direction, so the OBJ's mm scaling does not touch it.
+    """
+    value = job.artifacts.get("anterior_world")
+    if value is None:
+        return None
+    hint: list[float] | None = None
+    if (
+        isinstance(value, list)
+        and len(value) == 3
+        and all(isinstance(x, int | float) and not isinstance(x, bool) for x in value)
+    ):
+        try:
+            hint = [float(x) for x in value]
+        except OverflowError:  # a JSON integer beyond float range
+            hint = None
+    if hint is None or not all(math.isfinite(x) for x in hint) or not any(hint):
+        logger.warning("job %s: anterior_world artifact is malformed; measuring without it", job.id)
+        return None
+    return hint
+
+
 def handle_measuring(job: Job, ctx: JobContext) -> None:
     """Measure step: download the mesh, extract + gate measurements, complete the job.
 
@@ -200,7 +227,7 @@ def handle_measuring(job: Job, ctx: JobContext) -> None:
         tmp.write(data)
         tmp.flush()
         mesh = load_mesh(tmp.name)
-        result = extract_measurements(mesh)
+        result = extract_measurements(mesh, anterior=anterior_hint(job))
 
     violations = validate_measurements(result.values)
     if violations:

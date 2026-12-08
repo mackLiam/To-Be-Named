@@ -23,6 +23,21 @@ Algorithm:
    "depth" directions of each slice). The permutation used to build this
    frame is a cyclic permutation of the original right-handed PCA triple,
    so it stays a proper rotation (no mirroring introduced).
+3a. Anatomical frame (optional). When the caller passes `anterior`, a
+   direction from the leg axis toward the front of the shin (reconstruction
+   artifact "anterior_world"), X and Y do not come from PCA's minor axes,
+   which are ill-conditioned on near-round sections and can turn up to 90
+   degrees between two scans of the same leg. Y (depth) is the hint
+   projected onto the plane perpendicular to the PCA long axis and
+   X = Y x Z, so OD runs front to back through the shin crest and OW across
+   it, as cad/profile.py's crest-at-the-front ellipse needs (docs/DESIGN.md
+   12.2). Once step 4 has Z pointing ankle to knee, +X is the subject's
+   RIGHT, so the "medial" half below (X <= mean) is the medial side of a
+   right leg and the lateral side of a left leg: the scan does not say which
+   leg it is, and v1 CAD ignores the split. A hint that is not a finite
+   nonzero 3-vector, or lies within ANTERIOR_MIN_ANGLE_DEG of the long axis,
+   is logged and ignored, never a failure; the result is then exactly the
+   PCA-only result.
 4. Orient Z so the NARROWER end of the mesh (smaller combined X+Y extent
    among vertices in the lowest/highest 10% of the Z range) sits at Z=0,
    and the wider end sits at Z=Leg_Length. We assume the narrower end is
@@ -32,7 +47,8 @@ Algorithm:
    **Consequently: slice positions are measured up from the bottom of the
    ankle, so S1 is nearest the ankle and S4 nearest the knee.** This
    matches the Onshape model, whose default values grow from S1 to S4
-   (a shin widens toward the knee).
+   (a shin widens toward the knee). In the anatomical frame (3a) the flip
+   also negates X, a half turn about Y, so the frame stays right-handed.
 5. At each slice fraction (S1=0.20, S2=0.40, S3=0.60, S4=0.80 of
    Leg_Length), cross-section the rotated mesh with the plane Z=const
    (`trimesh.Trimesh.section`) and project the resulting boundary onto X
@@ -58,6 +74,7 @@ OBJ/PLY/GLB files, which carry no unit metadata (docs/DESIGN.md gotcha #4).
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -71,7 +88,7 @@ logger = logging.getLogger(__name__)
 # output values, independent of the measurement schema version. Stored on
 # every measurements row (docs/DESIGN.md section 8) so re-extractions are
 # comparable rather than silently mixed with older results.
-EXTRACTION_VERSION = "0.2.0"
+EXTRACTION_VERSION = "0.3.0"
 
 SLICE_FRACTIONS: dict[str, float] = {"S1": 0.20, "S2": 0.40, "S3": 0.60, "S4": 0.80}
 
@@ -82,6 +99,11 @@ SLICE_FRACTIONS: dict[str, float] = {"S1": 0.20, "S2": 0.40, "S3": 0.60, "S4": 0
 # unit metadata.
 METERS_HEURISTIC_MAX_DIM = 3.0
 METERS_TO_MM = 1000.0
+
+# A hint this close to the long axis has too little component across the
+# section to say which way is front. Reconstructions report a direction
+# perpendicular to their own axis, so a valid hint sits near 90 degrees.
+ANTERIOR_MIN_ANGLE_DEG = 30.0
 
 
 class MeasurementError(RuntimeError):
@@ -120,8 +142,47 @@ def _pca_rotation(vertices: np.ndarray) -> np.ndarray:
     return np.column_stack([axes[:, 1], axes[:, 2], axes[:, 0]])
 
 
-def _orient_long_axis(rotated: np.ndarray) -> np.ndarray:
-    """Flip Z if needed so the narrower (assumed-ankle) end sits at Z=0 (see step 4 above)."""
+def _anterior_rotation(
+    pca: np.ndarray, anterior: np.ndarray | Sequence[float]
+) -> np.ndarray | None:
+    """(width, depth, length) rotation with depth along the hint, or None to ignore it.
+
+    Keeps `pca`'s length column (`_pca_rotation`'s result). Step 3a above.
+    """
+    try:
+        hint = np.asarray(anterior, dtype=np.float64)
+    except (TypeError, ValueError):
+        hint = None
+    if hint is None or hint.shape != (3,) or not np.all(np.isfinite(hint)):
+        logger.warning("Anterior hint is not a finite 3-vector; using the PCA frame.")
+        return None
+    peak = float(np.abs(hint).max())
+    if peak == 0.0:
+        logger.warning("Anterior hint is zero; using the PCA frame.")
+        return None
+    across = hint / peak  # scaled first so the norm of a huge finite hint cannot overflow
+    across /= np.linalg.norm(across)
+    length_axis = pca[:, 2]
+    across = across - (across @ length_axis) * length_axis
+    across_norm = float(np.linalg.norm(across))
+    if across_norm < np.sin(np.radians(ANTERIOR_MIN_ANGLE_DEG)):
+        logger.warning(
+            "Anterior hint lies within %.0f degrees of the leg axis; using the PCA frame.",
+            ANTERIOR_MIN_ANGLE_DEG,
+        )
+        return None
+    depth_axis = across / across_norm
+    width_axis = np.cross(depth_axis, length_axis)
+    return np.column_stack([width_axis, depth_axis, length_axis])
+
+
+def _orient_long_axis(rotated: np.ndarray, *, keep_handedness: bool = False) -> np.ndarray:
+    """Flip Z if needed so the narrower (assumed-ankle) end sits at Z=0 (see step 4 above).
+
+    keep_handedness also negates X on a flip so an anatomical frame (step 3a)
+    keeps +X on the subject's right. The PCA frame leaves X alone, as it always
+    has; its X sign is arbitrary anyway.
+    """
     z = rotated[:, 2]
     z_min, z_max = float(z.min()), float(z.max())
     span = z_max - z_min
@@ -138,6 +199,8 @@ def _orient_long_axis(rotated: np.ndarray) -> np.ndarray:
         rotated[:, 2] = z - z_min
     else:
         rotated[:, 2] = z_max - z
+        if keep_handedness:
+            rotated[:, 0] = -rotated[:, 0]
     return rotated
 
 
@@ -178,12 +241,14 @@ def slice_dims(mesh_rot: trimesh.Trimesh, z: float) -> dict[str, float]:
     }
 
 
-def oriented_leg_mesh(mesh: trimesh.Trimesh) -> tuple[trimesh.Trimesh, float, bool]:
+def oriented_leg_mesh(
+    mesh: trimesh.Trimesh, *, anterior: np.ndarray | Sequence[float] | None = None
+) -> tuple[trimesh.Trimesh, float, bool]:
     """The mesh in mm, rotated into the (width, depth, length) frame with the ankle at z = 0.
 
     Returns (rotated mesh, leg length mm, needs_scale_confirmation). Steps 1-4 of
     the module docstring; shared by extract_measurements and shape/observe.py so
-    both measure the same sections.
+    both measure the same sections. anterior: see extract_measurements.
     """
     needs_scale_confirmation = _detect_scale(mesh)
     scale = METERS_TO_MM if needs_scale_confirmation else 1.0
@@ -202,22 +267,32 @@ def oriented_leg_mesh(mesh: trimesh.Trimesh) -> tuple[trimesh.Trimesh, float, bo
     centered = vertices - vertices.mean(axis=0)
 
     rotation = _pca_rotation(centered)
-    rotated = _orient_long_axis(centered @ rotation)
+    anatomical = None if anterior is None else _anterior_rotation(rotation, anterior)
+    if anatomical is not None:
+        rotation = anatomical
+    rotated = _orient_long_axis(centered @ rotation, keep_handedness=anatomical is not None)
 
     leg_length = float(rotated[:, 2].max() - rotated[:, 2].min())
     mesh_rot = trimesh.Trimesh(vertices=rotated, faces=mesh.faces, process=False)
     return mesh_rot, leg_length, needs_scale_confirmation
 
 
-def extract_measurements(mesh: trimesh.Trimesh) -> ExtractionResult:
+def extract_measurements(
+    mesh: trimesh.Trimesh, *, anterior: np.ndarray | Sequence[float] | None = None
+) -> ExtractionResult:
     """Extract the 25-variable measurement set (mm) from an already-validated mesh.
 
     Assumes `mesh` has already passed `mesh_loading.load_mesh`'s untrusted-
     input checks (size/vertex caps, non-degenerate geometry); this function
     focuses purely on the geometry algorithm described in the module
     docstring and raises `MeasurementError` if a slice cannot be measured.
+
+    anterior: optional (3,) direction in the mesh's own frame (a direction, so
+    the mesh's units do not matter) from the leg axis toward the front of the
+    shin. It fixes OW/OD to the anatomical frame (step 3a); an unusable hint is
+    logged and ignored, giving exactly the PCA-only result.
     """
-    mesh_rot, leg_length, needs_scale_confirmation = oriented_leg_mesh(mesh)
+    mesh_rot, leg_length, needs_scale_confirmation = oriented_leg_mesh(mesh, anterior=anterior)
 
     values: dict[str, float] = {"Leg_Length": leg_length}
     for slice_name, fraction in SLICE_FRACTIONS.items():

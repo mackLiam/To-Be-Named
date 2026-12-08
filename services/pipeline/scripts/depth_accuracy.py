@@ -4,14 +4,16 @@ Synthetic geometry only, no body data: the truth leg and sensor model of
 tests/lidar_synth.py at the iPhone's 256 x 192 depth resolution. Run from
 services/pipeline:
 
-    .venv/bin/python scripts/depth_accuracy.py [--seeds N] [--scenario NAME ...]
+    .venv/bin/python scripts/depth_accuracy.py [--seeds N] [--scenario NAME ...] [--no-hint]
 
 Prints a markdown table, per scenario over N seeds: retakes (ReconstructionQualityError,
 with their reasons), the Leg_Length error (signed mean and max abs), the mean and max
-abs OW and OD error over S1..S4 (extraction/measure.py on the mesh against the truth
-leg), the fixed-frame shape error (section extents along the leg's own axes, which
-leaves out extraction's PCA orientation) and the shortest leg measured relative to
-truth. Errors are reconstructed minus true, in mm.
+abs OW and OD error over S1..S4 (extraction/measure.py on the mesh, given the
+reconstruction's anterior_world as the measure step is, against the truth leg measured
+in its anatomical frame; --no-hint compares both in extraction's PCA frame instead),
+the fixed-frame shape error (section extents along the leg's own axes, which leaves out
+extraction's orientation) and the shortest leg measured relative to truth. Errors are
+reconstructed minus true, in mm.
 """
 
 from __future__ import annotations
@@ -52,14 +54,15 @@ _OW = [f"{s}_OW" for s in SLICE_FRACTIONS]
 _OD = [f"{s}_OD" for s in SLICE_FRACTIONS]
 
 
-def run(cfg: ls.SweepConfig) -> tuple[dict[str, float], np.ndarray] | str:
+def run(cfg: ls.SweepConfig, hint: bool) -> tuple[dict[str, float], np.ndarray] | str:
     """(measurement errors, fixed-frame shape errors) of one sweep, or the retake reason."""
     try:
         result = reconstruct_depth(ls.render_sweep(cfg), FLOOR_Y)
     except ReconstructionQualityError as exc:
         return str(exc).split(";")[0].split(".")[0]
-    truth = ls.truth_values()
-    values = ls.measure_mesh_m(result.mesh)
+    anterior = result.artifacts["anterior_world"] if hint else None
+    truth = ls.truth_values(ls.TRUE_ANTERIOR if hint else None)
+    values = ls.measure_mesh_m(result.mesh, anterior)
     errors = {k: values[k] - truth[k] for k in ["Leg_Length", *_OW, *_OD]}
     return errors, ls.shape_errors_mm(result.mesh, cfg)
 
@@ -76,6 +79,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--seeds", type=int, default=4)
     parser.add_argument("--scenario", action="append", choices=list(SCENARIOS))
+    parser.add_argument(
+        "--no-hint", action="store_true", help="measure in the PCA frame, without anterior_world"
+    )
     args = parser.parse_args()
     names = args.scenario or list(SCENARIOS)
     print(
@@ -90,7 +96,7 @@ def main() -> None:
         for seed in range(args.seeds):
             cfg = replace(SCENARIOS[name], seed=seed)
             if cfg not in cache:
-                cache[cfg] = run(cfg)
+                cache[cfg] = run(cfg, hint=not args.no_hint)
             outcomes.append(cache[cfg])
         measured = [o for o in outcomes if not isinstance(o, str)]
         reasons = sorted({o for o in outcomes if isinstance(o, str)})

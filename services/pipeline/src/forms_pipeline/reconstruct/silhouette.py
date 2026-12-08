@@ -84,6 +84,10 @@ MIN_MASK_AREA_FRACTION = 0.005
 MAX_MASK_AREA_FRACTION = 0.8
 MIN_VIEWS = 3
 MIN_SPAN_DEG = 120.0
+# The anterior_world artifact (the camera mean direction) is withheld below this mean
+# resultant length of the unit camera directions: stations evenly round more than
+# about 325 degrees have no front. The five solo stations (180 degrees) give 0.48.
+ANTERIOR_MIN_RESULTANT = 0.1
 MAX_TILT_DEG = 30.0
 # Second / first singular value of the centerline-plane normals: below this the
 # views are too close in direction for the axis to be triangulated.
@@ -319,6 +323,26 @@ def triangulate_axis(normals: np.ndarray, centers: np.ndarray) -> tuple[np.ndarr
     a = np.vstack([normals, direction])
     b = np.append((normals * centers).sum(axis=1), direction @ centers.mean(axis=0))
     return np.linalg.lstsq(a, b, rcond=None)[0], direction
+
+
+def anterior_world(
+    cameras: np.ndarray, origin: np.ndarray, frame: tuple[np.ndarray, np.ndarray, np.ndarray]
+) -> list[float] | None:
+    """Unit world direction from the axis toward the cameras' mean, perpendicular to it.
+
+    The front of the shin for stations around the front (capture contract); biased
+    toward whichever side the stations favour. None when they have no clear front.
+    """
+    e1, e2, _ = frame
+    rel = cameras - origin
+    xy = np.column_stack([rel @ e1, rel @ e2])
+    dirs = xy / np.maximum(np.linalg.norm(xy, axis=1, keepdims=True), 1e-12)
+    mean = dirs.mean(axis=0)
+    resultant = float(np.linalg.norm(mean))
+    if not np.isfinite(resultant) or resultant < ANTERIOR_MIN_RESULTANT:
+        return None
+    mean /= resultant
+    return [float(x) for x in mean[0] * e1 + mean[1] * e2]
 
 
 def _slice_frame(axis: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -936,6 +960,7 @@ def reconstruct_silhouette(
         "axis_tilt_deg": tilt,
         "axis_point_m": [float(x) for x in origin],
         "axis_direction": [float(x) for x in axis],
+        "anterior_world": anterior_world(cameras, origin, frame),
         "residual_median_m": residual_median,
         "view_correction_max_deg": correction_max,
         "view_shift_max_m": shift_max,

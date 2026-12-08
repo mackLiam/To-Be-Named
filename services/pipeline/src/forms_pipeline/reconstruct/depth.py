@@ -191,6 +191,10 @@ HOLD_COVER_MARGIN_M = 0.01
 # sections' points: below these the back of the calf is guesswork.
 MIN_SWEEP_SPAN_DEG = 90.0
 MIN_COVERAGE_DEG = 160.0
+# The anterior_world artifact (the camera mean direction) is withheld below this mean
+# resultant length of the unit camera directions: an even sweep beyond about 325
+# degrees has no front. A 180 degree sweep gives 0.64, 300 degrees 0.19.
+ANTERIOR_MIN_RESULTANT = 0.1
 # Median slab residual, which tracks depth noise: realistic iPhone noise leaves 1.9 mm
 # (OW/OD within 2.1 mm), 1.5 times it 2.7 mm (within 4.2), twice it 3.3 mm (6.8) and
 # three times 3.9 mm (11.8): scripts/depth_accuracy.py, seeds 0-3.
@@ -1172,6 +1176,22 @@ def _loft_rings(rings: np.ndarray) -> trimesh.Trimesh:
     )
 
 
+def anterior_world(axis: _Axis, cam_pos: np.ndarray) -> list[float] | None:
+    """Unit world direction from the axis toward the cameras' mean, perpendicular to it.
+
+    The front of the shin for a sweep around the front (capture contract); biased
+    toward whichever side the sweep favours. None when the sweep has no clear front.
+    """
+    _, cam_xy = axis.coords(cam_pos)
+    dirs = cam_xy / np.maximum(np.linalg.norm(cam_xy, axis=1, keepdims=True), 1e-12)
+    mean = dirs.mean(axis=0)
+    resultant = float(np.linalg.norm(mean))
+    if not np.isfinite(resultant) or resultant < ANTERIOR_MIN_RESULTANT:
+        return None
+    mean /= resultant
+    return [float(x) for x in mean[0] * axis.e1 + mean[1] * axis.e2]
+
+
 def _check_inputs(
     frames: Sequence[DepthFrame],
     floor_y: float | None,
@@ -1344,6 +1364,7 @@ def reconstruct_depth(
         "axis_point_m": [float(x) for x in axis.origin],
         "axis_direction": [float(x) for x in axis.direction],
         "axis_tilt_deg": float(np.degrees(np.arccos(np.clip(axis.direction[1], -1.0, 1.0)))),
+        "anterior_world": anterior_world(axis, cam_pos),
         "frame_shift_max_mm": float(meters_to_mm(shift_max)),
         "frame_rotation_max_deg": rot_max,
         "leg_length_mm": float(leg_length_mm),

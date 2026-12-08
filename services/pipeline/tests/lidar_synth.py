@@ -29,6 +29,7 @@ planes (the equivalent-diameter minima, the shared landmark definition).
 from __future__ import annotations
 
 import functools
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -215,15 +216,23 @@ def truth_mesh() -> trimesh.Trimesh:
     return loft(rings(np.linspace(h0, h1, int(round((h1 - h0) / 0.001)) + 1), 256))
 
 
-def measure_mesh_m(mesh_m: trimesh.Trimesh) -> dict[str, float]:
+# The leg's front in leg-local and world coordinates (the scene only translates the
+# leg, and tilts the shin about x, which keeps +z across the shin).
+TRUE_ANTERIOR = (0.0, 0.0, 1.0)
+
+
+def measure_mesh_m(
+    mesh_m: trimesh.Trimesh, anterior: Sequence[float] | None = None
+) -> dict[str, float]:
     """extraction/measure.py on a mesh in meters (converted at the one mesh boundary)."""
     mm = trimesh.Trimesh(vertices=meters_to_mm(mesh_m.vertices), faces=mesh_m.faces, process=False)
-    return extract_measurements(mm).values
+    return extract_measurements(mm, anterior=anterior).values
 
 
 @functools.lru_cache
-def truth_values() -> dict[str, float]:
-    return measure_mesh_m(truth_mesh())
+def truth_values(anterior: tuple[float, float, float] | None = None) -> dict[str, float]:
+    """Truth in extraction's PCA frame, or in the anatomical frame given the front."""
+    return measure_mesh_m(truth_mesh(), anterior)
 
 
 def _shin_to_local(points: np.ndarray, cfg: SweepConfig) -> np.ndarray:

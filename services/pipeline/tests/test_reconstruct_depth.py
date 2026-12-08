@@ -8,7 +8,9 @@ extraction/measure.py on the true leg cropped at its true ankle and knee planes.
 
 Achieved on 2026-12-08 over seeds 0-3 (scripts/depth_accuracy.py has the full table):
 clean within 0.6 mm (Leg_Length) and 0.5 mm (OW/OD); realistic noise within 3.6 mm and
-2.1 mm; a bent knee (30 to 90 degrees) within 2.3 mm and 2.3 mm.
+2.1 mm; a bent knee (30 to 90 degrees) within 2.3 mm and 2.3 mm. Those OW/OD figures
+are in extraction's PCA frame (depth_accuracy.py --no-hint); measured with the sweep's
+anterior_world against the anatomical truth, realistic OW/OD are within 2.4 mm.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ import numpy as np
 import pytest
 import trimesh
 from lidar_synth import (
+    TRUE_ANTERIOR,
     NoiseConfig,
     SweepConfig,
     anchor_world,
@@ -267,6 +270,34 @@ def test_realistic_sweep_measures_within_tolerance() -> None:
     assert result.artifacts["frame_shift_max_mm"] > 1.0  # drift and sway were corrected
 
 
+@pytest.mark.parametrize("cfg", [SweepConfig(), REALISTIC], ids=["clean", "realistic"])
+def test_anterior_world_points_at_the_front_of_the_shin(cfg: SweepConfig) -> None:
+    art = result_of(cfg).artifacts
+    front = np.array(art["anterior_world"])
+    assert front.shape == (3,)
+    assert np.linalg.norm(front) == pytest.approx(1.0, abs=1e-9)
+    assert front @ np.array(art["axis_direction"]) == pytest.approx(0.0, abs=1e-9)
+    # The sweep is symmetric about the leg's front (+z): within a few degrees of it.
+    assert np.degrees(np.arccos(front @ np.array(TRUE_ANTERIOR))) < 3.0
+
+
+def test_hinted_ow_od_match_the_anatomical_truth() -> None:
+    result = result_of(REALISTIC)
+    hinted = measure_mesh_m(result.mesh, result.artifacts["anterior_world"])
+    truth = truth_values(TRUE_ANTERIOR)
+    worst = max(WIDTHS, key=lambda k: abs(hinted[k] - truth[k]))
+    assert abs(hinted[worst] - truth[worst]) <= REALISTIC_OW_OD_MM, worst
+
+
+def test_anterior_world_is_withheld_when_the_cameras_have_no_front() -> None:
+    axis = depth._Axis.of(np.zeros(3), np.array([0.0, 1.0, 0.0]))
+    ring = np.linspace(0.0, 2 * np.pi, 36, endpoint=False)
+    around = np.column_stack([np.sin(ring), np.zeros_like(ring), np.cos(ring)]) * 0.5
+    assert depth.anterior_world(axis, around) is None
+    front = depth.anterior_world(axis, around[[34, 35, 0, 1, 2]])
+    assert front == pytest.approx([0.0, 0.0, 1.0], abs=1e-9)
+
+
 def test_mesh_is_closed_and_in_meters() -> None:
     mesh = result_of(SweepConfig()).mesh
     assert isinstance(mesh, trimesh.Trimesh)
@@ -289,6 +320,7 @@ def test_artifacts_are_json_and_record_the_reconstruction() -> None:
     assert 0.0 <= art["residual_median_mm"] < 0.5
     assert art["knee_method"] in (KNEE_WIDTH_DIP, KNEE_FRONT_EDGE)
     assert art["floor_source"] == "given"
+    assert art["anterior_world"] is not None
 
 
 def test_the_floor_is_the_lowest_dense_band() -> None:

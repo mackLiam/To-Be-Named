@@ -31,6 +31,7 @@ from forms_pipeline.reconstruct import BundleValidationError, ReconstructionQual
 from forms_pipeline.reconstruct.handler import handle_reconstructing
 from forms_pipeline.reconstruct.silhouette import (
     View,
+    anterior_world,
     fit_ellipse,
     leg_component,
     project,
@@ -470,6 +471,25 @@ def test_artifacts_record_the_reconstruction() -> None:
     assert np.allclose(art["axis_point_m"][::2], LEG_BASE_XZ, atol=0.02)
 
 
+def test_anterior_world_points_from_the_axis_toward_the_stations() -> None:
+    art = clean_result(0.0).artifacts
+    front = np.array(art["anterior_world"])
+    assert np.linalg.norm(front) == pytest.approx(1.0, abs=1e-9)
+    assert front @ np.array(art["axis_direction"]) == pytest.approx(0.0, abs=1e-9)
+    # Stations sit symmetrically about the leg's front, leg-local (and world) +z.
+    assert np.degrees(np.arccos(front[2])) < 3.0
+
+
+def test_anterior_world_is_withheld_when_the_cameras_have_no_front() -> None:
+    frame = (np.array([1.0, 0.0, 0.0]), np.array([0.0, 0.0, -1.0]), np.array([0.0, 1.0, 0.0]))
+    ring = np.linspace(0.0, 2 * np.pi, 8, endpoint=False)
+    around = np.column_stack([np.sin(ring), np.full_like(ring, 0.3), np.cos(ring)])
+    assert anterior_world(around, np.zeros(3), frame) is None
+    assert anterior_world(around[[7, 0, 1]], np.zeros(3), frame) == pytest.approx(
+        [0.0, 0.0, 1.0], abs=1e-9
+    )
+
+
 # --- body-pose joints ------------------------------------------------------------------
 
 
@@ -698,6 +718,7 @@ def test_handler_reconstructs_v2_without_the_cli(tmp_path) -> None:
     assert artifacts["method"] == "silhouette"
     assert artifacts["views_used"] == 5
     assert artifacts["mode"] == "solo"
+    assert len(artifacts["anterior_world"]) == 3  # carried to the measure step
     json.dumps(artifacts)
     expected = {f"{PREFIX}capture.json"} | {
         f"{PREFIX}{d}/{i:03d}.{ext}"
