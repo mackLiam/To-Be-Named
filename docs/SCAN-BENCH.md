@@ -1,0 +1,322 @@
+# Scan bench
+
+A repeatable harness plus a generated corpus for iterating on scan accuracy
+for both capture types, with regressions visible immediately. Written
+2026-12-08. Code: `services/pipeline/src/forms_pipeline/bench/`. It never
+touches the network, and the worker never imports it (a test pins that).
+
+- **lidar**: an iPhone Pro sweep. capture.json v3 with `depth/` and
+  `depth_conf/` maps, so the handler routes it to `reconstruct_depth` (and
+  falls back to the silhouette when the depth fit fails).
+- **standard**: any other iPhone. capture.json v3 with masks only, so the
+  handler routes it to `reconstruct_silhouette`.
+
+Generated corpora, results and real scans live under
+`services/pipeline/recordings/` (gitignored). Real scans there are body data,
+often minors', and are never committed. The only committed output is the
+compact baseline `services/pipeline/bench/baseline-standard.json`.
+
+## Quick start
+
+```
+make bench            # from the repo root: generate the standard corpus if missing,
+                      # run it, compare to the committed baseline (exit 1 on regression)
+
+cd services/pipeline
+.venv/bin/python -m forms_pipeline.bench generate --suite standard   # or smoke, full; --seed N
+.venv/bin/python -m forms_pipeline.bench run recordings/bench/corpus-standard \
+    --out recordings/bench/results-standard [--filter lidar-bent] [--jobs 4] [--keep-meshes]
+.venv/bin/python -m forms_pipeline.bench compare bench/baseline-standard.json \
+    recordings/bench/results-standard/results.json
+.venv/bin/python -m forms_pipeline.bench baseline \
+    recordings/bench/results-standard/results.json      # rewrite the committed baseline
+```
+
+`--jobs` defaults to `auto` (one process per core). Results do not depend on
+the worker count; only `runtime_s` changes. On an M3 Max (14 cores) the
+standard suite generates in about 2 minutes and runs in about 1. The smoke
+suite (4 half-size cases) runs in seconds and backs the pytest round trip in
+`tests/test_bench_smoke.py`.
+
+## What `run` exercises
+
+Every case goes through the production code, not a copy of it:
+
+1. `reconstruct.handler.handle_reconstructing` with `sweep_capture_enabled`:
+   `parse_capture`, the byte caps, `validate_sweep_mask`, `validate_depth`,
+   `validate_depth_confidence`, depth-versus-silhouette routing (LiDAR with at
+   least `depth.MIN_FRAMES` depth keyframes), the depth-to-silhouette fallback,
+   and the mm OBJ export.
+2. The reconstruct step's advance artifacts, round-tripped through JSON as the
+   jsonb column would, become the measure job's artifacts.
+3. `jobs.runner.handle_measuring`: `load_mesh`, `extract_measurements` with the
+   `anterior_world` hint (`anterior_hint`), then the schema plausibility gate.
+
+Only storage and the database are local stand-ins (`bench/storage.py`): a case
+directory plays the scan prefix `<owner>/<scan_id>/`, uploads stay in memory,
+and the store records the advance, the measurements upsert and the completion.
+One failing case never stops a run; every exception becomes the case outcome:
+
+| outcome | raised by | meaning |
+|---|---|---|
+| measured | - | measurements passed the gate |
+| retake | ReconstructionQualityError, GateViolationError | the user would be asked to scan again |
+| invalid | BundleValidationError | the upload breaks the capture contract |
+| error | anything else | a crash: a bug, never acceptable |
+
+## Corpus layout
+
+```
+<corpus>/corpus.json             suite, seed, generator_version, case ids
+<corpus>/<case_id>/capture.json  capture.json v3, exactly as the phone uploads it
+<corpus>/<case_id>/masks/NNN.png      8-bit, 0 or 255, 1024x768 (smoke: 512x384)
+<corpus>/<case_id>/depth/NNN.png      lidar only: 16-bit unsigned mm, 256x192, 0 = no data
+<corpus>/<case_id>/depth_conf/NNN.png lidar only: 8-bit ARConfidenceLevel 0/1/2
+<corpus>/<case_id>/truth.json    bench only, never uploaded
+```
+
+No photos, matching the v3 default (SCAN-V3-PLAN.md 5.4). Depth is zeroed
+outside the leg mask, as the phone does. Case ids are
+`<capture type>-<family>-<NN>`. Each case is seeded from (suite seed, case
+id), so a case is identical in every suite that contains it.
+
+`run` treats a corpus directory that holds a `capture.json` as one case, and
+otherwise every child directory that holds one, in name order.
+
+## truth.json (format pinned, version 1)
+
+```json
+{
+  "format": "forms.scan-bench-truth",
+  "version": 1,
+  "source": "real",
+  "capture_type": "standard",
+  "family": "real",
+  "measurements_mm": { "Leg_Length": 372 },
+  "circumferences_mm": { "calf_max": 361, "ankle_min": 214 },
+  "anterior_world": null,
+  "notes": "tape by Liam, 2026-12-10, seated, right leg"
+}
+```
+
+- `format`, `version`, `source` ("synthetic", "phantom" or "real") are required.
+- `measurements_mm`: any subset of the 25 schema keys (MEASUREMENT_KEYS), mm,
+  positive. Synthetic cases carry all 25, measured by
+  `extract_measurements` on the true leg between the true ankle and knee
+  planes with the true front as the anterior hint (the anatomical frame).
+- `circumferences_mm`: any subset of `S1`, `S2`, `S3`, `S4`, `calf_max`,
+  `ankle_min` (mm). See "Circumference" below for how the bench measures
+  them, so tape values are comparable.
+- `capture_type` is optional; when absent it is read from capture.json's
+  `device.lidar`. `family` (1..64 of `[a-z0-9_]`) defaults to the source for
+  real and phantom scans. `anterior_world` is an optional unit 3-vector in the capture's world
+  frame. `notes` is free text the bench ignores. Synthetic truth also carries `params` (every generation parameter),
+  `truth_gate_violations` (the gate's verdict on the true leg) and `case_id`.
+  Unknown measurement or circumference keys are refused, so a typo cannot
+  silently drop truth.
+
+### Adding a real scan
+
+1. Copy what the phone uploaded under the scan prefix (capture.json, masks/,
+   depth/, depth_conf/) into `services/pipeline/recordings/real/<case-id>/`,
+   with case ids as docs/SCAN-QUALITY-PLAN.md 5.2 names them
+   (`real-lidar-20261209-01`: no names, no initials). Only with the subject's
+   (or guardian's) consent recorded per docs/accuracy-log.md, and never
+   anywhere else.
+2. Tape what you can: Leg_Length (bottom of the ankle to the knee, as the
+   schema defines it), the calf maximum and the ankle minimum girth. Write
+   them in `truth.json` as above. A scan without `truth.json` still runs and
+   reports its outcome and measured values.
+3. `python -m forms_pipeline.bench run recordings/real --out
+   recordings/bench/results-real`. Real, phantom and synthetic cases can share
+   a corpus directory; the scoreboard groups them by capture type and family.
+
+## Metrics (results.json and results.md)
+
+Every results.json records the code it ran (git commit read from `.git`,
+EXTRACTION_VERSION, SILHOUETTE_VERSION, DEPTH_VERSION, schema version) and the
+corpus (suite, seed, generator version).
+
+Per case: capture type, family, outcome, stage, reason, `method_used`,
+`depth_fallback_reason`, measured values, `errors_mm` (measured minus true,
+per key with truth), circumferences and their errors, `anterior_error_deg`
+(angle between the reconstruction's `anterior_world` and the true front),
+`silent_bad`, runtime, and the reconstruction artifacts.
+
+Scoreboard, per capture type and per (capture type, family):
+
+- Measurement groups: Leg_Length; OW and OD (S1..S4 pooled); ISW, ISD, ICW,
+  ICD reported separately and flagged "not used by v1 CAD" (cad/profile.py
+  builds the v1 guard from Leg_Length, OW and OD only).
+- **bias**: mean error (signed). **mean abs**, **p90 abs**, **max abs** of
+  the absolute error. Over measured cases only.
+- **retake rate**: retakes over all cases. A retake is safe but costs a user.
+- **silent bad**: measured without a retake, yet Leg_Length off by more than
+  15 mm or any OW/OD by more than 6 mm (the provisional product tolerances).
+  These are the dangerous outcomes: a guard that does not fit, and nobody
+  was told. Judged only on cases with Leg_Length or OW/OD truth.
+- **errors**: invalid plus crashed cases.
+- **Circumference**: the convex hull perimeter of a section (a tape bridges
+  concavities), in extraction's own oriented frame: S1..S4 at the slice
+  fractions of the mesh's own Leg_Length, the calf maximum over the profile,
+  the ankle minimum over its lower 35%. Same function for truth and
+  reconstruction (`bench/leg.py measure_circumferences`).
+- Median runtime per case (generation excluded).
+
+## compare
+
+`compare <baseline> <new>` accepts a results.json or a baseline file and
+prints, per capture type, a table of the gated checks; exit 1 when any
+regresses, 2 on a usage error:
+
+| check | regression when |
+|---|---|
+| silent bad | count goes up at all |
+| errors + invalid | count goes up at all |
+| retake % | up by more than 5 points (`--retake-points`) |
+| Leg_Length, OW, OD p90 abs | up by more than 0.5 mm (`--p90-mm`) |
+
+Family-level changes are listed but not gated (3 cases per family is too few).
+A corpus mismatch (suite, seed, generator version) is a warning: the
+comparison is then between different corpora.
+
+Updating the baseline is a deliberate act in the same commit as the change
+that moved it: run the standard suite, read results.md, write the baseline
+with `bench baseline`, and say in the commit body which numbers moved and
+why.
+
+## The synthetic population
+
+`bench/leg.py` (the leg), `bench/scene.py` (pose, room, sensors),
+`bench/generate.py` (sampling and the files). Leg-local frame: x
+mediolateral, y up, z the front of the shin.
+
+- **Leg**: rotated elliptical sections on a monotone profile through foot,
+  ankle minimum, calf maximum, knee minimum below the kneecap, distal and mid
+  thigh, plus radial bumps for both malleoli, the tibial crest (running into
+  the tuberosity), the tibial tuberosity and the kneecap. Leg_Length 300 to
+  440 mm (child 240 to 300, large 420 to 460); ankle girth about 200 mm at
+  adult size, calf 1.45 to 1.85 times the ankle, knee 0.80 to 0.92 times the
+  calf, distal thigh 1.0 to 1.15 and mid thigh 1.2 to 1.5 times the calf;
+  calf maximum at 45 to 72% of the leg; section depth over width 0.85 to 1.2;
+  section rotation -15 to 25 degrees; a foot 0.68 leg lengths long with the
+  heel a quarter of it behind the ankle. Every sampled leg is readable by the
+  production landmark rule from its exact profile (a test pins this), so a
+  retake measures the scan, not an unusual leg.
+- **Pose**: standing, or seated (knee flexion 20 to 45 degrees in the
+  general families, 30 to 90 in bent_knee; shin leaning back 0 to 25 degrees
+  with the foot flat; a chair under the thigh). Shorts are a sleeve 10 to 25
+  mm wider than the thigh from a hem 60 to 180 mm above the knee landmark
+  (person segmentation includes them, so they are in the masks and depth).
+- **Sweep**: an arc of 150 to 220 degrees (narrow 120 to 145, helper 200 to
+  270) round the front, its center off the front by about 12 degrees
+  (lopsided 25 to 55), uneven spacing with the phone's 6 degree minimum,
+  radius 0.4 to 0.65 m (helper 0.5 to 0.7) but never closer than the framing
+  check allows (close_framing breaks that on purpose), tapering at the ends,
+  height and aim wobble, phone roll, 18 to 33 keyframes (sparse 10 to 14).
+- **LiDAR sensor** (tests/lidar_synth.py's model): z-depth noise from 1 mm at
+  0.3 m to 4 mm at 1 m, worse at grazing incidence, half spatially
+  correlated; a multiplicative bias of up to 0.3%; flying pixels at
+  discontinuities; confidence lowered at grazing incidence and edges;
+  dropout; quantised to 1 mm in the 16-bit PNG.
+- **Segmentation** (masks, both types): smooth boundary jitter of 0.5 to 2 px,
+  a systematic dilation or erosion of -1.5 to 2 px (mask_dilated 2 to 4,
+  mask_eroded -2 to -4), occasional blobs and holes, the foot segmented away
+  in a few frames, and in some captures the mask stopping at the shorts hem.
+- **ARKit**: pose jitter and drift (larger without LiDAR), tracking-limited
+  frames with 5 times the jitter, floor height error of 3 mm (sometimes no
+  floor), anchor error of 10 mm, a random world yaw and origin, and a
+  visual-inertial scale error on the recorded world: about 0.6% (sd) on
+  standard phones, 1.5 to 2% in scale_error; about 0.15% on LiDAR phones
+  (0.3 to 0.8% in scale_error). Body-pose joints are present in a quarter of
+  captures, at the knee hinge and the ankle joint (not the landmarks), with
+  pixel noise and per-frame dropouts.
+- **Subject**: sway about the foot of up to 4 mm at the knee (sway 6 to 10).
+
+Families: clean, realistic, narrow_sweep, lopsided_sweep, helper, bent_knee,
+sway, child, large, mask_dilated, mask_eroded, scale_error, sparse_limited,
+close_framing. Each family is the realistic sampler with one thing pushed;
+clean has no noise at all and is the canary. Suites: smoke (clean and
+realistic, one per type, half-size masks), standard (80: clean 1, realistic 3,
+every other family 3, per type), full (356).
+
+Bump `GENERATOR_VERSION` (bench/generate.py) whenever a corpus would change
+for the same seed; compare then warns that the corpora differ, and
+`generate --if-missing` (what `make bench` uses) regenerates a stale corpus.
+
+## First run (2026-12-08, commit c71ea9c, standard suite, seed 0)
+
+The committed baseline is this run. Headline, measured cases only:
+
+| type | retake | silent bad | Leg_Length p90 | OW p90 | OD p90 |
+|---|---|---|---|---|---|
+| lidar | 8% (3/40) | 11 of 37 | 6.8 mm | 4.9 mm | 5.7 mm |
+| standard | 12% (5/40) | 4 of 35 | 11.1 mm | 3.8 mm | 3.6 mm |
+
+Where it breaks (read from results.md; these are leads for the tuning task,
+not tuned here):
+
+- **Lopsided sweeps, both types** (lidar 3 of 3 silent bad, standard 1):
+  `anterior_world` is the cameras' mean direction, so an arc centered 25 to
+  55 degrees off the front turns the anatomical frame by 30 to 55 degrees and
+  OW/OD trade 6 to 9 mm. Clean front sweeps sit under 1 degree.
+- **LiDAR OW/OD in general**: p90 near 5 mm against 3.6 to 3.8 on masks
+  alone, with silent bad across mask_dilated, narrow_sweep, scale_error and
+  sway. The depth fit takes the mask (eroded by a pixel) as the leg boundary
+  and fills the unseen back from an ellipse; a biased mask or a narrow arc
+  moves both. Pose scale error of 0.3 to 0.8% against true-scale depth is
+  not detected.
+- **Front-edge knee (LiDAR)**: when a thigh onset triggers the front-edge
+  rule, it can lock onto the shallow concavity below the tibial tuberosity
+  (about 2 mm deep, real anatomy) instead of the deeper dip below the
+  kneecap; sparse keyframes (10 to 14, a quarter tracking-limited) gave
+  +40 mm once and -65 mm in earlier runs.
+- **Silhouette, eroded masks and helper sweeps from above**: Leg_Length cut
+  25 to 74 mm short with no retake (mask_eroded-00, helper-00, helper-02);
+  the knee chosen low on a straight leg. Cause not yet isolated.
+- **Standard bent_knee: 3 of 3 retake** (flexion 68 to 78 with the shin
+  leaning 21 to 22 degrees): the known silhouette v4 behaviour plus a "keep
+  your shin upright" verdict at a true lean of 22 degrees, under the 30
+  degree gate, so the thigh is tilting the triangulated axis. LiDAR measured
+  all three within 9 mm.
+- Circumference error p90 is 11 to 14 mm on both types: girth integrates the
+  OW/OD errors and the back of the calf neither sensor sees well.
+
+### Synthetic-leg lessons
+
+Building the bench exposed three traits of the reference leg in
+tests/test_silhouette.py and tests/lidar_synth.py that real legs do not
+have, each of which produced failures that were the generator's, not the
+scan's. Fixed in the bench leg; the test legs are unchanged:
+
+- The tibial crest ended 50 mm below the knee, leaving a false front-edge dip
+  below the tuberosity that the depth path's front-edge knee rule locked onto
+  (Leg_Length 40 to 65 mm short).
+- The thigh reached full girth about 100 mm above the knee dip. Real distal
+  thigh girth is about 1.0 to 1.1 times the calf; full thigh girth comes about
+  250 mm up. The steep rise tripped the silhouette's `MAX_LIMB_SLOPE` guard on
+  straight legs ("knee outside the frame").
+- The foot was 190 mm long. With a large calf its equivalent diameter no longer
+  dominates the lower 40% of the profile, and `find_landmarks` loses the ankle
+  even on the exact profile. A real adult foot is about 260 mm.
+
+## What the bench cannot yet simulate
+
+- Real skin, hair and clothing texture, and Vision's real failure modes
+  (the other leg, a hand, the chair merging into the mask). Segmentation
+  error here is a statistical model, not a segmenter.
+- Motion blur, rolling shutter, exposure, and the on-device keyframe choice
+  driven by them.
+- LiDAR on skin specifically (subsurface scattering, the multipath at the
+  leg's silhouette), and ARKit's own depth smoothing beyond the correlated
+  noise term.
+- Real VIO failure shapes: relocalisation jumps, drift that correlates with
+  the sweep's speed, scale error that varies within a capture.
+- Anatomy outside the parametric family: very muscular or very thin calves
+  with an off-center maximum, varus or valgus legs, swelling, braces, socks
+  rolled over the ankle, and the medial/lateral asymmetry of real tibias.
+- Real tape error: synthetic truth is exact, tape is not (a few mm).
+
+Tape ground truth on real legs is what calibrates all of this; until then the
+synthetic numbers are a regression signal and a map of failure modes, not an
+accuracy claim.

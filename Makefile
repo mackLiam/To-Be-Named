@@ -10,7 +10,7 @@ PYTHON        := python3.12
 .DEFAULT_GOAL := help
 
 .PHONY: help bootstrap dev dev-app dev-web dev-pipeline \
-        test test-js test-py lint format typecheck db-reset clean \
+        test test-js test-py lint format typecheck db-reset clean bench \
         check-node check-pnpm check-python check-venv
 
 help: ## Show this help
@@ -93,6 +93,14 @@ format: check-pnpm check-venv ## Format everything: prettier write, ruff format
 
 typecheck: check-pnpm ## Typecheck all JS/TS packages via turbo
 	pnpm turbo run typecheck
+
+bench: check-venv ## Scan bench: generate the standard corpus if missing, run it, compare to the baseline
+	cd $(PIPELINE_DIR) && $(VENV_BIN)/python -m forms_pipeline.bench generate --suite standard \
+		--out recordings/bench/corpus-standard --if-missing
+	cd $(PIPELINE_DIR) && $(VENV_BIN)/python -m forms_pipeline.bench run \
+		recordings/bench/corpus-standard --out recordings/bench/results-standard
+	cd $(PIPELINE_DIR) && $(VENV_BIN)/python -m forms_pipeline.bench compare \
+		bench/baseline-standard.json recordings/bench/results-standard/results.json
 
 build-reconstruct: ## Build the forms-reconstruct Swift CLI (macOS 14+, Apple silicon)
 	cd services/reconstruct && swift build -c release

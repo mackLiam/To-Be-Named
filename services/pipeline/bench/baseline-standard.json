@@ -1,0 +1,3267 @@
+{
+ "format": "forms.scan-bench-baseline",
+ "version": 1,
+ "corpus": {
+  "path_name": "corpus-standard",
+  "suite": "standard",
+  "seed": 0,
+  "generator_version": "1"
+ },
+ "code": {
+  "git_commit": "c71ea9c0b13a6c7e0d7cd836f4fb275af9c1aecf",
+  "extraction_version": "0.3.0",
+  "silhouette_version": "4",
+  "depth_version": "1",
+  "schema_version": "1.1.0"
+ },
+ "summary": {
+  "by_type": {
+   "lidar": {
+    "cases": 40,
+    "measured": 37,
+    "retakes": 3,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 0.075,
+    "silent_bad": 11,
+    "silent_bad_judged": 37,
+    "median_runtime_s": 10.662,
+    "groups": {
+     "Leg_Length": {
+      "n": 37,
+      "bias": -1.352,
+      "mean_abs": 4.288,
+      "p90_abs": 6.78,
+      "max_abs": 39.698
+     },
+     "ISW": {
+      "n": 148,
+      "bias": -0.24,
+      "mean_abs": 1.379,
+      "p90_abs": 2.67,
+      "max_abs": 4.494
+     },
+     "ISD": {
+      "n": 148,
+      "bias": -1.248,
+      "mean_abs": 2.756,
+      "p90_abs": 6.093,
+      "max_abs": 10.861
+     },
+     "ICW": {
+      "n": 148,
+      "bias": -0.207,
+      "mean_abs": 1.333,
+      "p90_abs": 2.619,
+      "max_abs": 5.102
+     },
+     "ICD": {
+      "n": 148,
+      "bias": -1.023,
+      "mean_abs": 2.771,
+      "p90_abs": 5.79,
+      "max_abs": 10.848
+     },
+     "OW": {
+      "n": 148,
+      "bias": -0.447,
+      "mean_abs": 2.641,
+      "p90_abs": 4.943,
+      "max_abs": 8.727
+     },
+     "OD": {
+      "n": 148,
+      "bias": -1.038,
+      "mean_abs": 2.683,
+      "p90_abs": 5.69,
+      "max_abs": 10.85
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 148,
+      "bias": -1.903,
+      "mean_abs": 5.987,
+      "p90_abs": 12.765,
+      "max_abs": 27.639
+     },
+     "calf_max": {
+      "n": 37,
+      "bias": -0.786,
+      "mean_abs": 5.696,
+      "p90_abs": 12.36,
+      "max_abs": 13.828
+     },
+     "ankle_min": {
+      "n": 37,
+      "bias": -1.572,
+      "mean_abs": 4.919,
+      "p90_abs": 10.972,
+      "max_abs": 12.932
+     }
+    },
+    "retake_reasons": {
+     "The leg surfaces in the scan do not agree; keep the leg still and move the phone slowly, about half a meter from the leg. Please scan again.": 2,
+     "The ankle could not be found; keep the foot and ankle in view. Please scan again.": 1
+    }
+   },
+   "standard": {
+    "cases": 40,
+    "measured": 35,
+    "retakes": 5,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 0.125,
+    "silent_bad": 4,
+    "silent_bad_judged": 35,
+    "median_runtime_s": 18.473,
+    "groups": {
+     "Leg_Length": {
+      "n": 35,
+      "bias": -3.821,
+      "mean_abs": 6.739,
+      "p90_abs": 11.1,
+      "max_abs": 73.499
+     },
+     "ISW": {
+      "n": 140,
+      "bias": 0.218,
+      "mean_abs": 0.922,
+      "p90_abs": 2.028,
+      "max_abs": 2.869
+     },
+     "ISD": {
+      "n": 140,
+      "bias": -0.198,
+      "mean_abs": 2.113,
+      "p90_abs": 3.679,
+      "max_abs": 13.271
+     },
+     "ICW": {
+      "n": 140,
+      "bias": 0.45,
+      "mean_abs": 1.0,
+      "p90_abs": 2.065,
+      "max_abs": 3.082
+     },
+     "ICD": {
+      "n": 140,
+      "bias": 0.106,
+      "mean_abs": 2.14,
+      "p90_abs": 3.702,
+      "max_abs": 12.775
+     },
+     "OW": {
+      "n": 140,
+      "bias": 0.668,
+      "mean_abs": 1.866,
+      "p90_abs": 3.771,
+      "max_abs": 5.668
+     },
+     "OD": {
+      "n": 140,
+      "bias": -0.022,
+      "mean_abs": 2.058,
+      "p90_abs": 3.559,
+      "max_abs": 12.669
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 140,
+      "bias": 2.166,
+      "mean_abs": 6.092,
+      "p90_abs": 11.244,
+      "max_abs": 27.054
+     },
+     "calf_max": {
+      "n": 35,
+      "bias": 2.279,
+      "mean_abs": 5.761,
+      "p90_abs": 11.202,
+      "max_abs": 14.335
+     },
+     "ankle_min": {
+      "n": 35,
+      "bias": 3.365,
+      "mean_abs": 7.559,
+      "p90_abs": 14.02,
+      "max_abs": 22.333
+     }
+    },
+    "retake_reasons": {
+     "The knee was bent too far to measure; sit with your foot further forward so the leg is straighter. Please retake the photos.": 2,
+     "Keep your shin upright. Please retake the photos.": 1,
+     "The ankle could not be found; include the foot and ankle in every photo. Please retake the photos.": 1,
+     "The knee was outside the frame in most of the photos; keep the whole lower leg, from the ankle to above the knee, in view. Please retake the photos.": 1
+    }
+   }
+  },
+  "by_family": {
+   "lidar/bent_knee": {
+    "cases": 3,
+    "measured": 3,
+    "retakes": 0,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 0.0,
+    "silent_bad": 0,
+    "silent_bad_judged": 3,
+    "median_runtime_s": 9.776,
+    "groups": {
+     "Leg_Length": {
+      "n": 3,
+      "bias": -4.571,
+      "mean_abs": 4.571,
+      "p90_abs": 7.867,
+      "max_abs": 8.794
+     },
+     "ISW": {
+      "n": 12,
+      "bias": -0.45,
+      "mean_abs": 0.461,
+      "p90_abs": 0.897,
+      "max_abs": 1.524
+     },
+     "ISD": {
+      "n": 12,
+      "bias": -0.094,
+      "mean_abs": 1.134,
+      "p90_abs": 1.724,
+      "max_abs": 2.021
+     },
+     "ICW": {
+      "n": 12,
+      "bias": -0.355,
+      "mean_abs": 0.458,
+      "p90_abs": 1.493,
+      "max_abs": 1.631
+     },
+     "ICD": {
+      "n": 12,
+      "bias": 0.183,
+      "mean_abs": 1.402,
+      "p90_abs": 2.313,
+      "max_abs": 2.998
+     },
+     "OW": {
+      "n": 12,
+      "bias": -0.805,
+      "mean_abs": 0.881,
+      "p90_abs": 2.057,
+      "max_abs": 3.156
+     },
+     "OD": {
+      "n": 12,
+      "bias": 0.091,
+      "mean_abs": 1.215,
+      "p90_abs": 1.907,
+      "max_abs": 2.581
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 12,
+      "bias": -1.835,
+      "mean_abs": 3.041,
+      "p90_abs": 6.621,
+      "max_abs": 7.38
+     },
+     "calf_max": {
+      "n": 3,
+      "bias": -1.991,
+      "mean_abs": 3.53,
+      "p90_abs": 6.143,
+      "max_abs": 7.102
+     },
+     "ankle_min": {
+      "n": 3,
+      "bias": -0.239,
+      "mean_abs": 2.396,
+      "p90_abs": 3.505,
+      "max_abs": 3.953
+     }
+    },
+    "retake_reasons": {}
+   },
+   "lidar/child": {
+    "cases": 3,
+    "measured": 3,
+    "retakes": 0,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 0.0,
+    "silent_bad": 0,
+    "silent_bad_judged": 3,
+    "median_runtime_s": 9.822,
+    "groups": {
+     "Leg_Length": {
+      "n": 3,
+      "bias": -3.164,
+      "mean_abs": 3.164,
+      "p90_abs": 4.7,
+      "max_abs": 5.193
+     },
+     "ISW": {
+      "n": 12,
+      "bias": -1.123,
+      "mean_abs": 1.131,
+      "p90_abs": 2.382,
+      "max_abs": 2.452
+     },
+     "ISD": {
+      "n": 12,
+      "bias": -0.371,
+      "mean_abs": 1.329,
+      "p90_abs": 2.179,
+      "max_abs": 2.911
+     },
+     "ICW": {
+      "n": 12,
+      "bias": -0.688,
+      "mean_abs": 1.005,
+      "p90_abs": 2.146,
+      "max_abs": 2.187
+     },
+     "ICD": {
+      "n": 12,
+      "bias": 0.062,
+      "mean_abs": 1.519,
+      "p90_abs": 2.389,
+      "max_abs": 3.859
+     },
+     "OW": {
+      "n": 12,
+      "bias": -1.811,
+      "mean_abs": 1.86,
+      "p90_abs": 4.417,
+      "max_abs": 4.638
+     },
+     "OD": {
+      "n": 12,
+      "bias": -0.064,
+      "mean_abs": 1.342,
+      "p90_abs": 2.069,
+      "max_abs": 3.399
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 12,
+      "bias": -2.665,
+      "mean_abs": 3.657,
+      "p90_abs": 6.01,
+      "max_abs": 7.489
+     },
+     "calf_max": {
+      "n": 3,
+      "bias": -1.89,
+      "mean_abs": 2.556,
+      "p90_abs": 5.066,
+      "max_abs": 6.083
+     },
+     "ankle_min": {
+      "n": 3,
+      "bias": -1.594,
+      "mean_abs": 1.937,
+      "p90_abs": 2.778,
+      "max_abs": 2.864
+     }
+    },
+    "retake_reasons": {}
+   },
+   "lidar/clean": {
+    "cases": 1,
+    "measured": 1,
+    "retakes": 0,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 0.0,
+    "silent_bad": 0,
+    "silent_bad_judged": 1,
+    "median_runtime_s": 8.349,
+    "groups": {
+     "Leg_Length": {
+      "n": 1,
+      "bias": 0.572,
+      "mean_abs": 0.572,
+      "p90_abs": 0.572,
+      "max_abs": 0.572
+     },
+     "ISW": {
+      "n": 4,
+      "bias": 0.104,
+      "mean_abs": 0.128,
+      "p90_abs": 0.253,
+      "max_abs": 0.327
+     },
+     "ISD": {
+      "n": 4,
+      "bias": 0.863,
+      "mean_abs": 0.863,
+      "p90_abs": 0.953,
+      "max_abs": 0.963
+     },
+     "ICW": {
+      "n": 4,
+      "bias": -0.157,
+      "mean_abs": 0.182,
+      "p90_abs": 0.357,
+      "max_abs": 0.435
+     },
+     "ICD": {
+      "n": 4,
+      "bias": 0.786,
+      "mean_abs": 0.786,
+      "p90_abs": 1.043,
+      "max_abs": 1.166
+     },
+     "OW": {
+      "n": 4,
+      "bias": -0.053,
+      "mean_abs": 0.118,
+      "p90_abs": 0.196,
+      "max_abs": 0.225
+     },
+     "OD": {
+      "n": 4,
+      "bias": 1.002,
+      "mean_abs": 1.002,
+      "p90_abs": 1.128,
+      "max_abs": 1.167
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 4,
+      "bias": 1.05,
+      "mean_abs": 1.05,
+      "p90_abs": 1.411,
+      "max_abs": 1.506
+     },
+     "calf_max": {
+      "n": 1,
+      "bias": 0.909,
+      "mean_abs": 0.909,
+      "p90_abs": 0.909,
+      "max_abs": 0.909
+     },
+     "ankle_min": {
+      "n": 1,
+      "bias": 1.564,
+      "mean_abs": 1.564,
+      "p90_abs": 1.564,
+      "max_abs": 1.564
+     }
+    },
+    "retake_reasons": {}
+   },
+   "lidar/close_framing": {
+    "cases": 3,
+    "measured": 2,
+    "retakes": 1,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 0.333,
+    "silent_bad": 0,
+    "silent_bad_judged": 2,
+    "median_runtime_s": 13.587,
+    "groups": {
+     "Leg_Length": {
+      "n": 2,
+      "bias": -0.535,
+      "mean_abs": 2.519,
+      "p90_abs": 2.946,
+      "max_abs": 3.053
+     },
+     "ISW": {
+      "n": 8,
+      "bias": -0.587,
+      "mean_abs": 0.587,
+      "p90_abs": 0.86,
+      "max_abs": 0.949
+     },
+     "ISD": {
+      "n": 8,
+      "bias": -1.434,
+      "mean_abs": 1.434,
+      "p90_abs": 2.452,
+      "max_abs": 3.129
+     },
+     "ICW": {
+      "n": 8,
+      "bias": -0.505,
+      "mean_abs": 0.541,
+      "p90_abs": 0.776,
+      "max_abs": 0.858
+     },
+     "ICD": {
+      "n": 8,
+      "bias": -1.488,
+      "mean_abs": 1.488,
+      "p90_abs": 2.824,
+      "max_abs": 3.168
+     },
+     "OW": {
+      "n": 8,
+      "bias": -1.092,
+      "mean_abs": 1.106,
+      "p90_abs": 1.613,
+      "max_abs": 1.69
+     },
+     "OD": {
+      "n": 8,
+      "bias": -1.388,
+      "mean_abs": 1.388,
+      "p90_abs": 2.463,
+      "max_abs": 3.129
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 8,
+      "bias": -1.494,
+      "mean_abs": 1.696,
+      "p90_abs": 2.958,
+      "max_abs": 3.242
+     },
+     "calf_max": {
+      "n": 2,
+      "bias": -1.462,
+      "mean_abs": 1.462,
+      "p90_abs": 1.697,
+      "max_abs": 1.756
+     },
+     "ankle_min": {
+      "n": 2,
+      "bias": -1.54,
+      "mean_abs": 1.54,
+      "p90_abs": 1.834,
+      "max_abs": 1.907
+     }
+    },
+    "retake_reasons": {
+     "The ankle could not be found; keep the foot and ankle in view. Please scan again.": 1
+    }
+   },
+   "lidar/helper": {
+    "cases": 3,
+    "measured": 3,
+    "retakes": 0,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 0.0,
+    "silent_bad": 0,
+    "silent_bad_judged": 3,
+    "median_runtime_s": 10.458,
+    "groups": {
+     "Leg_Length": {
+      "n": 3,
+      "bias": 0.242,
+      "mean_abs": 1.828,
+      "p90_abs": 2.786,
+      "max_abs": 2.887
+     },
+     "ISW": {
+      "n": 12,
+      "bias": -0.243,
+      "mean_abs": 1.069,
+      "p90_abs": 1.651,
+      "max_abs": 1.753
+     },
+     "ISD": {
+      "n": 12,
+      "bias": -0.839,
+      "mean_abs": 1.906,
+      "p90_abs": 3.53,
+      "max_abs": 3.882
+     },
+     "ICW": {
+      "n": 12,
+      "bias": -0.373,
+      "mean_abs": 0.693,
+      "p90_abs": 1.272,
+      "max_abs": 1.478
+     },
+     "ICD": {
+      "n": 12,
+      "bias": -1.082,
+      "mean_abs": 2.128,
+      "p90_abs": 3.496,
+      "max_abs": 3.723
+     },
+     "OW": {
+      "n": 12,
+      "bias": -0.616,
+      "mean_abs": 1.721,
+      "p90_abs": 2.714,
+      "max_abs": 3.135
+     },
+     "OD": {
+      "n": 12,
+      "bias": -0.698,
+      "mean_abs": 1.815,
+      "p90_abs": 3.069,
+      "max_abs": 3.349
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 12,
+      "bias": -1.611,
+      "mean_abs": 4.51,
+      "p90_abs": 8.352,
+      "max_abs": 9.727
+     },
+     "calf_max": {
+      "n": 3,
+      "bias": -1.639,
+      "mean_abs": 4.545,
+      "p90_abs": 7.719,
+      "max_abs": 8.559
+     },
+     "ankle_min": {
+      "n": 3,
+      "bias": -2.811,
+      "mean_abs": 4.6,
+      "p90_abs": 9.253,
+      "max_abs": 11.117
+     }
+    },
+    "retake_reasons": {}
+   },
+   "lidar/large": {
+    "cases": 3,
+    "measured": 3,
+    "retakes": 0,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 0.0,
+    "silent_bad": 1,
+    "silent_bad_judged": 3,
+    "median_runtime_s": 10.689,
+    "groups": {
+     "Leg_Length": {
+      "n": 3,
+      "bias": -3.332,
+      "mean_abs": 5.327,
+      "p90_abs": 10.04,
+      "max_abs": 11.802
+     },
+     "ISW": {
+      "n": 12,
+      "bias": 0.207,
+      "mean_abs": 0.922,
+      "p90_abs": 1.387,
+      "max_abs": 1.76
+     },
+     "ISD": {
+      "n": 12,
+      "bias": -0.902,
+      "mean_abs": 3.266,
+      "p90_abs": 4.7,
+      "max_abs": 6.034
+     },
+     "ICW": {
+      "n": 12,
+      "bias": 0.356,
+      "mean_abs": 1.708,
+      "p90_abs": 2.545,
+      "max_abs": 2.804
+     },
+     "ICD": {
+      "n": 12,
+      "bias": -0.575,
+      "mean_abs": 3.377,
+      "p90_abs": 4.551,
+      "max_abs": 6.554
+     },
+     "OW": {
+      "n": 12,
+      "bias": 0.564,
+      "mean_abs": 2.629,
+      "p90_abs": 3.932,
+      "max_abs": 4.565
+     },
+     "OD": {
+      "n": 12,
+      "bias": -0.582,
+      "mean_abs": 3.139,
+      "p90_abs": 4.308,
+      "max_abs": 6.2
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 12,
+      "bias": -1.473,
+      "mean_abs": 7.27,
+      "p90_abs": 11.345,
+      "max_abs": 11.671
+     },
+     "calf_max": {
+      "n": 3,
+      "bias": 0.246,
+      "mean_abs": 7.403,
+      "p90_abs": 11.182,
+      "max_abs": 11.473
+     },
+     "ankle_min": {
+      "n": 3,
+      "bias": 3.103,
+      "mean_abs": 5.992,
+      "p90_abs": 7.351,
+      "max_abs": 7.704
+     }
+    },
+    "retake_reasons": {}
+   },
+   "lidar/lopsided_sweep": {
+    "cases": 3,
+    "measured": 3,
+    "retakes": 0,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 0.0,
+    "silent_bad": 3,
+    "silent_bad_judged": 3,
+    "median_runtime_s": 10.371,
+    "groups": {
+     "Leg_Length": {
+      "n": 3,
+      "bias": 0.369,
+      "mean_abs": 2.693,
+      "p90_abs": 3.462,
+      "max_abs": 3.486
+     },
+     "ISW": {
+      "n": 12,
+      "bias": 2.735,
+      "mean_abs": 2.735,
+      "p90_abs": 4.032,
+      "max_abs": 4.081
+     },
+     "ISD": {
+      "n": 12,
+      "bias": -7.088,
+      "mean_abs": 7.088,
+      "p90_abs": 9.323,
+      "max_abs": 9.996
+     },
+     "ICW": {
+      "n": 12,
+      "bias": 1.868,
+      "mean_abs": 1.868,
+      "p90_abs": 2.83,
+      "max_abs": 4.298
+     },
+     "ICD": {
+      "n": 12,
+      "bias": -6.516,
+      "mean_abs": 6.516,
+      "p90_abs": 8.118,
+      "max_abs": 9.693
+     },
+     "OW": {
+      "n": 12,
+      "bias": 4.603,
+      "mean_abs": 4.603,
+      "p90_abs": 6.466,
+      "max_abs": 8.363
+     },
+     "OD": {
+      "n": 12,
+      "bias": -6.384,
+      "mean_abs": 6.384,
+      "p90_abs": 8.138,
+      "max_abs": 8.699
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 12,
+      "bias": -0.77,
+      "mean_abs": 2.96,
+      "p90_abs": 6.294,
+      "max_abs": 6.643
+     },
+     "calf_max": {
+      "n": 3,
+      "bias": 0.542,
+      "mean_abs": 3.463,
+      "p90_abs": 4.36,
+      "max_abs": 4.381
+     },
+     "ankle_min": {
+      "n": 3,
+      "bias": 0.943,
+      "mean_abs": 3.575,
+      "p90_abs": 4.292,
+      "max_abs": 4.378
+     }
+    },
+    "retake_reasons": {}
+   },
+   "lidar/mask_dilated": {
+    "cases": 3,
+    "measured": 3,
+    "retakes": 0,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 0.0,
+    "silent_bad": 2,
+    "silent_bad_judged": 3,
+    "median_runtime_s": 8.4,
+    "groups": {
+     "Leg_Length": {
+      "n": 3,
+      "bias": -2.309,
+      "mean_abs": 2.309,
+      "p90_abs": 4.518,
+      "max_abs": 5.31
+     },
+     "ISW": {
+      "n": 12,
+      "bias": -1.19,
+      "mean_abs": 1.707,
+      "p90_abs": 2.724,
+      "max_abs": 2.963
+     },
+     "ISD": {
+      "n": 12,
+      "bias": -1.733,
+      "mean_abs": 3.935,
+      "p90_abs": 5.551,
+      "max_abs": 6.372
+     },
+     "ICW": {
+      "n": 12,
+      "bias": -1.108,
+      "mean_abs": 1.981,
+      "p90_abs": 2.926,
+      "max_abs": 3.24
+     },
+     "ICD": {
+      "n": 12,
+      "bias": -1.627,
+      "mean_abs": 4.07,
+      "p90_abs": 5.595,
+      "max_abs": 6.575
+     },
+     "OW": {
+      "n": 12,
+      "bias": -2.299,
+      "mean_abs": 3.688,
+      "p90_abs": 5.649,
+      "max_abs": 6.203
+     },
+     "OD": {
+      "n": 12,
+      "bias": -1.688,
+      "mean_abs": 3.912,
+      "p90_abs": 5.519,
+      "max_abs": 6.415
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 12,
+      "bias": -6.732,
+      "mean_abs": 11.045,
+      "p90_abs": 15.69,
+      "max_abs": 16.026
+     },
+     "calf_max": {
+      "n": 3,
+      "bias": -6.107,
+      "mean_abs": 10.634,
+      "p90_abs": 12.846,
+      "max_abs": 13.04
+     },
+     "ankle_min": {
+      "n": 3,
+      "bias": -3.141,
+      "mean_abs": 11.762,
+      "p90_abs": 12.922,
+      "max_abs": 12.932
+     }
+    },
+    "retake_reasons": {}
+   },
+   "lidar/mask_eroded": {
+    "cases": 3,
+    "measured": 3,
+    "retakes": 0,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 0.0,
+    "silent_bad": 0,
+    "silent_bad_judged": 3,
+    "median_runtime_s": 11.313,
+    "groups": {
+     "Leg_Length": {
+      "n": 3,
+      "bias": -2.642,
+      "mean_abs": 3.342,
+      "p90_abs": 4.614,
+      "max_abs": 4.699
+     },
+     "ISW": {
+      "n": 12,
+      "bias": -1.671,
+      "mean_abs": 1.671,
+      "p90_abs": 2.546,
+      "max_abs": 2.564
+     },
+     "ISD": {
+      "n": 12,
+      "bias": -2.833,
+      "mean_abs": 2.914,
+      "p90_abs": 4.983,
+      "max_abs": 5.167
+     },
+     "ICW": {
+      "n": 12,
+      "bias": -1.798,
+      "mean_abs": 1.798,
+      "p90_abs": 2.472,
+      "max_abs": 2.637
+     },
+     "ICD": {
+      "n": 12,
+      "bias": -2.648,
+      "mean_abs": 2.755,
+      "p90_abs": 4.382,
+      "max_abs": 4.682
+     },
+     "OW": {
+      "n": 12,
+      "bias": -3.469,
+      "mean_abs": 3.469,
+      "p90_abs": 5.018,
+      "max_abs": 5.202
+     },
+     "OD": {
+      "n": 12,
+      "bias": -2.78,
+      "mean_abs": 2.861,
+      "p90_abs": 4.967,
+      "max_abs": 5.198
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 12,
+      "bias": -7.56,
+      "mean_abs": 7.756,
+      "p90_abs": 13.072,
+      "max_abs": 13.509
+     },
+     "calf_max": {
+      "n": 3,
+      "bias": -5.912,
+      "mean_abs": 5.912,
+      "p90_abs": 10.935,
+      "max_abs": 12.936
+     },
+     "ankle_min": {
+      "n": 3,
+      "bias": -6.255,
+      "mean_abs": 6.255,
+      "p90_abs": 9.634,
+      "max_abs": 10.875
+     }
+    },
+    "retake_reasons": {}
+   },
+   "lidar/narrow_sweep": {
+    "cases": 3,
+    "measured": 2,
+    "retakes": 1,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 0.333,
+    "silent_bad": 2,
+    "silent_bad_judged": 2,
+    "median_runtime_s": 11.805,
+    "groups": {
+     "Leg_Length": {
+      "n": 2,
+      "bias": -5.205,
+      "mean_abs": 5.205,
+      "p90_abs": 6.393,
+      "max_abs": 6.69
+     },
+     "ISW": {
+      "n": 8,
+      "bias": -1.429,
+      "mean_abs": 1.429,
+      "p90_abs": 2.296,
+      "max_abs": 2.543
+     },
+     "ISD": {
+      "n": 8,
+      "bias": 0.91,
+      "mean_abs": 3.367,
+      "p90_abs": 6.439,
+      "max_abs": 6.71
+     },
+     "ICW": {
+      "n": 8,
+      "bias": -0.81,
+      "mean_abs": 0.818,
+      "p90_abs": 1.509,
+      "max_abs": 2.273
+     },
+     "ICD": {
+      "n": 8,
+      "bias": 1.013,
+      "mean_abs": 3.514,
+      "p90_abs": 6.52,
+      "max_abs": 7.04
+     },
+     "OW": {
+      "n": 8,
+      "bias": -2.239,
+      "mean_abs": 2.239,
+      "p90_abs": 3.805,
+      "max_abs": 4.816
+     },
+     "OD": {
+      "n": 8,
+      "bias": 0.941,
+      "mean_abs": 3.4,
+      "p90_abs": 6.471,
+      "max_abs": 6.817
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 8,
+      "bias": -1.278,
+      "mean_abs": 4.37,
+      "p90_abs": 10.27,
+      "max_abs": 13.455
+     },
+     "calf_max": {
+      "n": 2,
+      "bias": 4.731,
+      "mean_abs": 4.776,
+      "p90_abs": 8.561,
+      "max_abs": 9.508
+     },
+     "ankle_min": {
+      "n": 2,
+      "bias": -4.947,
+      "mean_abs": 4.947,
+      "p90_abs": 7.695,
+      "max_abs": 8.382
+     }
+    },
+    "retake_reasons": {
+     "The leg surfaces in the scan do not agree; keep the leg still and move the phone slowly, about half a meter from the leg. Please scan again.": 1
+    }
+   },
+   "lidar/realistic": {
+    "cases": 3,
+    "measured": 3,
+    "retakes": 0,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 0.0,
+    "silent_bad": 0,
+    "silent_bad_judged": 3,
+    "median_runtime_s": 11.24,
+    "groups": {
+     "Leg_Length": {
+      "n": 3,
+      "bias": -4.283,
+      "mean_abs": 4.283,
+      "p90_abs": 6.136,
+      "max_abs": 6.914
+     },
+     "ISW": {
+      "n": 12,
+      "bias": -0.872,
+      "mean_abs": 1.551,
+      "p90_abs": 2.25,
+      "max_abs": 2.681
+     },
+     "ISD": {
+      "n": 12,
+      "bias": -0.101,
+      "mean_abs": 2.922,
+      "p90_abs": 4.45,
+      "max_abs": 5.227
+     },
+     "ICW": {
+      "n": 12,
+      "bias": -0.333,
+      "mean_abs": 1.059,
+      "p90_abs": 1.931,
+      "max_abs": 2.018
+     },
+     "ICD": {
+      "n": 12,
+      "bias": 0.11,
+      "mean_abs": 2.988,
+      "p90_abs": 4.258,
+      "max_abs": 4.99
+     },
+     "OW": {
+      "n": 12,
+      "bias": -1.205,
+      "mean_abs": 2.506,
+      "p90_abs": 4.18,
+      "max_abs": 4.699
+     },
+     "OD": {
+      "n": 12,
+      "bias": 0.056,
+      "mean_abs": 2.899,
+      "p90_abs": 4.277,
+      "max_abs": 5.089
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 12,
+      "bias": -1.75,
+      "mean_abs": 6.899,
+      "p90_abs": 8.678,
+      "max_abs": 11.146
+     },
+     "calf_max": {
+      "n": 3,
+      "bias": -3.02,
+      "mean_abs": 6.89,
+      "p90_abs": 8.125,
+      "max_abs": 8.587
+     },
+     "ankle_min": {
+      "n": 3,
+      "bias": -1.587,
+      "mean_abs": 4.972,
+      "p90_abs": 6.555,
+      "max_abs": 6.925
+     }
+    },
+    "retake_reasons": {}
+   },
+   "lidar/scale_error": {
+    "cases": 3,
+    "measured": 3,
+    "retakes": 0,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 0.0,
+    "silent_bad": 1,
+    "silent_bad_judged": 3,
+    "median_runtime_s": 13.308,
+    "groups": {
+     "Leg_Length": {
+      "n": 3,
+      "bias": -3.693,
+      "mean_abs": 3.901,
+      "p90_abs": 6.293,
+      "max_abs": 6.691
+     },
+     "ISW": {
+      "n": 12,
+      "bias": -0.444,
+      "mean_abs": 1.268,
+      "p90_abs": 2.13,
+      "max_abs": 2.404
+     },
+     "ISD": {
+      "n": 12,
+      "bias": -0.681,
+      "mean_abs": 2.288,
+      "p90_abs": 3.076,
+      "max_abs": 4.639
+     },
+     "ICW": {
+      "n": 12,
+      "bias": 0.452,
+      "mean_abs": 2.066,
+      "p90_abs": 3.941,
+      "max_abs": 4.372
+     },
+     "ICD": {
+      "n": 12,
+      "bias": -0.477,
+      "mean_abs": 2.087,
+      "p90_abs": 2.828,
+      "max_abs": 4.695
+     },
+     "OW": {
+      "n": 12,
+      "bias": 0.009,
+      "mean_abs": 3.335,
+      "p90_abs": 4.892,
+      "max_abs": 6.056
+     },
+     "OD": {
+      "n": 12,
+      "bias": -0.646,
+      "mean_abs": 2.274,
+      "p90_abs": 3.096,
+      "max_abs": 4.666
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 12,
+      "bias": -0.893,
+      "mean_abs": 9.184,
+      "p90_abs": 12.574,
+      "max_abs": 15.807
+     },
+     "calf_max": {
+      "n": 3,
+      "bias": -0.378,
+      "mean_abs": 9.597,
+      "p90_abs": 13.132,
+      "max_abs": 13.828
+     },
+     "ankle_min": {
+      "n": 3,
+      "bias": -1.939,
+      "mean_abs": 7.257,
+      "p90_abs": 9.597,
+      "max_abs": 10.002
+     }
+    },
+    "retake_reasons": {}
+   },
+   "lidar/sparse_limited": {
+    "cases": 3,
+    "measured": 2,
+    "retakes": 1,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 0.333,
+    "silent_bad": 1,
+    "silent_bad_judged": 2,
+    "median_runtime_s": 8.702,
+    "groups": {
+     "Leg_Length": {
+      "n": 2,
+      "bias": 18.929,
+      "mean_abs": 20.769,
+      "p90_abs": 35.912,
+      "max_abs": 39.698
+     },
+     "ISW": {
+      "n": 8,
+      "bias": 0.311,
+      "mean_abs": 1.599,
+      "p90_abs": 3.886,
+      "max_abs": 4.494
+     },
+     "ISD": {
+      "n": 8,
+      "bias": -0.493,
+      "mean_abs": 3.208,
+      "p90_abs": 10.066,
+      "max_abs": 10.861
+     },
+     "ICW": {
+      "n": 8,
+      "bias": -1.334,
+      "mean_abs": 1.601,
+      "p90_abs": 4.371,
+      "max_abs": 5.102
+     },
+     "ICD": {
+      "n": 8,
+      "bias": -0.193,
+      "mean_abs": 2.946,
+      "p90_abs": 9.983,
+      "max_abs": 10.848
+     },
+     "OW": {
+      "n": 8,
+      "bias": -1.023,
+      "mean_abs": 2.723,
+      "p90_abs": 5.986,
+      "max_abs": 8.727
+     },
+     "OD": {
+      "n": 8,
+      "bias": -0.459,
+      "mean_abs": 3.172,
+      "p90_abs": 10.119,
+      "max_abs": 10.85
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 8,
+      "bias": -0.279,
+      "mean_abs": 8.306,
+      "p90_abs": 26.688,
+      "max_abs": 27.639
+     },
+     "calf_max": {
+      "n": 2,
+      "bias": 5.866,
+      "mean_abs": 5.866,
+      "p90_abs": 10.442,
+      "max_abs": 11.585
+     },
+     "ankle_min": {
+      "n": 2,
+      "bias": -4.046,
+      "mean_abs": 7.385,
+      "p90_abs": 10.621,
+      "max_abs": 11.431
+     }
+    },
+    "retake_reasons": {
+     "The leg surfaces in the scan do not agree; keep the leg still and move the phone slowly, about half a meter from the leg. Please scan again.": 1
+    }
+   },
+   "lidar/sway": {
+    "cases": 3,
+    "measured": 3,
+    "retakes": 0,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 0.0,
+    "silent_bad": 1,
+    "silent_bad_judged": 3,
+    "median_runtime_s": 15.262,
+    "groups": {
+     "Leg_Length": {
+      "n": 3,
+      "bias": -2.28,
+      "mean_abs": 2.28,
+      "p90_abs": 3.394,
+      "max_abs": 3.788
+     },
+     "ISW": {
+      "n": 12,
+      "bias": 1.193,
+      "mean_abs": 2.037,
+      "p90_abs": 3.761,
+      "max_abs": 4.469
+     },
+     "ISD": {
+      "n": 12,
+      "bias": -0.361,
+      "mean_abs": 1.583,
+      "p90_abs": 2.828,
+      "max_abs": 4.659
+     },
+     "ICW": {
+      "n": 12,
+      "bias": 1.243,
+      "mean_abs": 1.766,
+      "p90_abs": 3.912,
+      "max_abs": 4.319
+     },
+     "ICD": {
+      "n": 12,
+      "bias": 0.133,
+      "mean_abs": 1.77,
+      "p90_abs": 3.286,
+      "max_abs": 5.572
+     },
+     "OW": {
+      "n": 12,
+      "bias": 2.436,
+      "mean_abs": 3.802,
+      "p90_abs": 7.9,
+      "max_abs": 8.537
+     },
+     "OD": {
+      "n": 12,
+      "bias": 0.169,
+      "mean_abs": 1.602,
+      "p90_abs": 3.017,
+      "max_abs": 5.453
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 12,
+      "bias": 3.506,
+      "mean_abs": 7.585,
+      "p90_abs": 15.084,
+      "max_abs": 20.571
+     },
+     "calf_max": {
+      "n": 3,
+      "bias": 4.056,
+      "mean_abs": 7.345,
+      "p90_abs": 11.221,
+      "max_abs": 12.793
+     },
+     "ankle_min": {
+      "n": 3,
+      "bias": 0.637,
+      "mean_abs": 2.154,
+      "p90_abs": 2.925,
+      "max_abs": 3.087
+     }
+    },
+    "retake_reasons": {}
+   },
+   "standard/bent_knee": {
+    "cases": 3,
+    "measured": 0,
+    "retakes": 3,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 1.0,
+    "silent_bad": 0,
+    "silent_bad_judged": 0,
+    "median_runtime_s": 8.419,
+    "groups": {
+     "Leg_Length": {
+      "n": 0,
+      "bias": null,
+      "mean_abs": null,
+      "p90_abs": null,
+      "max_abs": null
+     },
+     "ISW": {
+      "n": 0,
+      "bias": null,
+      "mean_abs": null,
+      "p90_abs": null,
+      "max_abs": null
+     },
+     "ISD": {
+      "n": 0,
+      "bias": null,
+      "mean_abs": null,
+      "p90_abs": null,
+      "max_abs": null
+     },
+     "ICW": {
+      "n": 0,
+      "bias": null,
+      "mean_abs": null,
+      "p90_abs": null,
+      "max_abs": null
+     },
+     "ICD": {
+      "n": 0,
+      "bias": null,
+      "mean_abs": null,
+      "p90_abs": null,
+      "max_abs": null
+     },
+     "OW": {
+      "n": 0,
+      "bias": null,
+      "mean_abs": null,
+      "p90_abs": null,
+      "max_abs": null
+     },
+     "OD": {
+      "n": 0,
+      "bias": null,
+      "mean_abs": null,
+      "p90_abs": null,
+      "max_abs": null
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 0,
+      "bias": null,
+      "mean_abs": null,
+      "p90_abs": null,
+      "max_abs": null
+     },
+     "calf_max": {
+      "n": 0,
+      "bias": null,
+      "mean_abs": null,
+      "p90_abs": null,
+      "max_abs": null
+     },
+     "ankle_min": {
+      "n": 0,
+      "bias": null,
+      "mean_abs": null,
+      "p90_abs": null,
+      "max_abs": null
+     }
+    },
+    "retake_reasons": {
+     "Keep your shin upright. Please retake the photos.": 1,
+     "The ankle could not be found; include the foot and ankle in every photo. Please retake the photos.": 1,
+     "The knee was bent too far to measure; sit with your foot further forward so the leg is straighter. Please retake the photos.": 1
+    }
+   },
+   "standard/child": {
+    "cases": 3,
+    "measured": 3,
+    "retakes": 0,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 0.0,
+    "silent_bad": 0,
+    "silent_bad_judged": 3,
+    "median_runtime_s": 14.81,
+    "groups": {
+     "Leg_Length": {
+      "n": 3,
+      "bias": 1.263,
+      "mean_abs": 4.413,
+      "p90_abs": 5.229,
+      "max_abs": 5.355
+     },
+     "ISW": {
+      "n": 12,
+      "bias": 0.109,
+      "mean_abs": 0.503,
+      "p90_abs": 0.887,
+      "max_abs": 1.184
+     },
+     "ISD": {
+      "n": 12,
+      "bias": 1.744,
+      "mean_abs": 1.754,
+      "p90_abs": 2.653,
+      "max_abs": 3.168
+     },
+     "ICW": {
+      "n": 12,
+      "bias": 1.181,
+      "mean_abs": 1.241,
+      "p90_abs": 2.838,
+      "max_abs": 3.082
+     },
+     "ICD": {
+      "n": 12,
+      "bias": 2.115,
+      "mean_abs": 2.115,
+      "p90_abs": 3.169,
+      "max_abs": 3.818
+     },
+     "OW": {
+      "n": 12,
+      "bias": 1.289,
+      "mean_abs": 1.45,
+      "p90_abs": 2.324,
+      "max_abs": 3.741
+     },
+     "OD": {
+      "n": 12,
+      "bias": 1.871,
+      "mean_abs": 1.871,
+      "p90_abs": 2.827,
+      "max_abs": 3.481
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 12,
+      "bias": 5.984,
+      "mean_abs": 5.984,
+      "p90_abs": 10.121,
+      "max_abs": 11.242
+     },
+     "calf_max": {
+      "n": 3,
+      "bias": 6.098,
+      "mean_abs": 6.098,
+      "p90_abs": 9.12,
+      "max_abs": 9.8
+     },
+     "ankle_min": {
+      "n": 3,
+      "bias": -3.523,
+      "mean_abs": 11.365,
+      "p90_abs": 19.52,
+      "max_abs": 22.333
+     }
+    },
+    "retake_reasons": {}
+   },
+   "standard/clean": {
+    "cases": 1,
+    "measured": 1,
+    "retakes": 0,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 0.0,
+    "silent_bad": 0,
+    "silent_bad_judged": 1,
+    "median_runtime_s": 25.642,
+    "groups": {
+     "Leg_Length": {
+      "n": 1,
+      "bias": -3.082,
+      "mean_abs": 3.082,
+      "p90_abs": 3.082,
+      "max_abs": 3.082
+     },
+     "ISW": {
+      "n": 4,
+      "bias": -0.082,
+      "mean_abs": 0.083,
+      "p90_abs": 0.131,
+      "max_abs": 0.132
+     },
+     "ISD": {
+      "n": 4,
+      "bias": -0.418,
+      "mean_abs": 0.418,
+      "p90_abs": 0.563,
+      "max_abs": 0.576
+     },
+     "ICW": {
+      "n": 4,
+      "bias": -0.245,
+      "mean_abs": 0.245,
+      "p90_abs": 0.33,
+      "max_abs": 0.377
+     },
+     "ICD": {
+      "n": 4,
+      "bias": -0.261,
+      "mean_abs": 0.261,
+      "p90_abs": 0.423,
+      "max_abs": 0.441
+     },
+     "OW": {
+      "n": 4,
+      "bias": -0.327,
+      "mean_abs": 0.327,
+      "p90_abs": 0.369,
+      "max_abs": 0.376
+     },
+     "OD": {
+      "n": 4,
+      "bias": -0.13,
+      "mean_abs": 0.13,
+      "p90_abs": 0.165,
+      "max_abs": 0.175
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 4,
+      "bias": 0.057,
+      "mean_abs": 0.109,
+      "p90_abs": 0.253,
+      "max_abs": 0.331
+     },
+     "calf_max": {
+      "n": 1,
+      "bias": -0.007,
+      "mean_abs": 0.007,
+      "p90_abs": 0.007,
+      "max_abs": 0.007
+     },
+     "ankle_min": {
+      "n": 1,
+      "bias": 1.624,
+      "mean_abs": 1.624,
+      "p90_abs": 1.624,
+      "max_abs": 1.624
+     }
+    },
+    "retake_reasons": {}
+   },
+   "standard/close_framing": {
+    "cases": 3,
+    "measured": 2,
+    "retakes": 1,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 0.333,
+    "silent_bad": 0,
+    "silent_bad_judged": 2,
+    "median_runtime_s": 17.832,
+    "groups": {
+     "Leg_Length": {
+      "n": 2,
+      "bias": -6.733,
+      "mean_abs": 6.733,
+      "p90_abs": 11.835,
+      "max_abs": 13.111
+     },
+     "ISW": {
+      "n": 8,
+      "bias": 0.305,
+      "mean_abs": 0.352,
+      "p90_abs": 0.754,
+      "max_abs": 0.976
+     },
+     "ISD": {
+      "n": 8,
+      "bias": -0.117,
+      "mean_abs": 1.064,
+      "p90_abs": 2.324,
+      "max_abs": 2.558
+     },
+     "ICW": {
+      "n": 8,
+      "bias": 0.43,
+      "mean_abs": 0.43,
+      "p90_abs": 0.862,
+      "max_abs": 1.18
+     },
+     "ICD": {
+      "n": 8,
+      "bias": 0.029,
+      "mean_abs": 1.021,
+      "p90_abs": 2.215,
+      "max_abs": 2.784
+     },
+     "OW": {
+      "n": 8,
+      "bias": 0.736,
+      "mean_abs": 0.736,
+      "p90_abs": 1.6,
+      "max_abs": 2.157
+     },
+     "OD": {
+      "n": 8,
+      "bias": 0.209,
+      "mean_abs": 0.899,
+      "p90_abs": 2.027,
+      "max_abs": 3.087
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 8,
+      "bias": 2.292,
+      "mean_abs": 2.305,
+      "p90_abs": 4.882,
+      "max_abs": 9.283
+     },
+     "calf_max": {
+      "n": 2,
+      "bias": 1.327,
+      "mean_abs": 1.327,
+      "p90_abs": 1.44,
+      "max_abs": 1.469
+     },
+     "ankle_min": {
+      "n": 2,
+      "bias": 6.716,
+      "mean_abs": 6.716,
+      "p90_abs": 9.621,
+      "max_abs": 10.348
+     }
+    },
+    "retake_reasons": {
+     "The knee was outside the frame in most of the photos; keep the whole lower leg, from the ankle to above the knee, in view. Please retake the photos.": 1
+    }
+   },
+   "standard/helper": {
+    "cases": 3,
+    "measured": 3,
+    "retakes": 0,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 0.0,
+    "silent_bad": 2,
+    "silent_bad_judged": 3,
+    "median_runtime_s": 28.093,
+    "groups": {
+     "Leg_Length": {
+      "n": 3,
+      "bias": -14.894,
+      "mean_abs": 19.614,
+      "p90_abs": 26.64,
+      "max_abs": 27.147
+     },
+     "ISW": {
+      "n": 12,
+      "bias": 0.949,
+      "mean_abs": 1.261,
+      "p90_abs": 2.211,
+      "max_abs": 2.334
+     },
+     "ISD": {
+      "n": 12,
+      "bias": 1.07,
+      "mean_abs": 1.954,
+      "p90_abs": 2.844,
+      "max_abs": 3.1
+     },
+     "ICW": {
+      "n": 12,
+      "bias": 0.926,
+      "mean_abs": 1.278,
+      "p90_abs": 2.235,
+      "max_abs": 2.388
+     },
+     "ICD": {
+      "n": 12,
+      "bias": 1.322,
+      "mean_abs": 2.021,
+      "p90_abs": 3.222,
+      "max_abs": 3.284
+     },
+     "OW": {
+      "n": 12,
+      "bias": 1.875,
+      "mean_abs": 2.539,
+      "p90_abs": 4.447,
+      "max_abs": 4.722
+     },
+     "OD": {
+      "n": 12,
+      "bias": 1.24,
+      "mean_abs": 1.976,
+      "p90_abs": 3.055,
+      "max_abs": 3.202
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 12,
+      "bias": 5.955,
+      "mean_abs": 7.438,
+      "p90_abs": 12.354,
+      "max_abs": 13.009
+     },
+     "calf_max": {
+      "n": 3,
+      "bias": 3.228,
+      "mean_abs": 4.864,
+      "p90_abs": 10.167,
+      "max_abs": 12.138
+     },
+     "ankle_min": {
+      "n": 3,
+      "bias": 16.252,
+      "mean_abs": 16.252,
+      "p90_abs": 19.856,
+      "max_abs": 21.114
+     }
+    },
+    "retake_reasons": {}
+   },
+   "standard/large": {
+    "cases": 3,
+    "measured": 2,
+    "retakes": 1,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 0.333,
+    "silent_bad": 0,
+    "silent_bad_judged": 2,
+    "median_runtime_s": 19.006,
+    "groups": {
+     "Leg_Length": {
+      "n": 2,
+      "bias": -3.915,
+      "mean_abs": 3.915,
+      "p90_abs": 4.853,
+      "max_abs": 5.088
+     },
+     "ISW": {
+      "n": 8,
+      "bias": -1.44,
+      "mean_abs": 1.44,
+      "p90_abs": 2.214,
+      "max_abs": 2.243
+     },
+     "ISD": {
+      "n": 8,
+      "bias": -1.063,
+      "mean_abs": 1.063,
+      "p90_abs": 1.396,
+      "max_abs": 1.594
+     },
+     "ICW": {
+      "n": 8,
+      "bias": -0.476,
+      "mean_abs": 0.656,
+      "p90_abs": 1.248,
+      "max_abs": 1.497
+     },
+     "ICD": {
+      "n": 8,
+      "bias": -0.645,
+      "mean_abs": 0.645,
+      "p90_abs": 0.945,
+      "max_abs": 1.13
+     },
+     "OW": {
+      "n": 8,
+      "bias": -1.915,
+      "mean_abs": 1.915,
+      "p90_abs": 2.441,
+      "max_abs": 2.482
+     },
+     "OD": {
+      "n": 8,
+      "bias": -0.989,
+      "mean_abs": 0.989,
+      "p90_abs": 1.343,
+      "max_abs": 1.512
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 8,
+      "bias": -2.768,
+      "mean_abs": 2.768,
+      "p90_abs": 3.417,
+      "max_abs": 3.985
+     },
+     "calf_max": {
+      "n": 2,
+      "bias": -3.211,
+      "mean_abs": 3.211,
+      "p90_abs": 3.657,
+      "max_abs": 3.768
+     },
+     "ankle_min": {
+      "n": 2,
+      "bias": -0.902,
+      "mean_abs": 0.902,
+      "p90_abs": 1.192,
+      "max_abs": 1.265
+     }
+    },
+    "retake_reasons": {
+     "The knee was bent too far to measure; sit with your foot further forward so the leg is straighter. Please retake the photos.": 1
+    }
+   },
+   "standard/lopsided_sweep": {
+    "cases": 3,
+    "measured": 3,
+    "retakes": 0,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 0.0,
+    "silent_bad": 1,
+    "silent_bad_judged": 3,
+    "median_runtime_s": 16.506,
+    "groups": {
+     "Leg_Length": {
+      "n": 3,
+      "bias": -0.177,
+      "mean_abs": 2.833,
+      "p90_abs": 4.343,
+      "max_abs": 4.514
+     },
+     "ISW": {
+      "n": 12,
+      "bias": -0.141,
+      "mean_abs": 0.764,
+      "p90_abs": 1.141,
+      "max_abs": 1.312
+     },
+     "ISD": {
+      "n": 12,
+      "bias": -3.254,
+      "mean_abs": 3.254,
+      "p90_abs": 6.039,
+      "max_abs": 6.767
+     },
+     "ICW": {
+      "n": 12,
+      "bias": -0.04,
+      "mean_abs": 0.699,
+      "p90_abs": 1.106,
+      "max_abs": 1.236
+     },
+     "ICD": {
+      "n": 12,
+      "bias": -2.968,
+      "mean_abs": 2.968,
+      "p90_abs": 5.828,
+      "max_abs": 6.572
+     },
+     "OW": {
+      "n": 12,
+      "bias": -0.181,
+      "mean_abs": 1.431,
+      "p90_abs": 2.229,
+      "max_abs": 2.548
+     },
+     "OD": {
+      "n": 12,
+      "bias": -2.959,
+      "mean_abs": 2.959,
+      "p90_abs": 5.69,
+      "max_abs": 6.391
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 12,
+      "bias": -4.142,
+      "mean_abs": 4.142,
+      "p90_abs": 5.736,
+      "max_abs": 6.752
+     },
+     "calf_max": {
+      "n": 3,
+      "bias": -3.908,
+      "mean_abs": 3.908,
+      "p90_abs": 5.954,
+      "max_abs": 6.281
+     },
+     "ankle_min": {
+      "n": 3,
+      "bias": -4.243,
+      "mean_abs": 4.243,
+      "p90_abs": 5.551,
+      "max_abs": 5.895
+     }
+    },
+    "retake_reasons": {}
+   },
+   "standard/mask_dilated": {
+    "cases": 3,
+    "measured": 3,
+    "retakes": 0,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 0.0,
+    "silent_bad": 0,
+    "silent_bad_judged": 3,
+    "median_runtime_s": 29.052,
+    "groups": {
+     "Leg_Length": {
+      "n": 3,
+      "bias": -1.486,
+      "mean_abs": 1.597,
+      "p90_abs": 2.939,
+      "max_abs": 3.357
+     },
+     "ISW": {
+      "n": 12,
+      "bias": 1.675,
+      "mean_abs": 1.675,
+      "p90_abs": 2.724,
+      "max_abs": 2.869
+     },
+     "ISD": {
+      "n": 12,
+      "bias": 2.534,
+      "mean_abs": 2.534,
+      "p90_abs": 3.315,
+      "max_abs": 3.647
+     },
+     "ICW": {
+      "n": 12,
+      "bias": 1.61,
+      "mean_abs": 1.61,
+      "p90_abs": 2.432,
+      "max_abs": 2.799
+     },
+     "ICD": {
+      "n": 12,
+      "bias": 2.786,
+      "mean_abs": 2.786,
+      "p90_abs": 3.472,
+      "max_abs": 3.767
+     },
+     "OW": {
+      "n": 12,
+      "bias": 3.285,
+      "mean_abs": 3.285,
+      "p90_abs": 4.953,
+      "max_abs": 5.668
+     },
+     "OD": {
+      "n": 12,
+      "bias": 2.643,
+      "mean_abs": 2.643,
+      "p90_abs": 3.514,
+      "max_abs": 3.647
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 12,
+      "bias": 10.404,
+      "mean_abs": 10.404,
+      "p90_abs": 14.619,
+      "max_abs": 14.889
+     },
+     "calf_max": {
+      "n": 3,
+      "bias": 10.545,
+      "mean_abs": 10.545,
+      "p90_abs": 13.301,
+      "max_abs": 14.335
+     },
+     "ankle_min": {
+      "n": 3,
+      "bias": 11.28,
+      "mean_abs": 11.28,
+      "p90_abs": 14.052,
+      "max_abs": 15.168
+     }
+    },
+    "retake_reasons": {}
+   },
+   "standard/mask_eroded": {
+    "cases": 3,
+    "measured": 3,
+    "retakes": 0,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 0.0,
+    "silent_bad": 1,
+    "silent_bad_judged": 3,
+    "median_runtime_s": 26.097,
+    "groups": {
+     "Leg_Length": {
+      "n": 3,
+      "bias": -25.18,
+      "mean_abs": 25.834,
+      "p90_abs": 59.404,
+      "max_abs": 73.499
+     },
+     "ISW": {
+      "n": 12,
+      "bias": -1.564,
+      "mean_abs": 1.7,
+      "p90_abs": 2.376,
+      "max_abs": 2.463
+     },
+     "ISD": {
+      "n": 12,
+      "bias": -6.168,
+      "mean_abs": 6.168,
+      "p90_abs": 12.14,
+      "max_abs": 13.271
+     },
+     "ICW": {
+      "n": 12,
+      "bias": -1.387,
+      "mean_abs": 1.626,
+      "p90_abs": 2.406,
+      "max_abs": 2.712
+     },
+     "ICD": {
+      "n": 12,
+      "bias": -5.942,
+      "mean_abs": 5.942,
+      "p90_abs": 12.256,
+      "max_abs": 12.775
+     },
+     "OW": {
+      "n": 12,
+      "bias": -2.951,
+      "mean_abs": 3.326,
+      "p90_abs": 4.858,
+      "max_abs": 5.091
+     },
+     "OD": {
+      "n": 12,
+      "bias": -5.818,
+      "mean_abs": 5.818,
+      "p90_abs": 11.532,
+      "max_abs": 12.669
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 12,
+      "bias": -13.142,
+      "mean_abs": 13.142,
+      "p90_abs": 25.064,
+      "max_abs": 27.054
+     },
+     "calf_max": {
+      "n": 3,
+      "bias": -10.869,
+      "mean_abs": 10.869,
+      "p90_abs": 13.211,
+      "max_abs": 14.141
+     },
+     "ankle_min": {
+      "n": 3,
+      "bias": -10.596,
+      "mean_abs": 10.596,
+      "p90_abs": 12.08,
+      "max_abs": 12.486
+     }
+    },
+    "retake_reasons": {}
+   },
+   "standard/narrow_sweep": {
+    "cases": 3,
+    "measured": 3,
+    "retakes": 0,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 0.0,
+    "silent_bad": 0,
+    "silent_bad_judged": 3,
+    "median_runtime_s": 28.363,
+    "groups": {
+     "Leg_Length": {
+      "n": 3,
+      "bias": 1.534,
+      "mean_abs": 1.76,
+      "p90_abs": 2.492,
+      "max_abs": 2.506
+     },
+     "ISW": {
+      "n": 12,
+      "bias": 0.477,
+      "mean_abs": 1.04,
+      "p90_abs": 1.462,
+      "max_abs": 1.566
+     },
+     "ISD": {
+      "n": 12,
+      "bias": 0.732,
+      "mean_abs": 1.614,
+      "p90_abs": 2.071,
+      "max_abs": 2.453
+     },
+     "ICW": {
+      "n": 12,
+      "bias": 0.468,
+      "mean_abs": 1.111,
+      "p90_abs": 1.361,
+      "max_abs": 1.736
+     },
+     "ICD": {
+      "n": 12,
+      "bias": 1.163,
+      "mean_abs": 1.732,
+      "p90_abs": 2.47,
+      "max_abs": 2.887
+     },
+     "OW": {
+      "n": 12,
+      "bias": 0.946,
+      "mean_abs": 2.151,
+      "p90_abs": 2.755,
+      "max_abs": 2.927
+     },
+     "OD": {
+      "n": 12,
+      "bias": 0.885,
+      "mean_abs": 1.563,
+      "p90_abs": 2.203,
+      "max_abs": 2.484
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 12,
+      "bias": 4.544,
+      "mean_abs": 6.46,
+      "p90_abs": 9.592,
+      "max_abs": 9.943
+     },
+     "calf_max": {
+      "n": 3,
+      "bias": 3.985,
+      "mean_abs": 6.032,
+      "p90_abs": 8.769,
+      "max_abs": 9.606
+     },
+     "ankle_min": {
+      "n": 3,
+      "bias": 6.227,
+      "mean_abs": 7.821,
+      "p90_abs": 10.543,
+      "max_abs": 10.547
+     }
+    },
+    "retake_reasons": {}
+   },
+   "standard/realistic": {
+    "cases": 3,
+    "measured": 3,
+    "retakes": 0,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 0.0,
+    "silent_bad": 0,
+    "silent_bad_judged": 3,
+    "median_runtime_s": 21.637,
+    "groups": {
+     "Leg_Length": {
+      "n": 3,
+      "bias": -3.746,
+      "mean_abs": 3.746,
+      "p90_abs": 6.925,
+      "max_abs": 8.085
+     },
+     "ISW": {
+      "n": 12,
+      "bias": -0.059,
+      "mean_abs": 0.337,
+      "p90_abs": 0.687,
+      "max_abs": 0.735
+     },
+     "ISD": {
+      "n": 12,
+      "bias": -0.627,
+      "mean_abs": 1.597,
+      "p90_abs": 2.039,
+      "max_abs": 2.133
+     },
+     "ICW": {
+      "n": 12,
+      "bias": 0.111,
+      "mean_abs": 0.495,
+      "p90_abs": 0.691,
+      "max_abs": 0.772
+     },
+     "ICD": {
+      "n": 12,
+      "bias": -0.304,
+      "mean_abs": 1.511,
+      "p90_abs": 1.982,
+      "max_abs": 2.126
+     },
+     "OW": {
+      "n": 12,
+      "bias": 0.052,
+      "mean_abs": 0.72,
+      "p90_abs": 1.225,
+      "max_abs": 1.507
+     },
+     "OD": {
+      "n": 12,
+      "bias": -0.432,
+      "mean_abs": 1.467,
+      "p90_abs": 1.809,
+      "max_abs": 2.108
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 12,
+      "bias": 0.577,
+      "mean_abs": 3.044,
+      "p90_abs": 5.654,
+      "max_abs": 5.86
+     },
+     "calf_max": {
+      "n": 3,
+      "bias": 0.805,
+      "mean_abs": 3.022,
+      "p90_abs": 5.214,
+      "max_abs": 5.741
+     },
+     "ankle_min": {
+      "n": 3,
+      "bias": 3.001,
+      "mean_abs": 3.508,
+      "p90_abs": 6.769,
+      "max_abs": 8.027
+     }
+    },
+    "retake_reasons": {}
+   },
+   "standard/scale_error": {
+    "cases": 3,
+    "measured": 3,
+    "retakes": 0,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 0.0,
+    "silent_bad": 0,
+    "silent_bad_judged": 3,
+    "median_runtime_s": 18.682,
+    "groups": {
+     "Leg_Length": {
+      "n": 3,
+      "bias": 2.745,
+      "mean_abs": 4.603,
+      "p90_abs": 5.837,
+      "max_abs": 6.054
+     },
+     "ISW": {
+      "n": 12,
+      "bias": 0.59,
+      "mean_abs": 0.609,
+      "p90_abs": 1.158,
+      "max_abs": 1.503
+     },
+     "ISD": {
+      "n": 12,
+      "bias": 1.275,
+      "mean_abs": 1.275,
+      "p90_abs": 1.983,
+      "max_abs": 2.479
+     },
+     "ICW": {
+      "n": 12,
+      "bias": 0.827,
+      "mean_abs": 0.839,
+      "p90_abs": 1.387,
+      "max_abs": 1.511
+     },
+     "ICD": {
+      "n": 12,
+      "bias": 1.718,
+      "mean_abs": 1.718,
+      "p90_abs": 2.508,
+      "max_abs": 2.948
+     },
+     "OW": {
+      "n": 12,
+      "bias": 1.418,
+      "mean_abs": 1.418,
+      "p90_abs": 2.452,
+      "max_abs": 3.014
+     },
+     "OD": {
+      "n": 12,
+      "bias": 1.392,
+      "mean_abs": 1.392,
+      "p90_abs": 2.103,
+      "max_abs": 2.671
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 12,
+      "bias": 6.078,
+      "mean_abs": 6.078,
+      "p90_abs": 8.76,
+      "max_abs": 9.363
+     },
+     "calf_max": {
+      "n": 3,
+      "bias": 6.703,
+      "mean_abs": 6.703,
+      "p90_abs": 8.208,
+      "max_abs": 8.423
+     },
+     "ankle_min": {
+      "n": 3,
+      "bias": 6.727,
+      "mean_abs": 6.727,
+      "p90_abs": 7.534,
+      "max_abs": 7.579
+     }
+    },
+    "retake_reasons": {}
+   },
+   "standard/sparse_limited": {
+    "cases": 3,
+    "measured": 3,
+    "retakes": 0,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 0.0,
+    "silent_bad": 0,
+    "silent_bad_judged": 3,
+    "median_runtime_s": 9.647,
+    "groups": {
+     "Leg_Length": {
+      "n": 3,
+      "bias": 0.791,
+      "mean_abs": 1.679,
+      "p90_abs": 2.054,
+      "max_abs": 2.188
+     },
+     "ISW": {
+      "n": 12,
+      "bias": 0.111,
+      "mean_abs": 0.468,
+      "p90_abs": 1.203,
+      "max_abs": 1.471
+     },
+     "ISD": {
+      "n": 12,
+      "bias": -0.259,
+      "mean_abs": 1.128,
+      "p90_abs": 1.815,
+      "max_abs": 2.134
+     },
+     "ICW": {
+      "n": 12,
+      "bias": 0.211,
+      "mean_abs": 0.506,
+      "p90_abs": 1.406,
+      "max_abs": 1.715
+     },
+     "ICD": {
+      "n": 12,
+      "bias": -0.075,
+      "mean_abs": 1.058,
+      "p90_abs": 1.967,
+      "max_abs": 2.008
+     },
+     "OW": {
+      "n": 12,
+      "bias": 0.322,
+      "mean_abs": 0.94,
+      "p90_abs": 2.604,
+      "max_abs": 3.186
+     },
+     "OD": {
+      "n": 12,
+      "bias": -0.196,
+      "mean_abs": 1.118,
+      "p90_abs": 1.86,
+      "max_abs": 2.026
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 12,
+      "bias": 1.228,
+      "mean_abs": 2.885,
+      "p90_abs": 7.227,
+      "max_abs": 9.006
+     },
+     "calf_max": {
+      "n": 3,
+      "bias": 2.717,
+      "mean_abs": 3.599,
+      "p90_abs": 7.415,
+      "max_abs": 8.938
+     },
+     "ankle_min": {
+      "n": 3,
+      "bias": 2.325,
+      "mean_abs": 3.389,
+      "p90_abs": 4.866,
+      "max_abs": 5.252
+     }
+    },
+    "retake_reasons": {}
+   },
+   "standard/sway": {
+    "cases": 3,
+    "measured": 3,
+    "retakes": 0,
+    "invalid": 0,
+    "errors": 0,
+    "retake_rate": 0.0,
+    "silent_bad": 0,
+    "silent_bad_judged": 3,
+    "median_runtime_s": 10.648,
+    "groups": {
+     "Leg_Length": {
+      "n": 3,
+      "bias": 2.697,
+      "mean_abs": 4.412,
+      "p90_abs": 6.384,
+      "max_abs": 7.086
+     },
+     "ISW": {
+      "n": 12,
+      "bias": 1.183,
+      "mean_abs": 1.183,
+      "p90_abs": 1.547,
+      "max_abs": 1.611
+     },
+     "ISD": {
+      "n": 12,
+      "bias": 1.565,
+      "mean_abs": 1.812,
+      "p90_abs": 3.271,
+      "max_abs": 4.098
+     },
+     "ICW": {
+      "n": 12,
+      "bias": 1.454,
+      "mean_abs": 1.454,
+      "p90_abs": 2.33,
+      "max_abs": 2.409
+     },
+     "ICD": {
+      "n": 12,
+      "bias": 1.922,
+      "mean_abs": 1.922,
+      "p90_abs": 3.428,
+      "max_abs": 4.211
+     },
+     "OW": {
+      "n": 12,
+      "bias": 2.636,
+      "mean_abs": 2.636,
+      "p90_abs": 3.738,
+      "max_abs": 3.819
+     },
+     "OD": {
+      "n": 12,
+      "bias": 1.678,
+      "mean_abs": 1.898,
+      "p90_abs": 3.309,
+      "max_abs": 4.178
+     }
+    },
+    "circumference": {
+     "S1-S4": {
+      "n": 12,
+      "bias": 8.077,
+      "mean_abs": 8.077,
+      "p90_abs": 11.178,
+      "max_abs": 12.179
+     },
+     "calf_max": {
+      "n": 3,
+      "bias": 8.537,
+      "mean_abs": 8.537,
+      "p90_abs": 11.609,
+      "max_abs": 12.166
+     },
+     "ankle_min": {
+      "n": 3,
+      "bias": 7.386,
+      "mean_abs": 7.386,
+      "p90_abs": 9.112,
+      "max_abs": 9.85
+     }
+    },
+    "retake_reasons": {}
+   }
+  }
+ },
+ "cases": [
+  {
+   "case_id": "lidar-bent_knee-00",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": -0.759,
+   "ow_od_max_abs_err_mm": 1.418,
+   "silent_bad": false
+  },
+  {
+   "case_id": "lidar-bent_knee-01",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": -4.162,
+   "ow_od_max_abs_err_mm": 3.156,
+   "silent_bad": false
+  },
+  {
+   "case_id": "lidar-bent_knee-02",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": -8.794,
+   "ow_od_max_abs_err_mm": 2.581,
+   "silent_bad": false
+  },
+  {
+   "case_id": "lidar-child-00",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": -1.57,
+   "ow_od_max_abs_err_mm": 4.638,
+   "silent_bad": false
+  },
+  {
+   "case_id": "lidar-child-01",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": -5.193,
+   "ow_od_max_abs_err_mm": 2.083,
+   "silent_bad": false
+  },
+  {
+   "case_id": "lidar-child-02",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": -2.73,
+   "ow_od_max_abs_err_mm": 3.399,
+   "silent_bad": false
+  },
+  {
+   "case_id": "lidar-clean-00",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": 0.572,
+   "ow_od_max_abs_err_mm": 1.167,
+   "silent_bad": false
+  },
+  {
+   "case_id": "lidar-close_framing-00",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": -3.053,
+   "ow_od_max_abs_err_mm": 3.129,
+   "silent_bad": false
+  },
+  {
+   "case_id": "lidar-close_framing-01",
+   "outcome": "retake",
+   "method_used": null,
+   "leg_length_err_mm": null,
+   "ow_od_max_abs_err_mm": null,
+   "silent_bad": null
+  },
+  {
+   "case_id": "lidar-close_framing-02",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": 1.984,
+   "ow_od_max_abs_err_mm": 1.69,
+   "silent_bad": false
+  },
+  {
+   "case_id": "lidar-helper-00",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": 0.219,
+   "ow_od_max_abs_err_mm": 3.349,
+   "silent_bad": false
+  },
+  {
+   "case_id": "lidar-helper-01",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": -2.38,
+   "ow_od_max_abs_err_mm": 2.579,
+   "silent_bad": false
+  },
+  {
+   "case_id": "lidar-helper-02",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": 2.887,
+   "ow_od_max_abs_err_mm": 2.55,
+   "silent_bad": false
+  },
+  {
+   "case_id": "lidar-large-00",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": -1.187,
+   "ow_od_max_abs_err_mm": 3.703,
+   "silent_bad": false
+  },
+  {
+   "case_id": "lidar-large-01",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": -11.802,
+   "ow_od_max_abs_err_mm": 6.2,
+   "silent_bad": true
+  },
+  {
+   "case_id": "lidar-large-02",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": 2.993,
+   "ow_od_max_abs_err_mm": 4.323,
+   "silent_bad": false
+  },
+  {
+   "case_id": "lidar-lopsided_sweep-00",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": -3.486,
+   "ow_od_max_abs_err_mm": 8.165,
+   "silent_bad": true
+  },
+  {
+   "case_id": "lidar-lopsided_sweep-01",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": 1.225,
+   "ow_od_max_abs_err_mm": 6.66,
+   "silent_bad": true
+  },
+  {
+   "case_id": "lidar-lopsided_sweep-02",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": 3.368,
+   "ow_od_max_abs_err_mm": 8.699,
+   "silent_bad": true
+  },
+  {
+   "case_id": "lidar-mask_dilated-00",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": -5.31,
+   "ow_od_max_abs_err_mm": 5.104,
+   "silent_bad": false
+  },
+  {
+   "case_id": "lidar-mask_dilated-01",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": -0.266,
+   "ow_od_max_abs_err_mm": 6.415,
+   "silent_bad": true
+  },
+  {
+   "case_id": "lidar-mask_dilated-02",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": -1.351,
+   "ow_od_max_abs_err_mm": 6.203,
+   "silent_bad": true
+  },
+  {
+   "case_id": "lidar-mask_eroded-00",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": -4.699,
+   "ow_od_max_abs_err_mm": 5.007,
+   "silent_bad": false
+  },
+  {
+   "case_id": "lidar-mask_eroded-01",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": 1.05,
+   "ow_od_max_abs_err_mm": 3.007,
+   "silent_bad": false
+  },
+  {
+   "case_id": "lidar-mask_eroded-02",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": -4.277,
+   "ow_od_max_abs_err_mm": 5.202,
+   "silent_bad": false
+  },
+  {
+   "case_id": "lidar-narrow_sweep-00",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": -6.69,
+   "ow_od_max_abs_err_mm": 6.323,
+   "silent_bad": true
+  },
+  {
+   "case_id": "lidar-narrow_sweep-01",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": -3.72,
+   "ow_od_max_abs_err_mm": 6.817,
+   "silent_bad": true
+  },
+  {
+   "case_id": "lidar-narrow_sweep-02",
+   "outcome": "retake",
+   "method_used": null,
+   "leg_length_err_mm": null,
+   "ow_od_max_abs_err_mm": null,
+   "silent_bad": null
+  },
+  {
+   "case_id": "lidar-realistic-00",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": -3.023,
+   "ow_od_max_abs_err_mm": 5.089,
+   "silent_bad": false
+  },
+  {
+   "case_id": "lidar-realistic-01",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": -2.913,
+   "ow_od_max_abs_err_mm": 4.699,
+   "silent_bad": false
+  },
+  {
+   "case_id": "lidar-realistic-02",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": -6.914,
+   "ow_od_max_abs_err_mm": 4.159,
+   "silent_bad": false
+  },
+  {
+   "case_id": "lidar-scale_error-00",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": -6.691,
+   "ow_od_max_abs_err_mm": 4.273,
+   "silent_bad": false
+  },
+  {
+   "case_id": "lidar-scale_error-01",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": -4.7,
+   "ow_od_max_abs_err_mm": 6.056,
+   "silent_bad": true
+  },
+  {
+   "case_id": "lidar-scale_error-02",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": 0.312,
+   "ow_od_max_abs_err_mm": 3.127,
+   "silent_bad": false
+  },
+  {
+   "case_id": "lidar-sparse_limited-00",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": 39.698,
+   "ow_od_max_abs_err_mm": 10.85,
+   "silent_bad": true
+  },
+  {
+   "case_id": "lidar-sparse_limited-01",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": -1.84,
+   "ow_od_max_abs_err_mm": 1.911,
+   "silent_bad": false
+  },
+  {
+   "case_id": "lidar-sparse_limited-02",
+   "outcome": "retake",
+   "method_used": null,
+   "leg_length_err_mm": null,
+   "ow_od_max_abs_err_mm": null,
+   "silent_bad": null
+  },
+  {
+   "case_id": "lidar-sway-00",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": -1.23,
+   "ow_od_max_abs_err_mm": 3.869,
+   "silent_bad": false
+  },
+  {
+   "case_id": "lidar-sway-01",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": -3.788,
+   "ow_od_max_abs_err_mm": 2.837,
+   "silent_bad": false
+  },
+  {
+   "case_id": "lidar-sway-02",
+   "outcome": "measured",
+   "method_used": "depth",
+   "leg_length_err_mm": -1.822,
+   "ow_od_max_abs_err_mm": 8.537,
+   "silent_bad": true
+  },
+  {
+   "case_id": "standard-bent_knee-00",
+   "outcome": "retake",
+   "method_used": null,
+   "leg_length_err_mm": null,
+   "ow_od_max_abs_err_mm": null,
+   "silent_bad": null
+  },
+  {
+   "case_id": "standard-bent_knee-01",
+   "outcome": "retake",
+   "method_used": null,
+   "leg_length_err_mm": null,
+   "ow_od_max_abs_err_mm": null,
+   "silent_bad": null
+  },
+  {
+   "case_id": "standard-bent_knee-02",
+   "outcome": "retake",
+   "method_used": null,
+   "leg_length_err_mm": null,
+   "ow_od_max_abs_err_mm": null,
+   "silent_bad": null
+  },
+  {
+   "case_id": "standard-child-00",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": 3.16,
+   "ow_od_max_abs_err_mm": 2.079,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-child-01",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": 5.355,
+   "ow_od_max_abs_err_mm": 3.741,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-child-02",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": -4.726,
+   "ow_od_max_abs_err_mm": 2.531,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-clean-00",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": -3.082,
+   "ow_od_max_abs_err_mm": 0.376,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-close_framing-00",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": -13.111,
+   "ow_od_max_abs_err_mm": 3.087,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-close_framing-01",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": -0.355,
+   "ow_od_max_abs_err_mm": 0.769,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-close_framing-02",
+   "outcome": "retake",
+   "method_used": null,
+   "leg_length_err_mm": null,
+   "ow_od_max_abs_err_mm": null,
+   "silent_bad": null
+  },
+  {
+   "case_id": "standard-helper-00",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": -27.147,
+   "ow_od_max_abs_err_mm": 3.815,
+   "silent_bad": true
+  },
+  {
+   "case_id": "standard-helper-01",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": 7.079,
+   "ow_od_max_abs_err_mm": 4.722,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-helper-02",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": -24.615,
+   "ow_od_max_abs_err_mm": 3.115,
+   "silent_bad": true
+  },
+  {
+   "case_id": "standard-large-00",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": -5.088,
+   "ow_od_max_abs_err_mm": 2.482,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-large-01",
+   "outcome": "retake",
+   "method_used": null,
+   "leg_length_err_mm": null,
+   "ow_od_max_abs_err_mm": null,
+   "silent_bad": null
+  },
+  {
+   "case_id": "standard-large-02",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": -2.741,
+   "ow_od_max_abs_err_mm": 2.423,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-lopsided_sweep-00",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": -4.514,
+   "ow_od_max_abs_err_mm": 6.391,
+   "silent_bad": true
+  },
+  {
+   "case_id": "standard-lopsided_sweep-01",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": 0.325,
+   "ow_od_max_abs_err_mm": 2.56,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-lopsided_sweep-02",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": 3.659,
+   "ow_od_max_abs_err_mm": 2.548,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-mask_dilated-00",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": 0.166,
+   "ow_od_max_abs_err_mm": 2.718,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-mask_dilated-01",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": -3.357,
+   "ow_od_max_abs_err_mm": 2.947,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-mask_dilated-02",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": -1.267,
+   "ow_od_max_abs_err_mm": 5.668,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-mask_eroded-00",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": -73.499,
+   "ow_od_max_abs_err_mm": 12.669,
+   "silent_bad": true
+  },
+  {
+   "case_id": "standard-mask_eroded-01",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": -3.021,
+   "ow_od_max_abs_err_mm": 3.559,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-mask_eroded-02",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": 0.982,
+   "ow_od_max_abs_err_mm": 4.486,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-narrow_sweep-00",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": -0.339,
+   "ow_od_max_abs_err_mm": 2.486,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-narrow_sweep-01",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": 2.434,
+   "ow_od_max_abs_err_mm": 2.267,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-narrow_sweep-02",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": 2.506,
+   "ow_od_max_abs_err_mm": 2.927,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-realistic-00",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": -0.869,
+   "ow_od_max_abs_err_mm": 1.816,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-realistic-01",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": -2.284,
+   "ow_od_max_abs_err_mm": 1.735,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-realistic-02",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": -8.085,
+   "ow_od_max_abs_err_mm": 2.108,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-scale_error-00",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": -2.788,
+   "ow_od_max_abs_err_mm": 1.679,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-scale_error-01",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": 4.969,
+   "ow_od_max_abs_err_mm": 2.671,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-scale_error-02",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": 6.054,
+   "ow_od_max_abs_err_mm": 3.014,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-sparse_limited-00",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": -1.333,
+   "ow_od_max_abs_err_mm": 1.312,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-sparse_limited-01",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": 1.516,
+   "ow_od_max_abs_err_mm": 3.186,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-sparse_limited-02",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": 2.188,
+   "ow_od_max_abs_err_mm": 2.026,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-sway-00",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": 3.577,
+   "ow_od_max_abs_err_mm": 4.178,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-sway-01",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": -2.572,
+   "ow_od_max_abs_err_mm": 2.07,
+   "silent_bad": false
+  },
+  {
+   "case_id": "standard-sway-02",
+   "outcome": "measured",
+   "method_used": "silhouette",
+   "leg_length_err_mm": 7.086,
+   "ow_od_max_abs_err_mm": 3.819,
+   "silent_bad": false
+  }
+ ]
+}
