@@ -66,6 +66,8 @@ const config: ExpoConfig = {
         },
       },
     ],
+    // Pods declaring an older floor fail under Xcode 27 (plugins/withPodDeploymentTarget.js).
+    ['./plugins/withPodDeploymentTarget', { target: '17.0' }],
   ],
   experiments: {
     typedRoutes: true,

@@ -10,7 +10,7 @@ export default defineConfig({
     // src/** covers app logic; modules/** covers local native modules' JS
     // wrappers (e.g. modules/forms-capture), whose fallback and error-mapping
     // logic is pure TypeScript and worth unit testing without a device.
-    include: ['src/**/*.test.ts', 'modules/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'modules/**/*.test.ts', 'plugins/**/*.test.ts'],
     environment: 'node',
   },
 });
