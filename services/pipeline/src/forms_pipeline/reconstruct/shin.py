@@ -14,8 +14,8 @@ the shin. This path makes none of those assumptions:
    parallel to that edge in the sagittal plane and follows the side edges' midline.
 3. Sections are depth.py's contours, so the unseen back is filled the same way.
 4. Landmarks. The ankle is the narrowest place above the foot, the knee the front
-   edge's step onto the kneecap. Checked against one person's approximate tape only,
-   which is why the artifacts say "estimated".
+   edge's step onto the kneecap, or its fall over a bent one. Checked against one
+   person's approximate tape only, which is why the artifacts say "estimated".
 
 Works in ARKit meters like the rest of reconstruct/.
 """
@@ -35,7 +35,7 @@ from forms_pipeline.reconstruct.anterior import to_world
 from forms_pipeline.reconstruct.segment import meters_to_mm
 
 METHOD_SHIN = "shin_tracking"
-SHIN_VERSION = 1
+SHIN_VERSION = 2
 
 # Tracking cylinder about the shin's middle.
 TRACK_HALF_M = 0.20
@@ -77,6 +77,8 @@ KNEE_STEP_WINDOW_M = 0.12
 KNEE_RANGE_M = (0.24, 0.50)
 KNEECAP_RISE_M = 0.004
 KNEECAP_FRACTION = 0.9
+# Falling this far behind the shin's front edge is the top of a bent knee.
+KNEE_FALL_M = 0.012
 # A top: nothing within this reach above it stands further forward by more than FLAT.
 KNEECAP_TOP_M = 0.03
 KNEECAP_FLAT_M = 0.001
@@ -333,7 +335,9 @@ def ankle_and_knee(edges: _Edges) -> tuple[float, float]:
         for i in knee
         if rise[i] >= KNEECAP_RISE_M and rise[i] >= rise[i : i + reach + 1].max() - KNEECAP_FLAT_M
     ]
-    if not tops or tops[0] == len(rise) - 1:
+    if not tops:
+        return s_ankle, _bent_knee(edges.s, front, knee)
+    if tops[0] == len(rise) - 1:
         raise d._retake(d._KNEE_OUT)
     knee = knee[knee <= tops[0]]
     level = KNEECAP_FRACTION * float(rise[tops[0]])
@@ -341,6 +345,19 @@ def ankle_and_knee(edges: _Edges) -> tuple[float, float]:
     lo, hi = rise[first - 1], rise[first]
     part = 1.0 if hi <= lo else float(np.clip((level - lo) / (hi - lo), 0.0, 1.0))
     return s_ankle, float(edges.s[first - 1] + part * (edges.s[first] - edges.s[first - 1]))
+
+
+def _bent_knee(s: np.ndarray, front: np.ndarray, knee: np.ndarray) -> float:
+    """A knee bent to a right angle has no step: the shin's front runs straight up onto
+    the kneecap and then falls away over its top. The knee is where the fall starts."""
+    for i in knee:
+        window = front[(s <= s[i]) & (s >= s[i] - KNEE_STEP_WINDOW_M)]
+        top = float(np.median(window))
+        if front[i] > top - KNEE_FALL_M:
+            continue
+        level = np.flatnonzero((s < s[i]) & (front >= top - KNEECAP_FLAT_M))
+        return float(s[level[-1]])
+    raise d._retake(d._KNEE_OUT)
 
 
 def reconstruct_shin(
