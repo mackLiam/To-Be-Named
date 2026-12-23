@@ -95,6 +95,11 @@ class BenchStore:
     ) -> None:
         self.measurements = dict(values)
 
+    def upsert_leg_model(
+        self, scan_id: str, extraction_version: str, model: dict[str, Any]
+    ) -> None:
+        """The bench scores measurements; the picture is not scored."""
+
     def complete(self, job_id: str, step: str, artifacts: dict[str, Any] | None = None) -> None:
         self.completed.append((job_id, step, artifacts))
 

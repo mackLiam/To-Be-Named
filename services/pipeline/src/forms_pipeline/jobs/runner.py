@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any, NamedTuple, Protocol
 
 import httpx
+import trimesh
 
 from forms_pipeline.cad.dispatch import CadDispatcher
 from forms_pipeline.cad.model import DescriptorError
@@ -44,6 +45,9 @@ from forms_pipeline.jobs.states import guard_transition
 from forms_pipeline.onshape.client import OnshapeRejectedError
 from forms_pipeline.reconstruct import BundleValidationError, ReconstructionQualityError
 from forms_pipeline.reconstruct.handler import handle_reconstructing
+from forms_pipeline.reconstruct.shin import METHOD_SHIN
+from forms_pipeline.shape.contract import LegModelError
+from forms_pipeline.shape.scanned import scanned_leg_model
 
 logger = logging.getLogger(__name__)
 
@@ -86,6 +90,7 @@ class ScanInfo(NamedTuple):
     storage_user_id: str
     capture_kind: str
     mesh_path: str | None
+    leg: str | None = None
 
 
 def storage_owner(value: object) -> str:
@@ -147,6 +152,10 @@ class JobStore(Protocol):
     def get_measurements(self, scan_id: str) -> dict[str, float]: ...
     def get_cad_model(self, job: Job) -> dict[str, Any] | None: ...
     def get_scan_anterior_world(self, scan_id: str) -> Any | None: ...
+    def get_scan_shin_axis(self, scan_id: str) -> Any | None: ...
+    def upsert_leg_model(
+        self, scan_id: str, extraction_version: str, model: dict[str, Any]
+    ) -> None: ...
     def advance(
         self, job_id: str, next_step: str, artifacts: dict[str, Any] | None = None
     ) -> None: ...
@@ -225,6 +234,32 @@ def resolve_anterior_hint(job: Job, store: JobStore) -> list[float] | None:
     return _parse_anterior(stored, f"job {job.id} (stored hint of scan {job.scan_id})")
 
 
+def resolve_shin_axis(job: Job, store: JobStore) -> Any | None:
+    """The shin's axis when shin tracking made the mesh, from this job or, like the
+    anterior hint, the scan's latest one. Extraction checks its shape."""
+    if job.artifacts.get("method_used") == METHOD_SHIN:
+        return job.artifacts.get("axis_direction")
+    if job.artifacts.get("method_used") is not None:
+        return None
+    return store.get_scan_shin_axis(job.scan_id)
+
+
+def _save_leg_model(
+    job: Job, ctx: JobContext, mesh: trimesh.Trimesh, anterior: Any, axis: Any
+) -> None:
+    """Store the scanned leg for the app's 3D view. Only a picture: without one the app
+    draws the leg from the measurements, so a bad one never costs the scan."""
+    leg = ctx.store.get_scan(job.scan_id).leg
+    if anterior is None or leg not in ("L", "R"):
+        return
+    try:
+        model = scanned_leg_model(mesh, leg=leg, anterior=anterior, axis=axis)
+    except LegModelError as exc:
+        logger.warning("job %s: no leg model: %s", job.id, exc)
+        return
+    ctx.store.upsert_leg_model(job.scan_id, EXTRACTION_VERSION, model)
+
+
 def handle_measuring(job: Job, ctx: JobContext) -> None:
     """Measure step: download the mesh, extract + gate measurements, complete the job.
 
@@ -248,7 +283,9 @@ def handle_measuring(job: Job, ctx: JobContext) -> None:
         tmp.write(data)
         tmp.flush()
         mesh = load_mesh(tmp.name)
-        result = extract_measurements(mesh, anterior=resolve_anterior_hint(job, ctx.store))
+        anterior = resolve_anterior_hint(job, ctx.store)
+        axis = resolve_shin_axis(job, ctx.store)
+        result = extract_measurements(mesh, anterior=anterior, axis=axis)
 
     violations = validate_measurements(result.values)
     if violations:
@@ -264,6 +301,7 @@ def handle_measuring(job: Job, ctx: JobContext) -> None:
         validated=True,
         source="scan",
     )
+    _save_leg_model(job, ctx, mesh, anterior, axis)
     guard_transition(job.step, "measured")
     ctx.store.complete(
         job.id,
@@ -495,14 +533,18 @@ class PostgresJobStore:
     def get_scan(self, scan_id: str) -> ScanInfo:
         with self._connect() as conn, conn.cursor() as cur:
             cur.execute(
-                "select storage_user_id, capture_kind, mesh_path from public.scans where id = %s",
+                "select storage_user_id, capture_kind, mesh_path, leg "
+                "from public.scans where id = %s",
                 (scan_id,),
             )
             row = cur.fetchone()
         if row is None:
             raise LookupError(f"scan {scan_id} not found")
         return ScanInfo(
-            storage_user_id=storage_owner(row[0]), capture_kind=row[1], mesh_path=row[2]
+            storage_user_id=storage_owner(row[0]),
+            capture_kind=row[1],
+            mesh_path=row[2],
+            leg=row[3],
         )
 
     def set_scan_mesh_path(self, scan_id: str, path: str) -> None:
@@ -591,6 +633,32 @@ class PostgresJobStore:
             )
             row = cur.fetchone()
         return None if row is None else row[0]
+
+    def get_scan_shin_axis(self, scan_id: str) -> Any | None:
+        """The "axis_direction" of the scan's most recent shin-tracking job."""
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "select artifacts -> 'axis_direction' from public.pipeline_jobs "
+                "where scan_id = %s and artifacts ->> 'method_used' = %s "
+                "order by created_at desc, id desc limit 1",
+                (scan_id, METHOD_SHIN),
+            )
+            row = cur.fetchone()
+        return None if row is None else row[0]
+
+    def upsert_leg_model(
+        self, scan_id: str, extraction_version: str, model: dict[str, Any]
+    ) -> None:
+        import json
+
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "insert into public.leg_models (scan_id, extraction_version, model) "
+                "values (%s, %s, %s) on conflict (scan_id, extraction_version) "
+                "do update set model = excluded.model, created_at = now()",
+                (scan_id, extraction_version, json.dumps(model)),
+            )
+            conn.commit()
 
     def advance(self, job_id: str, next_step: str, artifacts: dict[str, Any] | None = None) -> None:
         import json
