@@ -485,6 +485,7 @@ select sec.eq((select count(*) from public.scans where id = :'ago_s' and deleted
 -- ---------------------------------------------------------------------------
 insert into public.measurements (scan_id, schema_version, extraction_version, "values")
 values (:'o_l', '1.0.0', 'test', '{"Leg_Length": 400}'), (:'m_l', '1.0.0', 'test', '{"Leg_Length": 410}');
+update public.scans set capture_meta = coalesce(capture_meta, '{}') || '{"consent": {"subject": "child"}}' where id = :'m_l';
 
 begin;
 set local role authenticated;
@@ -507,6 +508,8 @@ select sec.eq((:'member_export'::jsonb #>> '{account,user_id}' = :'member')::int
 select sec.eq((:'member_export'::jsonb #>> '{profile,name}' = 'Member Person')::int, 1, 'export profile is the caller''s');
 select sec.eq((position(:'o_l' in :'other_export') > 0 and position(:'m_l' in :'other_export') = 0)::int, 1,
   'other export holds its own scan and not the member''s');
+select sec.eq((select count(*) from jsonb_array_elements(:'member_export'::jsonb -> 'scans') s
+  where s #>> '{consent,subject}' = 'child'), 1, 'export holds whose legs were scanned');
 select sec.eq((position('.obj' in :'member_export'))::bigint, 0, 'export contains no storage paths');
 
 begin;

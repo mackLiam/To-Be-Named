@@ -15,11 +15,13 @@ import { Segmented } from '../../src/components/Segmented';
 import { Stage } from '../../src/components/Stage';
 import { EmptyState, ErrorState } from '../../src/components/StateView';
 import { useDeleteScanSession, useScanSession, useSessionLegs } from '../../src/hooks/useScans';
+import { isCaptureSupported } from '../../src/lib/capture';
 import { resumeParams } from '../../src/lib/captureSession';
 import {
   failedStepGuidance,
   formatSessionDate,
   LEG_LABEL,
+  legsDiffer,
   legsToRescan,
   orderableLegs,
   SCAN_STATUS_LABEL,
@@ -49,13 +51,8 @@ export default function ScanDetailScreen() {
   const { remove, deleting, error: deleteError } = useDeleteScanSession(session);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const legs = useSessionLegs({ session, measurements, models });
-  async function deleteThen(rescan: boolean) {
-    if (await remove()) {
-      router.navigate('/');
-      if (rescan) {
-        router.push('/capture-info');
-      }
-    }
+  async function deleteScan() {
+    if (await remove()) router.navigate('/');
   }
 
   if (!session) {
@@ -85,10 +82,11 @@ export default function ScanDetailScreen() {
   }
 
   const status = sessionStatus(session);
+  const canCapture = isCaptureSupported(Platform.OS);
   const orderable = orderableLegs(session, measurements);
   const scanAgain = () => {
     const resume = legsToRescan(session);
-    router.push({ pathname: '/capture-info', params: resume ? resumeParams(resume) : {} });
+    router.push({ pathname: '/capture', params: resume ? resumeParams(resume) : {} });
   };
   const footer: ReactNode[] = [];
   if (status === 'needs_rescan') {
@@ -137,7 +135,7 @@ export default function ScanDetailScreen() {
       onRefresh={reload}
       // It reloads by itself while measuring; the spinner is for a pull.
       refreshing={loading && status !== 'processing'}
-      footer={footer.length > 0 ? footer : undefined}
+      footer={footer.length > 0 && !confirmingDelete ? footer : undefined}
       stage={<ResultStage legs={legs} status={status} loading={loading} />}
     >
       <View style={styles.title}>
@@ -147,12 +145,20 @@ export default function ScanDetailScreen() {
 
       {error && <ErrorState title="Measurements did not load." onRetry={reload} />}
 
+      {legsDiffer(
+        measurements.get(session.left?.id ?? ''),
+        measurements.get(session.right?.id ?? ''),
+      ) && <Body>Your legs came out quite different. If that looks wrong, scan them again.</Body>}
+
       <ListGroup>
         <LegRow leg="L" scan={session.left} pairId={pairIdOf(session)} />
         <LegRow leg="R" scan={session.right} pairId={pairIdOf(session)} />
       </ListGroup>
 
       <ListGroup>
+        {status === 'ready' && canCapture && (
+          <ListRow label="Scan again" onPress={() => router.push('/capture')} />
+        )}
         <ListRow
           label="Delete scan"
           tone="danger"
@@ -164,14 +170,11 @@ export default function ScanDetailScreen() {
           {confirmingDelete && (
             <View accessibilityLiveRegion="polite" style={styles.actions}>
               <Body variant="bodySmall">Both legs are erased. This cannot be undone.</Body>
-              <Button variant="danger" disabled={deleting} onPress={() => deleteThen(true)}>
-                Delete and rescan
-              </Button>
-              <Button variant="outline" disabled={deleting} onPress={() => deleteThen(false)}>
-                Delete only
+              <Button variant="danger" busy={deleting} onPress={deleteScan}>
+                {deleting ? 'Deleting' : 'Delete scan'}
               </Button>
               <Button variant="text" disabled={deleting} onPress={() => setConfirmingDelete(false)}>
-                Cancel
+                Keep it
               </Button>
             </View>
           )}

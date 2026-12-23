@@ -1,5 +1,5 @@
 import { Feather } from '@expo/vector-icons';
-import { useFocusEffect, useSegments } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { useCallback, useState, type PropsWithChildren, type ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -52,14 +52,11 @@ export function Screen({
 }: ScreenProps) {
   const onStage = Boolean(stage);
   const [locked, setLocked] = useState(false);
-  // The scan sheet leaves the status bar over the darkened screen behind it.
-  const inSheet = useSegments()[0] === 'capture-info';
-  const lightBar = onStage || inSheet;
   // On focus, not on mount: tab screens stay mounted behind each other.
   useFocusEffect(
     useCallback(() => {
-      setStatusBarStyle(lightBar ? 'light' : 'dark');
-    }, [lightBar]),
+      setStatusBarStyle(onStage ? 'light' : 'dark');
+    }, [onStage]),
   );
   return (
     <SafeAreaView

@@ -137,6 +137,8 @@ export interface CaptureMetaEnv {
   platform: string;
   osVersion: string;
   deviceModel: string | null;
+  /** Who said yes to this scan (src/lib/scanConsent.ts consentMeta). */
+  consent?: Record<string, unknown> | null;
 }
 
 export interface CaptureFlowState {
@@ -745,6 +747,9 @@ export class CaptureFlowController {
       meta.osVersion = env.osVersion;
       if (env.deviceModel) {
         meta.deviceModel = env.deviceModel;
+      }
+      if (env.consent) {
+        meta.consent = env.consent;
       }
     }
     return meta;

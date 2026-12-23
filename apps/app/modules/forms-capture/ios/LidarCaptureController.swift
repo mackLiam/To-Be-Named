@@ -78,6 +78,7 @@ final class LidarCaptureController: UIViewController, ARSessionDelegate {
     sessionDir = documents.appendingPathComponent("captures/\(sessionId)", isDirectory: true)
     super.init(nibName: nil, bundle: nil)
     modalPresentationStyle = .fullScreen
+    modalTransitionStyle = .crossDissolve
   }
 
   required init?(coder: NSCoder) { nil }

@@ -8,7 +8,6 @@ import { useEffect } from 'react';
 
 import { AccountProvider, useAccount } from '../src/hooks/useAccount';
 import { useSettleCart } from '../src/hooks/useCart';
-import { stackHeader } from '../src/theme/navigation';
 import { colors } from '../src/theme/tokens';
 
 SplashScreen.preventAutoHideAsync().catch(() => {
@@ -77,14 +76,14 @@ function RootStack({ fontsReady }: { fontsReady: boolean }) {
           <Stack.Screen name="scan/[key]" />
           <Stack.Screen name="product/[id]" />
           <Stack.Screen name="cart" />
-          <Stack.Screen
-            name="capture-info"
-            options={{ ...stackHeader, headerTitle: 'New scan', presentation: 'modal' }}
-          />
         </Stack.Protected>
         <Stack.Protected guard={account === null}>
           <Stack.Screen name="sign-in" />
         </Stack.Protected>
+        {/* Open signed in or out: sign-in links to terms and privacy. Listed
+            last so neither becomes the signed-out landing screen. */}
+        <Stack.Screen name="document/[id]" />
+        <Stack.Screen name="help" />
       </Stack>
     </>
   );

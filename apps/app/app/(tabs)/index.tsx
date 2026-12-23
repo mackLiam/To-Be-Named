@@ -15,9 +15,11 @@ import { Wordmark } from '../../src/components/Wordmark';
 import { useSlideIn } from '../../src/hooks/useMotion';
 import { useScanSessions } from '../../src/hooks/useScans';
 import { isCaptureSupported } from '../../src/lib/capture';
+import { resumeParams } from '../../src/lib/captureSession';
 import { homeState } from '../../src/lib/home';
 import {
   formatSessionDate,
+  legsToRescan,
   SCAN_STATUS_LABEL,
   SESSION_STATUS_LABEL,
   sessionStatus,
@@ -36,8 +38,10 @@ export default function HomeScreen() {
   const { sessions, loading, error, reload } = useScanSessions();
   const [showAll, setShowAll] = useState(false);
   const slide = useSlideIn(spacing.lg);
+  // One to three lines, more with large text: the guards take what is left above it.
+  const [headlineHeight, setHeadlineHeight] = useState(0);
   // hasLiDAR is unknown until the native module can query it (src/lib/capture.ts),
-  // so every iPhone sees the entry point; capture-info runs the real check.
+  // so every iPhone sees the entry point; the capture screen runs the real check.
   const canCapture = isCaptureSupported(Platform.OS);
 
   // Refresh when the tab regains focus (e.g. back from a capture) but not on
@@ -55,8 +59,17 @@ export default function HomeScreen() {
   const view = listView({ loading, error, count: sessions.length });
   const newest = sessions[0];
   const { headline, line, action } = homeState(newest, canCapture);
-  const startScan = () => router.push('/capture-info');
+  const startScan = () => router.push('/capture');
   const openScan = (key: string) => router.push({ pathname: '/scan/[key]', params: { key } });
+  const act = () => {
+    if (action?.to === 'shop') router.navigate('/shop');
+    else if (action?.to === 'scan' && newest) openScan(newest.key);
+    else {
+      // Finish the pair that is missing a leg instead of starting another.
+      const resume = newest && legsToRescan(newest);
+      router.push({ pathname: '/capture', params: resume ? resumeParams(resume) : {} });
+    }
+  };
   const rows = showAll ? sessions : sessions.slice(0, ROWS_SHOWN);
 
   return (
@@ -68,7 +81,10 @@ export default function HomeScreen() {
           fraction={sizing.stageHome}
           header={<Wordmark surface="dark" height={22} />}
           footer={
-            <View style={styles.headline}>
+            <View
+              style={styles.headline}
+              onLayout={(e) => setHeadlineHeight(e.nativeEvent.layout.height)}
+            >
               <Heading level="display" color={colors.onDark}>
                 {headline}
               </Heading>
@@ -76,7 +92,7 @@ export default function HomeScreen() {
             </View>
           }
         >
-          <View style={styles.art}>
+          <View style={[styles.art, { paddingBottom: headlineHeight + spacing.lg }]}>
             <Animated.Image
               source={guardPair}
               resizeMode="contain"
@@ -105,9 +121,7 @@ export default function HomeScreen() {
       )}
 
       {(view === 'empty' || view === 'content') && action && (
-        <Button onPress={action.to === 'scan' && newest ? () => openScan(newest.key) : startScan}>
-          {action.label}
-        </Button>
+        <Button onPress={act}>{action.label}</Button>
       )}
 
       {sessions.length > 0 && (
@@ -182,9 +196,9 @@ function legStatus(scan: Scan | null): string {
 }
 
 const styles = StyleSheet.create({
-  // Held clear of the wordmark above and the headline below, off the right edge.
+  // Off the right edge, clear of the headline below.
   art: { flex: 1, alignItems: 'flex-end', paddingTop: spacing.xl },
-  pair: { height: '72%', aspectRatio: 1.01, width: undefined, marginRight: -spacing.xl },
+  pair: { height: '100%', aspectRatio: 1.01, width: undefined, marginRight: -spacing.xl },
   headline: { maxWidth: 270, gap: spacing.xs },
   list: { marginTop: spacing.xl },
   listHeader: {

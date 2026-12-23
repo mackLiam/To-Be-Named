@@ -8,7 +8,11 @@ import { Button } from '../../src/components/Button';
 import { Heading } from '../../src/components/Heading';
 import { Screen } from '../../src/components/Screen';
 import { EmptyState, ErrorState, LoadingState } from '../../src/components/StateView';
+import { useCart } from '../../src/hooks/useCart';
 import { useOrders } from '../../src/hooks/useOrders';
+import { useProducts } from '../../src/hooks/useProducts';
+import { orderAgain } from '../../src/lib/cart';
+import { cartStore } from '../../src/lib/cartStore';
 import { formatMoney } from '../../src/lib/checkout';
 import type { Order } from '../../src/lib/api';
 import { needsOutline } from '../../src/lib/guardColors';
@@ -20,6 +24,8 @@ import { colors, fontFamily, radius, spacing } from '../../src/theme/tokens';
 export default function OrdersScreen() {
   const router = useRouter();
   const { data: orders, loading, error, reload } = useOrders();
+  const products = useProducts().data;
+  const { cart } = useCart();
   // The first focus is the mount, which already fetches; later focuses
   // (back from the Stripe page in the browser) refetch.
   const focusedBefore = useRef(false);
@@ -58,13 +64,34 @@ export default function OrdersScreen() {
       )}
 
       {orders.map((order, i) => (
-        <OrderBlock key={order.id} order={order} first={i === 0} />
+        <OrderBlock
+          key={order.id}
+          order={order}
+          first={i === 0}
+          onAgain={
+            orderAgain(cart, order, products)
+              ? () => {
+                  void cartStore.update((c) => orderAgain(c, order, products) ?? c);
+                  router.push('/cart');
+                }
+              : undefined
+          }
+        />
       ))}
     </Screen>
   );
 }
 
-function OrderBlock({ order, first }: { order: Order; first: boolean }) {
+function OrderBlock({
+  order,
+  first,
+  onAgain,
+}: {
+  order: Order;
+  first: boolean;
+  /** Absent when this guard cannot be bought again. */
+  onAgain?: () => void;
+}) {
   const { sentence, done } = ORDER_PROGRESS[order.status];
   const url = trackingUrl(order.trackingCarrier, order.trackingNumber);
   return (
@@ -118,6 +145,11 @@ function OrderBlock({ order, first }: { order: Order; first: boolean }) {
             {[order.trackingCarrier, order.trackingNumber].filter(Boolean).join(' ')}
           </Body>
         )
+      )}
+      {onAgain && (
+        <Button variant="outline" style={styles.track} onPress={onAgain}>
+          Order again
+        </Button>
       )}
     </View>
   );

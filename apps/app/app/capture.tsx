@@ -1,10 +1,12 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Share, StyleSheet, View } from 'react-native';
 
+import { BackButton } from '../src/components/BackButton';
 import { Body } from '../src/components/Body';
 import { Button } from '../src/components/Button';
 import { Heading } from '../src/components/Heading';
+import { ListGroup, ListRow } from '../src/components/List';
 import { Screen } from '../src/components/Screen';
 import { LoadingState } from '../src/components/StateView';
 import { StepBar } from '../src/components/StepBar';
@@ -13,6 +15,7 @@ import { captureErrorMessage, useCaptureFlow } from '../src/hooks/useCaptureFlow
 import type { CaptureFlowState, CaptureMetaEnv } from '../src/hooks/useCaptureFlow';
 import { isSessionComplete, LEG_ORDER, parseResume } from '../src/lib/captureSession';
 import { NEW_SCAN_ID } from '../src/lib/manualSubmit';
+import { giveConsent, SCAN_SUBJECTS, type ScanConsent } from '../src/lib/scanConsent';
 import { hasSupabaseConfig } from '../src/lib/supabase';
 import { uploadErrorMessage } from '../src/lib/upload';
 import type { Leg } from '../src/lib/upload';
@@ -23,11 +26,12 @@ import { colors, radius, spacing } from '../src/theme/tokens';
  * so react-native stays out of that module's node-test import graph. Platform
  * exposes OS and version; a precise device model needs a native module we have
  * not added yet, so it is left null for now. */
-function readCaptureEnv(): CaptureMetaEnv {
+function readCaptureEnv(consent: ScanConsent | null): CaptureMetaEnv {
   return {
     platform: Platform.OS,
     osVersion: String(Platform.Version ?? ''),
     deviceModel: null,
+    consent,
   };
 }
 
@@ -39,11 +43,20 @@ function readCaptureEnv(): CaptureMetaEnv {
 export default function CaptureScreen() {
   const router = useRouter();
   const resume = parseResume(useLocalSearchParams());
+  const [consent, setConsent] = useState<ScanConsent | null>(null);
+  // Read when a leg is saved: the flow keeps the options it was mounted with.
+  const answered = useRef(consent);
+  answered.current = consent;
   const { state, start, retryUpload, nextLeg, choosePhotoMode } = useCaptureFlow({
     pair: true,
     resume,
-    captureEnv: readCaptureEnv,
+    captureEnv: () => readCaptureEnv(answered.current),
   });
+  // One tap from the first leg to the second, not a screen in between.
+  const startNextLeg = () => {
+    nextLeg();
+    start();
+  };
   const session = state.session;
   const pairComplete = session != null && isSessionComplete(session);
 
@@ -75,18 +88,20 @@ export default function CaptureScreen() {
   switch (state.phase) {
     case 'unsupported':
       return (
-        <Screen
-          footer={
-            <Button variant="outline" onPress={router.back}>
-              Back
-            </Button>
-          }
-        >
+        <Screen head={<Back />}>
           <UnavailableNotice reason={state.unavailableReason} />
         </Screen>
       );
     case 'ready':
-      return <ReadySection state={state} onStart={start} onChoosePhotoMode={choosePhotoMode} />;
+      return (
+        <ReadySection
+          state={state}
+          consent={consent}
+          onConsent={setConsent}
+          onStart={start}
+          onChoosePhotoMode={choosePhotoMode}
+        />
+      );
     case 'capturing':
       return <CapturingSection state={state} />;
     case 'reconstructing':
@@ -95,7 +110,7 @@ export default function CaptureScreen() {
     case 'uploading':
       return <UploadingSection state={state} />;
     case 'uploaded':
-      return <UploadedSection state={state} pairComplete={pairComplete} onNextLeg={nextLeg} />;
+      return <UploadedSection state={state} pairComplete={pairComplete} onNextLeg={startNextLeg} />;
     case 'upload_failed':
       return <UploadFailedSection state={state} onRetry={retryUpload} onRescan={start} />;
     case 'failed':
@@ -155,46 +170,46 @@ const PHOTO_TARGET: Record<PhotoCaptureMode, string> = {
   helper: 'Done unlocks once the ring is almost full.',
 };
 
+/** The LiDAR scan. Read before the camera opens, so it says the whole job once. */
+const SCAN_TIPS = [
+  'Bare leg: sock off, shorts on or trousers above the knee.',
+  'Foot flat on the floor. Keep the leg still.',
+  'Point the phone at the shin and move slowly from one side to the other.',
+];
+
+function Back() {
+  return (
+    <View style={styles.back}>
+      <BackButton />
+    </View>
+  );
+}
+
 function ReadySection({
   state,
+  consent,
+  onConsent,
   onStart,
   onChoosePhotoMode,
 }: {
   state: CaptureFlowState;
+  consent: ScanConsent | null;
+  onConsent: (consent: ScanConsent | null) => void;
   onStart: () => void;
   onChoosePhotoMode: (mode: PhotoCaptureMode | null) => void;
 }) {
-  const { mode, photoMode } = state;
-
-  if (mode === 'photos' && photoMode === null) {
-    return (
-      <Screen
-        footer={
-          <>
-            <Button onPress={() => onChoosePhotoMode('solo')}>No, I am on my own</Button>
-            <Button variant="outline" onPress={() => onChoosePhotoMode('helper')}>
-              Yes, someone is helping
-            </Button>
-          </>
-        }
-      >
-        <LegHeader state={state} />
-        <Heading level="h2">Is someone helping you?</Heading>
-        <View style={{ height: spacing.md }} />
-        <Body color={colors.textSecondary}>
-          On your own, you cover the front and sides from a chair. A helper can walk all the way
-          around.
-        </Body>
-      </Screen>
-    );
-  }
+  const { mode, photoMode, session, leg } = state;
+  const asked = consent !== null;
 
   if (mode === 'photos' && photoMode !== null) {
     return (
       <Screen
+        head={<Back />}
         footer={
           <>
-            <Button onPress={() => onStart()}>Start</Button>
+            <Button disabled={!asked} onPress={onStart}>
+              Start
+            </Button>
             <Button
               variant="text"
               onPress={() => onChoosePhotoMode(photoMode === 'helper' ? 'solo' : 'helper')}
@@ -206,16 +221,7 @@ function ReadySection({
       >
         <LegHeader state={state} />
         <Heading level="h2">{PHOTO_TITLE[photoMode]}</Heading>
-        <View style={styles.steps}>
-          {PHOTO_STEPS[photoMode].map((step, i) => (
-            <View key={step} style={styles.step}>
-              <Body variant="bodyStrong" color={colors.action} style={styles.stepNum}>
-                {i + 1}
-              </Body>
-              <Body style={styles.stepText}>{step}</Body>
-            </View>
-          ))}
-        </View>
+        <Steps steps={PHOTO_STEPS[photoMode]} />
         <Body color={colors.textSecondary}>
           {photoMode === 'solo'
             ? 'Shorts on or trousers rolled above the knee, and good light.'
@@ -226,16 +232,86 @@ function ReadySection({
     );
   }
 
+  const photos = mode === 'photos';
+  const first = session === null || session.legs[0] === leg;
+  const both = (session?.legs.length ?? 1) > 1;
   return (
-    <Screen footer={<Button onPress={() => onStart()}>Start</Button>}>
-      <LegHeader state={state} />
-      <Heading level="h2">Move slowly across the shin</Heading>
-      <View style={{ height: spacing.md }} />
-      <Body color={colors.textSecondary}>
-        Point the phone at the shin, tap Start, then go from one side to the other. Keep the leg
-        still.
-      </Body>
+    <Screen
+      head={<Back />}
+      footer={
+        photos ? (
+          <>
+            <Button disabled={!asked} onPress={() => onChoosePhotoMode('solo')}>
+              I am on my own
+            </Button>
+            <Button variant="outline" disabled={!asked} onPress={() => onChoosePhotoMode('helper')}>
+              Someone is helping
+            </Button>
+          </>
+        ) : (
+          <Button disabled={!asked} onPress={onStart}>
+            {`Scan ${LEG_TITLE[leg].toLowerCase()}`}
+          </Button>
+        )
+      }
+    >
+      <Heading level="display">{both && first ? 'Scan both legs' : LEG_TITLE[leg]}</Heading>
+      {both && first && (
+        <Body color={colors.textSecondary} style={styles.under}>
+          Left first, then right. You can do it on your own.
+        </Body>
+      )}
+      <Steps steps={photos ? PHOTO_TIPS : SCAN_TIPS} />
+      {consent === null && (
+        <ListGroup
+          title="Whose legs are they?"
+          footnote="Under 18? A parent or guardian answers this and stays for the scan."
+        >
+          {SCAN_SUBJECTS.map((subject) => (
+            <ListRow
+              key={subject.id}
+              label={subject.label}
+              detail={subject.detail}
+              icon={null}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: false }}
+              onPress={() => onConsent(giveConsent(subject.id, new Date()))}
+            />
+          ))}
+        </ListGroup>
+      )}
+      {asked && (
+        <ListGroup>
+          <ListRow
+            label="Whose legs"
+            value={SCAN_SUBJECTS.find((s) => s.id === consent.subject)?.label}
+            icon="edit-2"
+            accessibilityHint="Change whose legs you are scanning"
+            onPress={() => onConsent(null)}
+          />
+        </ListGroup>
+      )}
     </Screen>
+  );
+}
+
+const PHOTO_TIPS = [
+  'Shorts on or trousers rolled above the knee, and good light.',
+  'On your own, sit on a chair for five photos. A helper can walk all the way around.',
+];
+
+function Steps({ steps }: { steps: readonly string[] }) {
+  return (
+    <View style={styles.steps}>
+      {steps.map((step, i) => (
+        <View key={step} style={styles.step}>
+          <Heading level="h3" color={colors.action} style={styles.stepNum}>
+            {i + 1}
+          </Heading>
+          <Body style={styles.stepText}>{step}</Body>
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -307,9 +383,9 @@ function UploadedSection({
 }) {
   if (!pairComplete) {
     return (
-      <Screen footer={<Button onPress={onNextLeg}>Continue</Button>}>
+      <Screen footer={<Button onPress={onNextLeg}>Scan right leg</Button>}>
         <LegHeader state={state} title={`${LEG_TITLE[state.leg]} done`} />
-        <Heading level="h2">Now the other leg</Heading>
+        <Heading level="h2">Now the right one, the same way</Heading>
         <OfflineLegNote state={state} />
       </Screen>
     );
@@ -447,7 +523,9 @@ const styles = StyleSheet.create({
   spinner: { alignSelf: 'flex-start' },
   offline: { marginTop: spacing.md },
   code: { marginTop: spacing.md },
-  steps: { marginTop: spacing.md, marginBottom: spacing.lg, gap: spacing.md },
+  back: { marginBottom: spacing.lg },
+  under: { marginTop: spacing.sm },
+  steps: { marginTop: spacing.lg, marginBottom: spacing.xl, gap: spacing.md },
   step: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.md },
   stepNum: { width: spacing.lg },
   stepText: { flex: 1 },

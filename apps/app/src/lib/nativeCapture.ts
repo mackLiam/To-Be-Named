@@ -1,7 +1,7 @@
 /**
  * App-facing capture availability check.
  *
- * Combines three layers into one answer for screens (capture-info.tsx and the
+ * Combines three layers into one answer for screens (capture.tsx and the
  * scan tab) to consume:
  *   1. Platform policy - isCaptureSupported (src/lib/capture.ts): iOS-only.
  *   2. Native truth - the module's isSupported(): ObjectCaptureSession +

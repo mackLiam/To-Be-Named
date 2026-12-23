@@ -5,6 +5,7 @@
  * for is chosen once for the whole cart.
  */
 
+import type { OrderStatus } from '@forms/shared';
 import { MAX_CHECKOUT_ITEMS } from '@forms/shared/checkout';
 import {
   orderColors,
@@ -176,6 +177,20 @@ export function lineProblem(line: CartItem, product: CartProduct | undefined): L
     return 'gone';
   }
   return orderColors(product.colorOptions, line.colors) ? null : 'color';
+}
+
+/** The cart with an earlier order's guard added in its colors, or null when it cannot be
+ * bought again. A color no longer offered stays, so the cart asks for another. */
+export function orderAgain(
+  cart: Cart,
+  order: { productId: string | null; status: OrderStatus; colors: readonly OrderColor[] },
+  products: readonly CartProduct[],
+): Cart | null {
+  const placed = order.status !== 'pending_payment' && order.status !== 'cancelled';
+  const product = products.find((candidate) => candidate.id === order.productId);
+  if (!placed || !product?.purchasable) return null;
+  const picks = Object.fromEntries(order.colors.map(({ part, color }) => [part, color]));
+  return addToCart(cart, product.id, picks);
 }
 
 /** The chosen colors that are still offered, for display. */

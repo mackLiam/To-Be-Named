@@ -38,6 +38,7 @@ import { cartStore } from '../src/lib/cartStore';
 import { checkoutErrorMessage, formatMoney } from '../src/lib/checkout';
 import {
   formatSessionDate,
+  isOldScan,
   LEG_LABEL,
   orderableLegs,
   sessionLegs,
@@ -183,9 +184,7 @@ export default function CartScreen() {
       {step === 'checking' && <Button busy>Checking your payment</Button>}
       {step === 'unavailable' && <Button disabled>Continue to payment</Button>}
       {step === 'measuring' && <Button disabled>Your scan is being measured</Button>}
-      {step === 'scan' && (
-        <Button onPress={() => router.push('/capture-info')}>Scan your legs</Button>
-      )}
+      {step === 'scan' && <Button onPress={() => router.push('/capture')}>Scan your legs</Button>}
       {step === 'account' && (
         <Button onPress={() => router.navigate('/profile')}>Save your scans to order</Button>
       )}
@@ -207,6 +206,14 @@ export default function CartScreen() {
         loading={step === 'loading'}
         locked={locked}
       />
+      {chosen && isOldScan(chosen.createdAt) && (
+        <View style={styles.old}>
+          <Body variant="bodySmall" color={colors.textSecondary}>
+            This scan is over 6 months old. If your legs have grown, scan them again.
+          </Body>
+          <TextButton onPress={() => router.push('/capture')}>Scan again</TextButton>
+        </View>
+      )}
       <View style={styles.total}>
         <View style={styles.totalRow} accessible>
           <Body color={colors.textSecondary}>
@@ -356,6 +363,7 @@ const styles = StyleSheet.create({
     borderLeftColor: colors.border,
     ...Platform.select({ web: { position: 'sticky', top: spacing.lg } as unknown as ViewStyle }),
   },
+  old: { alignItems: 'flex-start', marginBottom: spacing.md },
   total: {
     paddingTop: spacing.md,
     borderTopWidth: 1,

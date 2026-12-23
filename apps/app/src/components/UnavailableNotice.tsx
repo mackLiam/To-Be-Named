@@ -26,7 +26,6 @@ const COPY: Record<Exclude<CaptureUnavailableReason, 'ok'>, { title: string; lin
   },
 };
 
-/** Shared by capture-info and capture so an unsupported device reads the same everywhere. */
 export function UnavailableNotice({ reason }: { reason: CaptureUnavailableReason | null }) {
   const copy = COPY[reason === 'platform' || reason === 'module' ? reason : 'device'];
   return (

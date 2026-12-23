@@ -11,6 +11,7 @@ import {
   lineColors,
   lineProblem,
   mergeLines,
+  orderAgain,
   parseCart,
   recolor,
   removeLine,
@@ -294,5 +295,25 @@ describe('settleCart', () => {
   it('settlePaid clears a cart that was paid for whole', () => {
     const cart = cartOf(['a', RED, 1]);
     expect(settlePaid({ ...cart, paying: { orderId: 'o', items: [paid] } }).lines).toEqual([]);
+  });
+});
+
+describe('orderAgain', () => {
+  const products = [
+    { id: 'a', purchasable: true, colorOptions: [] },
+    { id: 'soon', purchasable: false, colorOptions: [] },
+  ];
+  const red = { part: 'body', part_name: 'Body', color: 'red', color_name: 'Red', hex: '#B0362C' };
+  const order = { productId: 'a', status: 'delivered', colors: [red] } as const;
+
+  it('adds the same guard in the same colors', () => {
+    expect(shape(orderAgain(EMPTY_CART, order, products)!)).toEqual([['a', RED, 1]]);
+  });
+
+  it('is not offered for a guard off sale, or an order that was never made', () => {
+    expect(orderAgain(EMPTY_CART, { ...order, productId: 'soon' }, products)).toBeNull();
+    expect(orderAgain(EMPTY_CART, { ...order, productId: null }, products)).toBeNull();
+    expect(orderAgain(EMPTY_CART, { ...order, status: 'cancelled' }, products)).toBeNull();
+    expect(orderAgain(EMPTY_CART, { ...order, status: 'pending_payment' }, products)).toBeNull();
   });
 });

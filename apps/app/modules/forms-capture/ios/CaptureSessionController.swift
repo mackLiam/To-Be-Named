@@ -121,6 +121,7 @@ final class CaptureSessionController: NSObject {
     let screen = ObjectCaptureScreen(session: session, onCancel: { [weak self] in self?.cancel() })
     let hosting = UIHostingController(rootView: screen)
     hosting.modalPresentationStyle = .fullScreen
+    hosting.modalTransitionStyle = .crossDissolve
     self.hostingController = hosting
     // A slow circle has no touches, so the phone would dim and lock mid-scan.
     previousIdleTimerDisabled = UIApplication.shared.isIdleTimerDisabled

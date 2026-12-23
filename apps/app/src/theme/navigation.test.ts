@@ -1,28 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { AA_NORMAL_TEXT, contrastRatio } from './contrast';
-import {
-  stackHeader,
-  TAB_BAR_CONTENT_HEIGHT,
-  TAB_ICON_SIZE,
-  tabBarLabelStyle,
-  tabBarStyle,
-} from './navigation';
+import { TAB_BAR_CONTENT_HEIGHT, TAB_ICON_SIZE, tabBarLabelStyle, tabBarStyle } from './navigation';
 import { colors, sizing } from './tokens';
-
-describe('stackHeader', () => {
-  it('sets brand fonts on the title and back label so no system font ships', () => {
-    expect(stackHeader.headerTitleStyle.fontFamily).toContain('Outfit');
-    expect(stackHeader.headerBackTitleStyle.fontFamily).toContain('Manrope');
-  });
-
-  it('sits on the field with primary-text tint', () => {
-    expect(stackHeader.headerStyle.backgroundColor).toBe(colors.background);
-    expect(contrastRatio(stackHeader.headerTintColor, colors.background)).toBeGreaterThanOrEqual(
-      AA_NORMAL_TEXT,
-    );
-  });
-});
 
 describe('tabBarStyle', () => {
   it('adds the bottom safe-area inset to the content height', () => {

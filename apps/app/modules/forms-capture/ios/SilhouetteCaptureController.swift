@@ -162,6 +162,7 @@ final class SilhouetteCaptureController: UIViewController, ARSessionDelegate {
     masksDir = sessionDir.appendingPathComponent("masks", isDirectory: true)
     super.init(nibName: nil, bundle: nil)
     modalPresentationStyle = .fullScreen
+    modalTransitionStyle = .crossDissolve
     isModalInPresentation = true
   }
 

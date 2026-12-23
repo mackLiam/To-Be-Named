@@ -4,7 +4,7 @@ import { sessionStatus, type ScanSession } from './library';
 export interface HomeState {
   headline: string;
   line?: string;
-  action: { label: string; to: 'capture' | 'scan' } | null;
+  action: { label: string; to: 'capture' | 'scan' | 'shop' } | null;
 }
 
 const FIRST: HomeState = {
@@ -23,7 +23,7 @@ function fromScan(session: ScanSession): HomeState {
     case 'processing':
       return { headline: 'Measuring your legs', action: { label: 'View scan', to: 'scan' } };
     case 'ready':
-      return { headline: 'Your scan is ready', action: { label: 'See your guards', to: 'scan' } };
+      return { headline: 'Your scan is ready', action: { label: 'Pick your guards', to: 'shop' } };
     case 'one_leg':
       return { headline: 'One leg done', action: { label: 'Scan the other leg', to: 'capture' } };
     case 'needs_rescan':

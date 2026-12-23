@@ -12,6 +12,8 @@ import {
   orderableLegs,
   toFailedStep,
   groupScanSessions,
+  isOldScan,
+  legsDiffer,
   latestLegModels,
   latestMeasurements,
   legsToRescan,
@@ -261,5 +263,25 @@ describe('scanning one leg again', () => {
   it('never lets a failed row hide one that worked', () => {
     const late = { ...failed, createdAt: '2026-09-03T10:00:00.000Z' };
     expect(first(groupScanSessions([redo, late])).right?.id).toBe('r2');
+  });
+});
+
+describe('isOldScan', () => {
+  it('turns old after about half a year', () => {
+    const now = Date.parse('2026-12-23T00:00:00Z');
+    expect(isOldScan('2026-07-01T00:00:00Z', now)).toBe(false);
+    expect(isOldScan('2026-06-01T00:00:00Z', now)).toBe(true);
+  });
+});
+
+describe('legsDiffer', () => {
+  const leg = (size: number) =>
+    ({ Leg_Length: 340, S3_OW: size, S3_OD: size, S1_OW: 70, S1_OD: 80 }) as Measurements;
+
+  it('questions a pair only when one leg is clearly off', () => {
+    expect(legsDiffer(leg(100), leg(108))).toBe(false);
+    expect(legsDiffer(leg(100), leg(116))).toBe(true);
+    expect(legsDiffer(leg(116), leg(100))).toBe(true);
+    expect(legsDiffer(leg(100), undefined)).toBe(false);
   });
 });

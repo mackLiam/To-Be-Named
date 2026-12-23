@@ -22,7 +22,7 @@ describe('homeState', () => {
   it.each([
     ['no scan yet', undefined, 'Start a scan', 'capture'],
     ['measuring', session('ready', 'processing'), 'View scan', 'scan'],
-    ['a measured pair', session('ready', 'ready'), 'See your guards', 'scan'],
+    ['a measured pair', session('ready', 'ready'), 'Pick your guards', 'shop'],
     ['one measured leg', session('ready', null), 'Scan the other leg', 'capture'],
     ['a failed leg', session('ready', 'failed'), 'Scan again', 'capture'],
   ] as const)('offers one action for %s', (_name, newest, label, to) => {
@@ -32,6 +32,6 @@ describe('homeState', () => {
   it('never offers a scan where scanning is impossible', () => {
     expect(homeState(undefined, false).action).toBeNull();
     expect(homeState(session('ready', 'failed'), false).action).toBeNull();
-    expect(homeState(session('ready', 'ready'), false).action?.to).toBe('scan');
+    expect(homeState(session('ready', 'ready'), false).action?.to).toBe('shop');
   });
 });

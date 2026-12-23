@@ -206,6 +206,22 @@ export function formatMm(value: number): string {
 }
 
 /** "28 Aug 2026". Fixed locale so the library reads the same on every device. */
+/** More than this between two legs of one person is more likely a bad scan. */
+const LEGS_DIFFER = 0.12;
+
+/** Whether a pair's sizes are too far apart to believe without a second look. */
+export function legsDiffer(left: Measurements | undefined, right: Measurements | undefined) {
+  if (!left || !right) return false;
+  const sizes = (m: Measurements) => [m.Leg_Length, m.S3_OW + m.S3_OD, m.S1_OW + m.S1_OD];
+  const other = sizes(right);
+  return sizes(left).some((a, i) => Math.abs(a - other[i]!) / Math.min(a, other[i]!) > LEGS_DIFFER);
+}
+
+/** Old enough that a growing leg no longer matches it: about half a year. */
+export function isOldScan(createdAt: string, now = Date.now()): boolean {
+  return now - Date.parse(createdAt) > 182 * 24 * 60 * 60 * 1000;
+}
+
 export function formatSessionDate(iso: string): string {
   return new Date(iso).toLocaleDateString('en-GB', {
     day: 'numeric',

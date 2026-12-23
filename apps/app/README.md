@@ -126,7 +126,8 @@ the empty states.
 app/                Expo Router routes (file-based)
   _layout.tsx        Root layout: font loading, splash hold, stack shell
   (tabs)/            Scan, Library, Shop, Orders, Profile
-  capture-info.tsx   Capture entry-point stub (modal)
+  capture.tsx        The scan: one start screen, then the camera
+  help.tsx, document/[id].tsx   Help and the legal pages (text in @forms/shared/documents)
 src/
   theme/             Design tokens (colors, radius, spacing, type) + contrast checks
   lib/               capture.ts (platform gating), api.ts (data stubs), supabase.ts
