@@ -13,6 +13,12 @@ import { transitionOrder } from './shop-writes';
  * Stripe's cumulative total from the webhook (orders.stripe_refunded_cents).
  * Never their sum: the Stripe total already contains the admin refunds.
  *
+ * Orders bought together share one payment (0030, checkout_size above 1). Their
+ * refunds always name an amount and carry the order id as metadata, because a
+ * refund without an amount returns the whole payment and Stripe reports refunds
+ * per payment. record_order_refund stamps refunded_at for them once the ledger
+ * covers the order.
+ *
  * TODO(liam): when a refund (full or partial) is offered at all. Delivered
  * orders are refunded in the Stripe dashboard only, as before; the webhook
  * still records the amount.
@@ -117,12 +123,13 @@ export interface StripeRefund {
   id: string;
   status: string | null;
   amount: number;
+  metadata?: Record<string, string> | null;
 }
 
 export interface RefundStripe {
   refunds: {
     create(
-      params: { payment_intent: string; amount?: number },
+      params: { payment_intent: string; amount?: number; metadata?: Record<string, string> },
       options: { idempotencyKey: string },
     ): Promise<StripeRefund>;
     list(params: {
@@ -149,6 +156,8 @@ export const REFUND_MESSAGES = {
     'Stripe made the refund, but this panel did not record it. Submitting a refund again records it from Stripe first and sends no new refund.',
   reconcileFailed:
     'Stripe has a refund on this payment that could not be recorded here, so no new refund was sent. Use the Stripe dashboard.',
+  sharedRefund:
+    'This order was paid together with others, and that payment has a refund made in Stripe that names no order. No new refund was sent. Use the Stripe dashboard.',
   notCancelled:
     'Refund issued, but the order was not cancelled. Cancel it from the status buttons.',
 } as const;
@@ -180,6 +189,7 @@ export type RefundResult =
   { error: string; refund?: undefined } | { error: null; refund: IssuedRefund };
 
 interface OrderForRefund extends RefundableOrder, RefundAmounts {
+  checkout_size: number;
   products: { currency: string } | { currency: string }[] | null;
 }
 
@@ -199,7 +209,7 @@ export async function refundOrder(
   const { data: order, error: readError } = await client
     .from('orders')
     .select(
-      'status, stripe_payment_intent, refunded_at, amount_cents, stripe_refunded_cents, products(currency)',
+      'status, stripe_payment_intent, refunded_at, amount_cents, stripe_refunded_cents, checkout_size, products(currency)',
     )
     .eq('id', id)
     .maybeSingle();
@@ -210,6 +220,7 @@ export async function refundOrder(
     return { error: REFUND_MESSAGES.orderNotFound };
   }
   const row = order as unknown as OrderForRefund;
+  const shared = row.checkout_size > 1;
   if (!canRefund(row)) {
     return { error: REFUND_MESSAGES.notRefundable };
   }
@@ -243,7 +254,29 @@ export async function refundOrder(
   if (listed.has_more) {
     return { error: REFUND_MESSAGES.tooMany };
   }
-  const missing = unrecordedRefunds(listed.data, ledger);
+  let missing = unrecordedRefunds(listed.data, ledger);
+  if (shared && missing.length > 0) {
+    // Most of these belong to the other orders of the payment.
+    const { data: claimed, error: claimedError } = await client
+      .from('order_refunds')
+      .select('stripe_refund_id')
+      .in(
+        'stripe_refund_id',
+        missing.map((r) => r.id),
+      )
+      .limit(missing.length);
+    if (claimedError) {
+      throw claimedError;
+    }
+    const theirs = new Set(
+      (claimed ?? []).map((r: { stripe_refund_id: string }) => r.stripe_refund_id),
+    );
+    missing = missing.filter((r) => !theirs.has(r.id));
+    if (missing.some((r) => !r.metadata?.order_id && !NOT_REFUNDED.includes(r.status ?? ''))) {
+      return { error: REFUND_MESSAGES.sharedRefund };
+    }
+    missing = missing.filter((r) => r.metadata?.order_id === id);
+  }
   for (const lost of missing) {
     const lostSeq = nextRefundSeq(ledger);
     if (lostSeq === null) {
@@ -295,10 +328,13 @@ export async function refundOrder(
   let refund: StripeRefund;
   try {
     refund = await stripe.refunds.create(
-      kind === 'full'
-        ? { payment_intent: row.stripe_payment_intent! }
-        : { payment_intent: row.stripe_payment_intent!, amount: amountCents! },
-      { idempotencyKey: refundIdempotencyKey(id, kind, seq) },
+      {
+        payment_intent: row.stripe_payment_intent!,
+        ...(shared || kind === 'partial' ? { amount: amountCents ?? remaining } : {}),
+        ...(shared ? { metadata: { order_id: id } } : {}),
+      },
+      // A full refund's key is fixed only where its request never varies.
+      { idempotencyKey: refundIdempotencyKey(id, shared ? 'partial' : kind, seq) },
     );
   } catch {
     return { error: REFUND_MESSAGES.stripeFailed };

@@ -1,5 +1,8 @@
+import { randomUUID } from 'node:crypto';
+
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { OrderStatus, ScanStatus } from '@forms/shared';
+import { MAX_CHECKOUT_ITEMS } from '@forms/shared/checkout';
 import {
   colorsLabel,
   orderColors,
@@ -20,14 +23,19 @@ import { isUuid } from './shop';
  * dependency-injected (same shape as stl.ts) so every branch is unit tested
  * with fakes; app/api/checkout/route.ts only wires the real clients.
  *
+ * A request is one guard or pair, or a cart of up to MAX_CHECKOUT_ITEMS. Each
+ * becomes its own order; they share one Checkout Session (0030).
+ *
  * Trust: the caller supplies ids only (colors included). Ownership, leg, scan
  * readiness, product state, the colors on offer and the price are all re-derived here from the database via
  * the SERVICE ROLE store, never taken from the request.
  */
 
-export const MAX_CHECKOUT_BODY_BYTES = 4096;
-// Bounds abandoned checkouts per user (each one holds a Stripe session).
-export const PENDING_ORDER_CAP = 5;
+// A full cart, each item with a color for every part (colors.ts limits).
+export const MAX_CHECKOUT_BODY_BYTES = 8192;
+// Bounds abandoned checkouts per user (each one holds a Stripe session). A cart
+// counts once, however many orders are in it.
+export const PENDING_CHECKOUT_CAP = 5;
 export const PENDING_WINDOW_MS = 24 * 60 * 60 * 1000;
 // Stripe's floor for expires_at is 30 minutes after creation; the extra
 // minute absorbs clock skew between this server and Stripe.
@@ -74,7 +82,7 @@ function fail(code: CheckoutErrorCode): CheckoutResult {
 // Pure pieces.
 // ---------------------------------------------------------------------------
 
-export interface CheckoutRequest {
+export interface CheckoutItem {
   product_id: string;
   scan_id_left: string | null;
   scan_id_right: string | null;
@@ -99,18 +107,28 @@ function optionalUuid(value: unknown): string | null | undefined {
   return typeof value === 'string' && isUuid(value) ? value.toLowerCase() : undefined;
 }
 
-/** Null when the body is not a valid checkout request. */
-export function parseCheckoutBody(raw: string): CheckoutRequest | null {
+/** Null when the body is not a valid checkout request: one item, or `{ items }`. */
+export function parseCheckoutBody(raw: string): CheckoutItem[] | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {
     return null;
   }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+  const list =
+    typeof parsed === 'object' && parsed !== null && 'items' in parsed ? parsed.items : [parsed];
+  if (!Array.isArray(list) || list.length < 1 || list.length > MAX_CHECKOUT_ITEMS) {
     return null;
   }
-  const body = parsed as Record<string, unknown>;
+  const items = list.map(parseItem);
+  return items.every((item) => item !== null) ? items : null;
+}
+
+function parseItem(value: unknown): CheckoutItem | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return null;
+  }
+  const body = value as Record<string, unknown>;
   const productId = optionalUuid(body.product_id);
   const left = optionalUuid(body.scan_id_left);
   const right = optionalUuid(body.scan_id_right);
@@ -238,6 +256,7 @@ export interface CheckoutScan {
 }
 
 export interface NewOrder {
+  id: string;
   user_id: string;
   product_id: string;
   scan_id_left: string | null;
@@ -246,6 +265,8 @@ export interface NewOrder {
   amount_cents: number;
   /** Snapshot of the picks (0027); null when the product offers no colors. */
   colors: OrderColor[] | null;
+  /** Orders in this payment, this one included (0030). */
+  checkout_size: number;
 }
 
 /** The database access checkout needs; production impl below, fakes in tests. */
@@ -256,10 +277,12 @@ export interface CheckoutStore {
   getScans(ids: string[]): Promise<CheckoutScan[]>;
   /** Of `ids`, the scans that have at least one validated measurements row. */
   validatedScanIds(ids: string[]): Promise<string[]>;
+  /** Unpaid checkouts, not orders: a cart counts once. */
   countPendingSince(userId: string, sinceIso: string): Promise<number>;
-  insertOrder(order: NewOrder): Promise<string>;
-  setCheckoutSession(orderId: string, sessionId: string): Promise<void>;
-  deleteOrder(orderId: string): Promise<void>;
+  /** All or none, like the two below. */
+  insertOrders(orders: NewOrder[]): Promise<void>;
+  setCheckoutSession(orderIds: string[], sessionId: string): Promise<void>;
+  deleteOrders(orderIds: string[]): Promise<void>;
 }
 
 export interface CheckoutStripe {
@@ -294,6 +317,7 @@ export interface CheckoutDeps {
   getStore(): CheckoutStore;
   getStripe(): CheckoutStripe;
   now?: () => Date;
+  newId?: () => string;
 }
 
 const PENDING: OrderStatus = 'pending_payment';
@@ -321,8 +345,8 @@ export async function handleCheckout(deps: CheckoutDeps): Promise<CheckoutResult
     return fail('account_required');
   }
 
-  const request = parseCheckoutBody(deps.rawBody);
-  if (!request) {
+  const items = parseCheckoutBody(deps.rawBody);
+  if (!items) {
     return fail('invalid_request');
   }
 
@@ -333,27 +357,41 @@ export async function handleCheckout(deps: CheckoutDeps): Promise<CheckoutResult
   if (await store.hasDeletionRequest(user.id)) {
     return fail('account_deleting');
   }
-  const product = await store.getProduct(request.product_id);
-  // Archived, coming soon, paused, or no custom fit: refused here because the
-  // service role sees every product, whatever the shop lists.
-  if (!product || !isPurchasable(product)) {
-    return fail('product_unavailable');
+
+  const productIds = [...new Set(items.map((item) => item.product_id))];
+  const products = await Promise.all(productIds.map((id) => store.getProduct(id)));
+  const lines: (CheckoutLine & { colors: OrderColor[] })[] = [];
+  for (const item of items) {
+    const product = products[productIds.indexOf(item.product_id)];
+    // Archived, coming soon, paused, or no custom fit: refused here because the
+    // service role sees every product, whatever the shop lists.
+    if (!product || !isPurchasable(product)) {
+      return fail('product_unavailable');
+    }
+    // Refused rather than defaulted: a color can be withdrawn while the app is
+    // open, and nobody should pay for one they did not choose.
+    const colors = orderColors(toColorOptions(product.color_options), item.colors);
+    if (!colors) {
+      return fail('color_unavailable');
+    }
+    const legs = [item.scan_id_left, item.scan_id_right].filter((id) => id !== null).length;
+    lines.push({
+      orderId: (deps.newId ?? randomUUID)(),
+      product,
+      colors,
+      price: priceOrder(product, legs),
+    });
   }
-  // Refused rather than defaulted: a color can be withdrawn while the app is
-  // open, and nobody should pay for one they did not choose.
-  const colors = orderColors(toColorOptions(product.color_options), request.colors);
-  if (!colors) {
-    return fail('color_unavailable');
+  // Stripe takes one currency per payment.
+  if (new Set(lines.map((line) => line.product.currency)).size > 1) {
+    return fail('invalid_request');
   }
 
-  const wanted: { id: string; leg: 'L' | 'R' }[] = [];
-  if (request.scan_id_left) {
-    wanted.push({ id: request.scan_id_left, leg: 'L' });
-  }
-  if (request.scan_id_right) {
-    wanted.push({ id: request.scan_id_right, leg: 'R' });
-  }
-  const ids = wanted.map((w) => w.id);
+  const wanted = items.flatMap((item) => [
+    ...(item.scan_id_left ? [{ id: item.scan_id_left, leg: 'L' }] : []),
+    ...(item.scan_id_right ? [{ id: item.scan_id_right, leg: 'R' }] : []),
+  ]);
+  const ids = [...new Set(wanted.map((w) => w.id))];
   const [scans, validated] = await Promise.all([store.getScans(ids), store.validatedScanIds(ids)]);
   // One code for every reason (including "not yours") so the response never
   // confirms that someone else's scan id exists.
@@ -379,89 +417,98 @@ export async function handleCheckout(deps: CheckoutDeps): Promise<CheckoutResult
     user.id,
     new Date(now.getTime() - PENDING_WINDOW_MS).toISOString(),
   );
-  if (pending >= PENDING_ORDER_CAP) {
+  if (pending >= PENDING_CHECKOUT_CAP) {
     return fail('too_many_pending');
   }
 
-  const price = priceOrder(product, wanted.length);
-  const orderId = await store.insertOrder({
-    user_id: user.id,
-    product_id: product.id,
-    scan_id_left: request.scan_id_left,
-    scan_id_right: request.scan_id_right,
-    status: PENDING,
-    amount_cents: price.amount_cents,
-    colors: colors.length > 0 ? colors : null,
-  });
+  const orderIds = lines.map((line) => line.orderId);
+  await store.insertOrders(
+    lines.map((line, i) => ({
+      id: line.orderId,
+      user_id: user.id,
+      product_id: line.product.id,
+      scan_id_left: items[i]!.scan_id_left,
+      scan_id_right: items[i]!.scan_id_right,
+      status: PENDING,
+      amount_cents: line.price.amount_cents,
+      colors: line.colors.length > 0 ? line.colors : null,
+      checkout_size: lines.length,
+    })),
+  );
 
   let session: { id: string; url: string | null };
   try {
-    session = await deps.getStripe().checkout.sessions.create(
-      buildSessionParams({
-        orderId,
-        product,
-        colors,
-        price,
-        email: user.email,
-        config: deps.config,
-        gates,
-        now,
-      }),
-      { idempotencyKey: `checkout-${orderId}` },
-    );
+    session = await deps
+      .getStripe()
+      .checkout.sessions.create(
+        buildSessionParams({ lines, email: user.email, config: deps.config, gates, now }),
+        { idempotencyKey: `checkout-${orderIds[0]}` },
+      );
   } catch {
-    // No session reached the customer, so the order is dropped rather than
-    // left pending with no way to pay it (and counting against the cap).
-    await store.deleteOrder(orderId).catch(() => undefined);
+    // No session reached the customer, so the orders are dropped rather than
+    // left pending with no way to pay them (and counting against the cap).
+    await store.deleteOrders(orderIds).catch(() => undefined);
     return fail('stripe_error');
   }
   if (!session.url) {
-    await store.deleteOrder(orderId).catch(() => undefined);
+    await store.deleteOrders(orderIds).catch(() => undefined);
     return fail('stripe_error');
   }
 
   try {
-    await store.setCheckoutSession(orderId, session.id);
+    await store.setCheckoutSession(orderIds, session.id);
   } catch {
-    // Without the session id the webhook cannot find this order, so the URL
-    // is withheld: nobody can pay a session the order does not know about.
-    await store.deleteOrder(orderId).catch(() => undefined);
+    // Without the session id the webhook cannot find these orders, so the URL
+    // is withheld: nobody can pay a session the orders do not know about.
+    await store.deleteOrders(orderIds).catch(() => undefined);
     return fail('internal_error');
   }
 
-  return { status: 200, body: { url: session.url, order_id: orderId } };
+  return { status: 200, body: { url: session.url, order_id: orderIds[0]! } };
 }
 
-export function buildSessionParams(input: {
+/** One order as a line of the Stripe page. */
+export interface CheckoutLine {
   orderId: string;
   product: CheckoutProduct;
   colors?: readonly OrderColor[];
   price: OrderPrice;
+}
+
+export function buildSessionParams(input: {
+  /** At least one, all in the same currency. */
+  lines: readonly CheckoutLine[];
   email: string | null;
   config: CheckoutConfig;
   gates?: CheckoutGates;
   now: Date;
 }): Stripe.Checkout.SessionCreateParams {
-  const { orderId, product, price, email, config, now } = input;
+  const { lines, email, config, now } = input;
+  // The payment is named after its first order.
+  const orderId = lines[0]!.orderId;
   const gates = input.gates ?? CHECKOUT_GATES_OFF;
-  const description = colorsLabel(input.colors);
   return {
     mode: 'payment',
     // Cards only (wallets such as Apple Pay are cards): delayed methods would
     // complete the session unpaid and need an async failure path we lack.
     allowed_payment_method_types: ['card'],
-    line_items: [
-      {
+    line_items: lines.map(({ product, colors, price }) => {
+      const description = colorsLabel(colors);
+      return {
         price_data: {
           currency: product.currency,
           unit_amount: price.unit_amount_cents,
           product_data: { name: product.name, ...(description ? { description } : {}) },
         },
         quantity: price.quantity,
-      },
-    ],
+      };
+    }),
     client_reference_id: orderId,
-    metadata: { order_id: orderId },
+    // Six ids fit Stripe's 500 character limit on a value.
+    metadata:
+      lines.length > 1
+        ? { order_ids: lines.map((line) => line.orderId).join(',') }
+        : { order_id: orderId },
     ...(email ? { customer_email: email } : {}),
     shipping_address_collection: {
       allowed_countries:
@@ -533,38 +580,36 @@ export function supabaseCheckoutStore(client: SupabaseClient): CheckoutStore {
       return rows.map((row) => row.scan_id);
     },
     async countPendingSince(userId, sinceIso) {
-      const { count, error } = await client
-        .from('orders')
-        .select('id', { count: 'exact', head: true })
-        .eq('user_id', userId)
-        .eq('status', PENDING)
-        .gte('created_at', sinceIso);
-      if (error) {
-        throw error;
-      }
-      return count ?? 0;
+      const rows = (check(
+        await client
+          .from('orders')
+          .select('id, stripe_checkout_session_id')
+          .eq('user_id', userId)
+          .eq('status', PENDING)
+          .gte('created_at', sinceIso)
+          // Enough rows to reach the cap even if every checkout is a full cart.
+          .limit(PENDING_CHECKOUT_CAP * MAX_CHECKOUT_ITEMS),
+      ) ?? []) as { id: string; stripe_checkout_session_id: string | null }[];
+      return new Set(rows.map((row) => row.stripe_checkout_session_id ?? row.id)).size;
     },
-    async insertOrder(order) {
-      const row = check(await client.from('orders').insert(order).select('id').single()) as {
-        id: string;
-      };
-      return row.id;
+    async insertOrders(orders) {
+      check(await client.from('orders').insert(orders));
     },
-    async setCheckoutSession(orderId, sessionId) {
+    async setCheckoutSession(orderIds, sessionId) {
       check(
         await client
           .from('orders')
           .update({ stripe_checkout_session_id: sessionId })
-          .eq('id', orderId),
+          .in('id', orderIds),
       );
     },
-    async deleteOrder(orderId) {
+    async deleteOrders(orderIds) {
       // Only an unpaid order that never got a session may be removed.
       check(
         await client
           .from('orders')
           .delete()
-          .eq('id', orderId)
+          .in('id', orderIds)
           .eq('status', PENDING)
           .is('stripe_checkout_session_id', null),
       );

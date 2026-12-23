@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { MAX_CHECKOUT_ITEMS } from '@forms/shared/checkout';
 import { BRAND_NAME } from '@forms/shared/brand';
 
 import { formatMoney } from './shop';
@@ -73,19 +74,29 @@ function reference(orderId: string): string {
 
 const CLOSING = 'Replies to this email reach our support team.';
 
+/** One payment, for one order or for several bought together. */
 export function orderConfirmedEmail(o: {
-  orderId: string;
-  productName: string;
+  orders: readonly { orderId: string; productName: string }[];
   amountCents: number;
   currency: string;
 }): { subject: string; text: string } {
-  const ref = reference(o.orderId);
+  const ref = o.orders.map((order) => reference(order.orderId)).join(', ');
+  const several = o.orders.length > 1;
+  const names = o.orders.map((order) => order.productName);
+  const bought = [...new Set(names)]
+    .map((name) => {
+      const count = names.filter((other) => other === name).length;
+      return count > 1 ? `${count} x ${name}` : name;
+    })
+    .join(', ');
   return {
-    subject: `${BRAND_NAME} order ${ref} confirmed`,
+    subject: `${BRAND_NAME} ${several ? 'orders' : 'order'} ${ref} confirmed`,
     text: [
-      `Thanks for your order. We have received your payment of ${formatMoney(o.amountCents, o.currency)} for ${o.productName}.`,
-      `Your order reference is ${ref}.`,
-      'We will email you again when it ships.',
+      `Thanks for your order. We have received your payment of ${formatMoney(o.amountCents, o.currency)} for ${bought}.`,
+      several ? `Your order references are ${ref}.` : `Your order reference is ${ref}.`,
+      several
+        ? 'We will email you again as each one ships.'
+        : 'We will email you again when it ships.',
       CLOSING,
     ].join('\n\n'),
   };
@@ -146,7 +157,7 @@ export async function notifyOrderShipped(
   }
 }
 
-/** Confirmation for an order the paid webhook just applied, found by its
+/** One confirmation for everything the paid webhook just applied, found by the
  * Checkout Session id. Never throws, like notifyOrderShipped. */
 export async function notifyOrderConfirmed(
   client: SupabaseClient,
@@ -154,27 +165,36 @@ export async function notifyOrderConfirmed(
   deps: EmailDeps,
 ): Promise<EmailResult> {
   try {
-    const { data: order, error } = await client
+    const { data, error } = await client
       .from('orders')
-      .select('id, user_id, amount_cents, products(name, currency)')
+      .select('id, user_id, status, amount_cents, products(name, currency)')
       .eq('stripe_checkout_session_id', sessionId)
-      .maybeSingle();
-    if (error || !order || order.amount_cents == null) {
+      .order('id')
+      .limit(MAX_CHECKOUT_ITEMS);
+    // One cancelled while the customer was paying is refunded, not confirmed.
+    const orders = (data ?? []).filter((order) => order.status !== 'cancelled');
+    if (error || orders.length === 0 || orders.some((order) => order.amount_cents == null)) {
       return { sent: false, reason: 'lookup_failed' };
     }
-    const { data: user, error: userError } = await client.auth.admin.getUserById(order.user_id);
+    const { data: user, error: userError } = await client.auth.admin.getUserById(
+      orders[0]!.user_id,
+    );
     const to = user?.user?.email;
     if (userError || !to) {
       return { sent: false, reason: 'lookup_failed' };
     }
-    const joined = order.products as
-      { name: string; currency: string } | { name: string; currency: string }[] | null;
-    const product = Array.isArray(joined) ? joined[0] : joined;
+    const products = orders.map((order) => {
+      const joined = order.products as
+        { name: string; currency: string } | { name: string; currency: string }[] | null;
+      return Array.isArray(joined) ? joined[0] : joined;
+    });
     const { subject, text } = orderConfirmedEmail({
-      orderId: order.id,
-      productName: product?.name ?? 'order',
-      amountCents: order.amount_cents,
-      currency: product?.currency ?? 'usd',
+      orders: orders.map((order, i) => ({
+        orderId: order.id,
+        productName: products[i]?.name ?? 'order',
+      })),
+      amountCents: orders.reduce((sum, order) => sum + order.amount_cents, 0),
+      currency: products[0]?.currency ?? 'usd',
     });
     return await sendEmail(deps, { to, subject, text });
   } catch {

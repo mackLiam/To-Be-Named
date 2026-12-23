@@ -56,6 +56,7 @@ export const ADMIN_ERRORS = {
   refund_reconcile_failed: REFUND_MESSAGES.reconcileFailed,
   refund_stripe_failed: REFUND_MESSAGES.stripeFailed,
   refund_not_recorded: REFUND_MESSAGES.notRecorded,
+  refund_shared: REFUND_MESSAGES.sharedRefund,
   refund_not_cancelled: REFUND_MESSAGES.notCancelled,
   refund_failed: 'The refund did not go through. Check the Stripe dashboard before trying again.',
 

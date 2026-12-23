@@ -18,6 +18,10 @@
       "types": "./dist/colors.d.ts",
       "default": "./dist/colors.js"
     },
+    "./checkout": {
+      "types": "./dist/checkout.d.ts",
+      "default": "./dist/checkout.js"
+    },
     "./guardDesign": {
       "types": "./dist/guardDesign.d.ts",
       "default": "./dist/guardDesign.js"

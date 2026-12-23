@@ -1,8 +1,9 @@
+import { MAX_CHECKOUT_ITEMS } from '@forms/shared/checkout';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   MAX_CHECKOUT_BODY_BYTES,
-  PENDING_ORDER_CAP,
+  PENDING_CHECKOUT_CAP,
   SESSION_TTL_SECONDS,
   bearerToken,
   buildSessionParams,
@@ -12,6 +13,7 @@ import {
   preflightHeaders,
   priceOrder,
   readCappedText,
+  supabaseCheckoutStore,
   type CheckoutConfig,
   type CheckoutDeps,
   type CheckoutProduct,
@@ -35,6 +37,9 @@ const PRODUCT = '00000000-0000-4000-8000-0000000000c1';
 const LEFT = '00000000-0000-4000-8000-0000000000b1';
 const RIGHT = '00000000-0000-4000-8000-0000000000b2';
 const ORDER = '00000000-0000-4000-8000-0000000000a1';
+const ORDER2 = '00000000-0000-4000-8000-0000000000a2';
+const ORDER3 = '00000000-0000-4000-8000-0000000000a3';
+const PRODUCT2 = '00000000-0000-4000-8000-0000000000c2';
 const NOW = new Date('2026-09-30T12:00:00Z');
 
 function scan(id: string, leg: string, patch: Partial<CheckoutScan> = {}): CheckoutScan {
@@ -44,6 +49,8 @@ function scan(id: string, leg: string, patch: Partial<CheckoutScan> = {}): Check
 function setup(
   opts: {
     product?: Partial<CheckoutProduct> | null;
+    /** Other products, by id. */
+    catalog?: Record<string, Partial<CheckoutProduct>>;
     scans?: CheckoutScan[];
     validated?: string[];
     pending?: number;
@@ -65,6 +72,9 @@ function setup(
       return opts.deleting ?? false;
     },
     async getProduct(id) {
+      if (opts.catalog?.[id]) {
+        return { ...SESSION_PRODUCT, id, ...opts.catalog[id] };
+      }
       if (opts.product === null || id !== PRODUCT) {
         return null;
       }
@@ -90,18 +100,17 @@ function setup(
       log.pendingQuery.push([userId, since]);
       return opts.pending ?? 0;
     },
-    async insertOrder(order) {
-      log.inserted.push(order);
-      return ORDER;
+    async insertOrders(orders) {
+      log.inserted.push(...orders);
     },
-    async setCheckoutSession(orderId, sessionId) {
+    async setCheckoutSession(orderIds, sessionId) {
       if (opts.sessionWriteFails) {
         throw new Error('db down');
       }
-      log.sessionWrites.push([orderId, sessionId]);
+      log.sessionWrites.push(...orderIds.map((id): [string, string] => [id, sessionId]));
     },
-    async deleteOrder(orderId) {
-      log.deleted.push(orderId);
+    async deleteOrders(orderIds) {
+      log.deleted.push(...orderIds);
     },
   };
   const stripe: CheckoutStripe = {
@@ -122,6 +131,7 @@ function setup(
       ? { id: USER, email: 'kid@example.com', is_anonymous: false }
       : opts.user;
 
+  const newIds = [ORDER, ORDER2, ORDER3];
   const deps = (patch: Partial<CheckoutDeps> = {}): CheckoutDeps => ({
     authorization: 'Bearer good-token',
     rawBody: JSON.stringify({ product_id: PRODUCT, scan_id_left: LEFT, scan_id_right: RIGHT }),
@@ -130,6 +140,7 @@ function setup(
     getStore: () => store,
     getStripe: () => stripe,
     now: () => NOW,
+    newId: () => newIds.shift()!,
     ...patch,
   });
   return { deps, log };
@@ -150,10 +161,29 @@ describe('parseCheckoutBody', () => {
   const ok = { product_id: PRODUCT, scan_id_left: LEFT, scan_id_right: null };
 
   it('accepts one or two distinct scans', () => {
-    expect(parseCheckoutBody(JSON.stringify(ok))).toEqual({ ...ok, colors: {} });
+    expect(parseCheckoutBody(JSON.stringify(ok))).toEqual([{ ...ok, colors: {} }]);
     expect(
       parseCheckoutBody(JSON.stringify({ product_id: PRODUCT, scan_id_right: RIGHT })),
-    ).toEqual({ product_id: PRODUCT, scan_id_left: null, scan_id_right: RIGHT, colors: {} });
+    ).toEqual([{ product_id: PRODUCT, scan_id_left: null, scan_id_right: RIGHT, colors: {} }]);
+  });
+
+  it('accepts a cart, repeats included', () => {
+    const items = [ok, ok, { ...ok, scan_id_right: RIGHT }];
+    expect(parseCheckoutBody(JSON.stringify({ items }))).toEqual(
+      items.map((item) => ({ ...item, colors: {} })),
+    );
+    const full = Array.from({ length: MAX_CHECKOUT_ITEMS }, () => ok);
+    expect(parseCheckoutBody(JSON.stringify({ items: full }))).toHaveLength(MAX_CHECKOUT_ITEMS);
+  });
+
+  it.each([
+    ['an empty cart', { items: [] }],
+    ['more than fit in one payment', { items: Array(MAX_CHECKOUT_ITEMS + 1).fill(ok) }],
+    ['a cart that is not a list', { items: ok }],
+    ['one bad item among good ones', { items: [ok, { ...ok, product_id: 'x' }] }],
+    ['nested carts', { items: [{ items: [ok] }] }],
+  ])('rejects %s', (_label, body) => {
+    expect(parseCheckoutBody(JSON.stringify(body))).toBeNull();
   });
 
   it.each([
@@ -209,7 +239,12 @@ describe('readCappedText', () => {
   });
 
   it('returns null for a body over the cap', async () => {
-    expect(await readCappedText(stream('x'.repeat(MAX_CHECKOUT_BODY_BYTES + 1)), 4096)).toBeNull();
+    expect(
+      await readCappedText(
+        stream('x'.repeat(MAX_CHECKOUT_BODY_BYTES + 1)),
+        MAX_CHECKOUT_BODY_BYTES,
+      ),
+    ).toBeNull();
   });
 });
 
@@ -275,9 +310,7 @@ const BASELINE_PARAMS = {
 describe('buildSessionParams, all gates off', () => {
   it('produces exactly the pre-gate params', () => {
     const params = buildSessionParams({
-      orderId: ORDER,
-      product: SESSION_PRODUCT,
-      price: priceOrder(SESSION_PRODUCT, 2),
+      lines: [{ orderId: ORDER, product: SESSION_PRODUCT, price: priceOrder(SESSION_PRODUCT, 2) }],
       email: 'kid@example.com',
       config: SESSION_CONFIG,
       now: NOW,
@@ -288,9 +321,7 @@ describe('buildSessionParams, all gates off', () => {
 
   it('is the same when the off gates are passed explicitly', () => {
     const params = buildSessionParams({
-      orderId: ORDER,
-      product: SESSION_PRODUCT,
-      price: priceOrder(SESSION_PRODUCT, 2),
+      lines: [{ orderId: ORDER, product: SESSION_PRODUCT, price: priceOrder(SESSION_PRODUCT, 2) }],
       email: 'kid@example.com',
       config: { ...SESSION_CONFIG, gates: CHECKOUT_GATES_OFF },
       gates: CHECKOUT_GATES_OFF,
@@ -303,9 +334,7 @@ describe('buildSessionParams, all gates off', () => {
 describe('buildSessionParams gates', () => {
   const build = (gates: Partial<CheckoutGates>) =>
     buildSessionParams({
-      orderId: ORDER,
-      product: SESSION_PRODUCT,
-      price: priceOrder(SESSION_PRODUCT, 2),
+      lines: [{ orderId: ORDER, product: SESSION_PRODUCT, price: priceOrder(SESSION_PRODUCT, 2) }],
       email: 'kid@example.com',
       config: SESSION_CONFIG,
       gates: { ...CHECKOUT_GATES_OFF, ...gates },
@@ -358,9 +387,7 @@ describe('buildSessionParams gates', () => {
 
   it('uses the configured shipping countries for address collection', () => {
     const params = buildSessionParams({
-      orderId: ORDER,
-      product: SESSION_PRODUCT,
-      price: priceOrder(SESSION_PRODUCT, 1),
+      lines: [{ orderId: ORDER, product: SESSION_PRODUCT, price: priceOrder(SESSION_PRODUCT, 1) }],
       email: null,
       config: { ...SESSION_CONFIG, shippingCountries: ['GB'] },
       gates: { ...CHECKOUT_GATES_OFF, shippingRateIds: ['shr_uk'] },
@@ -456,6 +483,8 @@ describe('handleCheckout', () => {
     });
     expect(log.inserted).toEqual([
       {
+        id: ORDER,
+        checkout_size: 1,
         user_id: USER,
         product_id: PRODUCT,
         scan_id_left: LEFT,
@@ -610,14 +639,14 @@ describe('handleCheckout', () => {
   });
 
   it('429s at the pending-order cap and allows one below it', async () => {
-    const capped = setup({ pending: PENDING_ORDER_CAP });
+    const capped = setup({ pending: PENDING_CHECKOUT_CAP });
     expect(await handleCheckout(capped.deps())).toEqual({
       status: 429,
       body: { error: 'too_many_pending' },
     });
     expect(capped.log.inserted).toEqual([]);
 
-    const under = setup({ pending: PENDING_ORDER_CAP - 1 });
+    const under = setup({ pending: PENDING_CHECKOUT_CAP - 1 });
     expect((await handleCheckout(under.deps())).status).toBe(200);
   });
 
@@ -635,6 +664,100 @@ describe('handleCheckout', () => {
     expect(result).toEqual({ status: 500, body: { error: 'internal_error' } });
     expect(JSON.stringify(result)).not.toContain('checkout.stripe.com');
     expect(log.deleted).toEqual([ORDER]);
+  });
+});
+
+describe('handleCheckout with a cart', () => {
+  const pair = { scan_id_left: LEFT, scan_id_right: RIGHT };
+  const cart = JSON.stringify({
+    items: [
+      { product_id: PRODUCT, ...pair },
+      { product_id: PRODUCT2, ...pair },
+      { product_id: PRODUCT, scan_id_left: LEFT },
+    ],
+  });
+  const catalog = { [PRODUCT2]: { name: 'Shield', base_price_cents: 5000 } };
+
+  it('makes one order per guard and one payment for all of them', async () => {
+    const { deps, log } = setup({ catalog });
+    expect(await handleCheckout(deps({ rawBody: cart }))).toEqual({
+      status: 200,
+      body: { url: 'https://checkout.stripe.com/c/pay/cs_test_1', order_id: ORDER },
+    });
+    expect(
+      log.inserted.map((o) => [
+        o.id,
+        o.product_id,
+        o.scan_id_right,
+        o.amount_cents,
+        o.checkout_size,
+      ]),
+    ).toEqual([
+      [ORDER, PRODUCT, RIGHT, 17800, 3],
+      [ORDER2, PRODUCT2, RIGHT, 10000, 3],
+      [ORDER3, PRODUCT, null, 8900, 3],
+    ]);
+    expect(log.stripeCalls).toHaveLength(1);
+    const line = (name: string, unit_amount: number, quantity: number) => ({
+      price_data: { currency: 'usd', unit_amount, product_data: { name } },
+      quantity,
+    });
+    expect(log.stripeCalls[0]!.params).toEqual({
+      ...BASELINE_PARAMS,
+      line_items: [
+        line('Custom Shin Guard', 8900, 2),
+        line('Shield', 5000, 2),
+        line('Custom Shin Guard', 8900, 1),
+      ],
+      metadata: { order_ids: [ORDER, ORDER2, ORDER3].join(',') },
+    });
+    expect(log.sessionWrites).toEqual([ORDER, ORDER2, ORDER3].map((id) => [id, 'cs_test_1']));
+  });
+
+  it.each([
+    ['a guard that is not on sale', { availability: 'coming_soon' }, 'product_unavailable', 409],
+    ['a second currency', { currency: 'eur' }, 'invalid_request', 400],
+  ])('refuses the whole cart over %s', async (_label, patch, error, status) => {
+    const { deps, log } = setup({ catalog: { [PRODUCT2]: patch } });
+    expect(await handleCheckout(deps({ rawBody: cart }))).toEqual({ status, body: { error } });
+    expect(log.inserted).toEqual([]);
+    expect(log.stripeCalls).toEqual([]);
+  });
+
+  it('refuses a cart where one guard is for a scan that is not theirs', async () => {
+    const { deps, log } = setup({
+      catalog,
+      scans: [scan(LEFT, 'L'), scan(RIGHT, 'R', { user_id: OTHER })],
+    });
+    expect((await handleCheckout(deps({ rawBody: cart }))).body).toEqual({
+      error: 'scan_not_orderable',
+    });
+    expect(log.inserted).toEqual([]);
+  });
+
+  it('removes every order when Stripe fails', async () => {
+    const { deps, log } = setup({ catalog, stripeFails: true });
+    expect((await handleCheckout(deps({ rawBody: cart }))).status).toBe(502);
+    expect(log.deleted).toEqual([ORDER, ORDER2, ORDER3]);
+  });
+});
+
+describe('supabaseCheckoutStore', () => {
+  it('counts a cart as one unpaid checkout', async () => {
+    const rows = [
+      { id: 'a', stripe_checkout_session_id: 'cs_1' },
+      { id: 'b', stripe_checkout_session_id: 'cs_1' },
+      { id: 'c', stripe_checkout_session_id: 'cs_2' },
+      { id: 'd', stripe_checkout_session_id: null },
+    ];
+    const query: Record<string, unknown> = {
+      then: (resolve: (r: unknown) => void) => resolve({ data: rows, error: null }),
+    };
+    for (const op of ['select', 'eq', 'gte', 'limit']) {
+      query[op] = () => query;
+    }
+    const store = supabaseCheckoutStore({ from: () => query } as never);
+    expect(await store.countPendingSince(USER, NOW.toISOString())).toBe(3);
   });
 });
 

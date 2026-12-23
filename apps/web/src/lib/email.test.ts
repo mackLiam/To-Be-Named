@@ -73,8 +73,7 @@ describe('sendEmail', () => {
 describe('templates', () => {
   it('confirmed email uses the uppercased 8 char reference and money format', () => {
     const { subject, text } = orderConfirmedEmail({
-      orderId: 'abcdef12-3456-7890-abcd-ef1234567890',
-      productName: 'Pro Guard',
+      orders: [{ orderId: 'abcdef12-3456-7890-abcd-ef1234567890', productName: 'Pro Guard' }],
       amountCents: 12900,
       currency: 'usd',
     });
@@ -82,6 +81,21 @@ describe('templates', () => {
     expect(text).toContain('$129.00');
     expect(text).toContain('Pro Guard');
     expect(text).toContain('reach our support team');
+  });
+
+  it('confirms a cart in one email', () => {
+    const { subject, text } = orderConfirmedEmail({
+      orders: [
+        { orderId: 'aaaaaaaa-1', productName: 'Pro Guard' },
+        { orderId: 'bbbbbbbb-1', productName: 'Shield' },
+        { orderId: 'cccccccc-1', productName: 'Pro Guard' },
+      ],
+      amountCents: 40000,
+      currency: 'usd',
+    });
+    expect(subject).toContain('orders AAAAAAAA, BBBBBBBB, CCCCCCCC confirmed');
+    expect(text).toContain('$400.00 for 2 x Pro Guard, Shield.');
+    expect(text).toContain('as each one ships');
   });
 
   it('shipped email includes carrier and number', () => {
@@ -170,8 +184,9 @@ describe('notifyOrderShipped', () => {
 });
 
 describe('notifyOrderConfirmed', () => {
-  function client(order: unknown, user: unknown) {
-    const eq = vi.fn(() => ({ maybeSingle: async () => ({ data: order, error: null }) }));
+  function client(orders: unknown[], user: unknown) {
+    const limit = async () => ({ data: orders, error: null });
+    const eq = vi.fn(() => ({ order: () => ({ limit }) }));
     return {
       eq,
       c: {
@@ -183,13 +198,14 @@ describe('notifyOrderConfirmed', () => {
   const order = {
     id: 'abcdef12-0000',
     user_id: 'u1',
+    status: 'paid',
     amount_cents: 17800,
     products: { name: 'Club Guard', currency: 'usd' },
   };
 
   it('finds the order by session id and emails the charged amount', async () => {
     const d = deps();
-    const { c, eq } = client(order, { data: { user: { email: 'c@example.test' } }, error: null });
+    const { c, eq } = client([order], { data: { user: { email: 'c@example.test' } }, error: null });
     expect(await notifyOrderConfirmed(c, 'cs_1', d)).toEqual({ sent: true });
     expect(eq).toHaveBeenCalledWith('stripe_checkout_session_id', 'cs_1');
     const body = JSON.parse(firstCall(d)[1].body);
@@ -198,9 +214,22 @@ describe('notifyOrderConfirmed', () => {
     expect(body.subject).toContain('ABCDEF12');
   });
 
+  it('adds up a cart, leaving out an order that was cancelled meanwhile', async () => {
+    const d = deps();
+    const { c } = client(
+      [order, { ...order, id: 'bbbbbbbb-1' }, { ...order, id: 'cccccccc-1', status: 'cancelled' }],
+      { data: { user: { email: 'c@example.test' } }, error: null },
+    );
+    expect(await notifyOrderConfirmed(c, 'cs_1', d)).toEqual({ sent: true });
+    const body = JSON.parse(firstCall(d)[1].body);
+    expect(body.text).toContain('$356.00 for 2 x Club Guard');
+    expect(body.text).not.toContain('CCCCCCCC');
+    expect(d.fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('lookup_failed when the order has no amount or is missing', async () => {
     const user = { data: { user: { email: 'c@example.test' } }, error: null };
-    for (const o of [null, { ...order, amount_cents: null }]) {
+    for (const o of [[], [{ ...order, amount_cents: null }]]) {
       expect(await notifyOrderConfirmed(client(o, user).c, 'cs_1', deps())).toEqual({
         sent: false,
         reason: 'lookup_failed',

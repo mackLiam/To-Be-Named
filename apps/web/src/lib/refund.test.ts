@@ -29,7 +29,16 @@ function fakeClient(results: Record<string, Result[]>, rpcResults: Record<string
       const entry = { table, ops: [] as [string, unknown[]][] };
       calls.push(entry);
       const builder: Record<string, unknown> = {};
-      for (const op of ['select', 'insert', 'update', 'eq', 'order', 'limit', 'maybeSingle']) {
+      for (const op of [
+        'select',
+        'insert',
+        'update',
+        'eq',
+        'in',
+        'order',
+        'limit',
+        'maybeSingle',
+      ]) {
         builder[op] = (...args: unknown[]) => {
           entry.ops.push([op, args]);
           return builder;
@@ -79,6 +88,7 @@ const row = (status: string, patch: Record<string, unknown> = {}): Result => ({
     refunded_at: null,
     amount_cents: 17800,
     stripe_refunded_cents: null,
+    checkout_size: 1,
     products: { currency: 'usd' },
     ...patch,
   },
@@ -431,6 +441,78 @@ describe('refundOrder: failures', () => {
       message: 'ledger down',
     });
     expect(create).not.toHaveBeenCalled();
+  });
+});
+
+describe('refundOrder: an order paid together with others', () => {
+  const SIBLING = '00000000-0000-4000-8000-0000000000a2';
+  const shared = (status = 'shipped') => row(status, { checkout_size: 3 });
+  const tagged = (id: string, amount: number, order_id: string): StripeRefund => ({
+    id,
+    status: 'succeeded',
+    amount,
+    metadata: { order_id },
+  });
+
+  it('refunds only its own share, never the whole payment', async () => {
+    const { client, rpcCalls } = fakeClient({
+      orders: [shared()],
+      order_refunds: [ledger([L(1, 2000)])],
+    });
+    const { stripe, create } = fakeStripe({ listed: [listedOf(L(1, 2000))] });
+    expect(await refundOrder(client, stripe, 'a', ORDER)).toMatchObject({
+      error: null,
+      refund: { amountCents: 15800, kind: 'full' },
+    });
+    expect(create).toHaveBeenCalledWith(
+      { payment_intent: 'pi_123', amount: 15800, metadata: { order_id: ORDER } },
+      { idempotencyKey: `refund-${ORDER}-2` },
+    );
+    expect(rpcCalls[0]![1]).toMatchObject({ p_seq: 2, p_kind: 'full', p_amount_cents: 15800 });
+  });
+
+  it('leaves the refunds of the other orders alone', async () => {
+    const { client, rpcCalls } = fakeClient({
+      orders: [shared()],
+      order_refunds: [ledger(), { data: [{ stripe_refund_id: 're_theirs' }], error: null }],
+    });
+    const { stripe, create } = fakeStripe({
+      // One recorded on the other order, one it lost.
+      listed: [tagged('re_theirs', 900, SIBLING), tagged('re_theirs_lost', 700, SIBLING)],
+    });
+    expect((await refundOrder(client, stripe, 'a', ORDER, 500)).error).toBeNull();
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(rpcCalls.map(([, args]) => args.p_stripe_refund_id)).toEqual(['re_1']);
+  });
+
+  it('records its own lost refunds, oldest first, before sending anything', async () => {
+    const { client, rpcCalls } = fakeClient({
+      orders: [shared()],
+      order_refunds: [ledger(), ledger()],
+    });
+    const { stripe, create } = fakeStripe({
+      listed: [tagged('re_new', 900, ORDER), tagged('re_old', 700, ORDER)],
+    });
+    expect((await refundOrder(client, stripe, 'a', ORDER, 500)).error).toBe(
+      REFUND_MESSAGES.reconciled,
+    );
+    expect(rpcCalls.map(([, args]) => args.p_stripe_refund_id)).toEqual(['re_old', 're_new']);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('stops at a dashboard refund that could belong to any of them', async () => {
+    const { client, rpcCalls } = fakeClient({
+      orders: [shared()],
+      order_refunds: [ledger(), ledger()],
+    });
+    const { stripe, create } = fakeStripe({
+      listed: [{ id: 're_dash', status: 'succeeded', amount: 900 }],
+    });
+    expect((await refundOrder(client, stripe, 'a', ORDER, 500)).error).toBe(
+      REFUND_MESSAGES.sharedRefund,
+    );
+    expect(create).not.toHaveBeenCalled();
+    expect(rpcCalls).toEqual([]);
   });
 });
 
