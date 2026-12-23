@@ -153,8 +153,13 @@ class Recorder:
 
 @pytest.fixture
 def fakes(monkeypatch: pytest.MonkeyPatch):
-    def install(depth_fail: str | None = None, silhouette_fail: str | None = None):
+    def install(
+        depth_fail: str | None = None,
+        silhouette_fail: str | None = None,
+        shin_fail: str | None = "SHIN reason. Please scan again.",
+    ):
         depth, silhouette = Recorder(depth_fail), Recorder(silhouette_fail)
+        monkeypatch.setattr(handler_module, "reconstruct_shin", Recorder(shin_fail).depth)
         monkeypatch.setattr(handler_module, "reconstruct_depth", depth.depth)
         monkeypatch.setattr(
             handler_module,
@@ -250,12 +255,20 @@ def test_depth_failure_falls_back_to_the_silhouette(fakes) -> None:
     assert artifacts["depth_fallback_reason"] == "Keep the leg still. Please scan again."
 
 
-def test_both_failing_raises_the_depth_reason(fakes) -> None:
+def test_a_moving_leg_is_tracked_before_outlines_are_tried(fakes) -> None:
+    _, silhouette = fakes(depth_fail="Keep the leg still. Please scan again.", shin_fail=None)
+    _, artifacts = _run(v3_doc(lidar=True, depth=True))
+    assert silhouette.calls == []
+    assert artifacts["method_used"] == "shin_tracking"
+    assert artifacts["depth_fallback_reason"] == "Keep the leg still. Please scan again."
+
+
+def test_all_failing_raises_the_tracking_reason(fakes) -> None:
     fakes(depth_fail="DEPTH reason. Please scan again.", silhouette_fail="SILHOUETTE reason.")
     ctx = Ctx(FakeStore(), _sweep_storage(v3_doc(lidar=True, depth=True)))
-    with pytest.raises(ReconstructionQualityError, match="^DEPTH reason") as exc:
+    with pytest.raises(ReconstructionQualityError, match="^SHIN reason") as exc:
         handle_reconstructing(Job(), ctx, SWEEP_ON)
-    assert "SILHOUETTE" in str(exc.value.__cause__)
+    assert "DEPTH" in str(exc.value.__cause__)
     assert ctx.store.advanced == [] and ctx.store.mesh_paths == {}
 
 

@@ -46,6 +46,7 @@ from forms_pipeline.reconstruct.depth import METHOD as METHOD_DEPTH
 from forms_pipeline.reconstruct.depth import MIN_FRAMES as DEPTH_MIN_FRAMES
 from forms_pipeline.reconstruct.depth import DepthFrame, DepthResult, reconstruct_depth
 from forms_pipeline.reconstruct.segment import meters_to_mm, segment_leg
+from forms_pipeline.reconstruct.shin import METHOD_SHIN, reconstruct_shin
 from forms_pipeline.reconstruct.silhouette import (
     MASK_THRESHOLD,
     SilhouetteResult,
@@ -460,11 +461,20 @@ def _handle_sweep(
             )
             extra: dict[str, Any] = {"method_used": METHOD_DEPTH}
         except ReconstructionQualityError as depth_error:
+            # An extended leg that moves (someone scanning their own) is what the depth
+            # path rejects and shin tracking follows; outlines are the last resort.
             try:
-                result = reconstruct_silhouette(views, floor_y=bundle.floor_y)
-            except ReconstructionQualityError as silhouette_error:
-                raise depth_error from silhouette_error
-            extra = {"method_used": METHOD_SILHOUETTE, "depth_fallback_reason": str(depth_error)}
+                result = reconstruct_shin(
+                    frames, bundle.floor_y, anchor_world=np.array(capture.anchor_world)
+                )
+                used = METHOD_SHIN
+            except ReconstructionQualityError as shin_error:
+                try:
+                    result = reconstruct_silhouette(views, floor_y=bundle.floor_y)
+                except ReconstructionQualityError:
+                    raise shin_error from depth_error
+                used = METHOD_SILHOUETTE
+            extra = {"method_used": used, "depth_fallback_reason": str(depth_error)}
     else:
         result = reconstruct_silhouette(views, floor_y=bundle.floor_y)
         extra = {"method_used": METHOD_SILHOUETTE}
