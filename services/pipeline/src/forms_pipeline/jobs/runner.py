@@ -591,6 +591,7 @@ class PostgresJobStore:
                 values (%s, %s, %s, %s, %s, %s)
                 on conflict (scan_id, extraction_version)
                 do update set "values" = excluded."values", validated = excluded.validated,
+                    schema_version = excluded.schema_version,
                     source = excluded.source, created_at = now()
                 """,
                 (

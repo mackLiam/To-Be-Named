@@ -21,6 +21,8 @@ from forms_pipeline.contract import SCHEMA_VERSION
 from forms_pipeline.shape.errors import EstimatorError, PriorError
 from forms_pipeline.shape.model import COMPONENTS, GRID_T, IDX_L, N_STATE, K, idx_d, idx_w
 
+# 1.2.0 only lowered two limits: a prior built for 1.1.0 means the same thing.
+PRIOR_SCHEMA_VERSIONS = {"1.1.0", SCHEMA_VERSION}
 PRIOR_FORMAT = "forms.leg-prior"
 PRIOR_FORMAT_VERSION = 1
 COVARIANCE_KIND = "level_plus_kronecker_v1"
@@ -222,7 +224,10 @@ def parse_prior(data: Any) -> Prior:
     )
     pv = data["prior_version"]
     _require(isinstance(pv, str) and bool(_SEMVER.fullmatch(pv)), "prior_version")
-    _require(data["schema_version"] == SCHEMA_VERSION, "prior_schema_version")
+    _require(
+        data["schema_version"] in PRIOR_SCHEMA_VERSIONS,
+        "prior_schema_version",
+    )
     _require(isinstance(data["provisional"], bool), "prior_malformed")
     _require(isinstance(data["provenance"], str), "prior_malformed")
 

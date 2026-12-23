@@ -104,7 +104,7 @@ describe('profile', () => {
   });
 
   it('pins the schema version', () => {
-    expect(SCHEMA_VERSION).toBe('1.1.0');
+    expect(SCHEMA_VERSION).toBe('1.2.0');
   });
 });
 

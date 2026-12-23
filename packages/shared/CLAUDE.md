@@ -21,7 +21,8 @@ that needs it; promotion into shared is cheap later, demotion is churn.
 Schema 1.0.0 names were confirmed against the Onshape variable table on
 2026-07-02; 1.1.0 (2026-11-10) kept names and ranges and made the descriptions
 exact: the values are leg measurements, converted to the model's own
-crest-relative variables only in the pipeline's cad/profile.py. Treat every name and range as an external API owned jointly with
+crest-relative variables only in the pipeline's cad/profile.py. 1.2.0
+(2026-12-23) lowered the minimum of ISW and ICW to 15 mm. Treat every name and range as an external API owned jointly with
 the CAD collaborator:
 
 - Never rename, add, or remove a variable in a normal PR. A schema change is a

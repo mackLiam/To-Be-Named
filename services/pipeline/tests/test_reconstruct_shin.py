@@ -27,6 +27,7 @@ from forms_pipeline.reconstruct.shin import (
     _Edges,
     ankle_and_knee,
     ankle_from_floor,
+    knee_from_top,
     reconstruct_shin,
 )
 
@@ -115,3 +116,27 @@ def test_a_flat_foot_puts_the_ankle_at_its_share_of_the_knee_height() -> None:
 def test_the_floor_never_raises_the_ankle() -> None:
     assert ankle_from_floor(-0.33, 0.0, -0.36) == -0.33
     assert ankle_from_floor(-0.33, 0.0, None) == -0.33
+
+
+def test_a_bent_knee_is_placed_from_its_top_whatever_the_step_said() -> None:
+    # Shin front level from the floor at 0 up to a knee whose top is at 0.50.
+    s = np.arange(0.0, 0.60, 0.01)
+    front = np.where(s <= 0.49, 0.05, 0.05 - (s - 0.49))
+    edges = _Edges(s, front, np.zeros(len(s)), np.full(len(s), 0.1))
+    for step in (0.40, 0.46):
+        assert knee_from_top(edges, step, 0.0) == pytest.approx(0.854 * 0.50, abs=0.003)
+
+
+def test_a_straight_leg_keeps_the_knee_it_had() -> None:
+    s = np.arange(0.0, 0.60, 0.01)
+    edges = _Edges(s, np.full(len(s), 0.05), np.zeros(len(s)), np.full(len(s), 0.1))
+    assert knee_from_top(edges, 0.43, 0.0) == 0.43
+
+
+@pytest.mark.parametrize("bend_deg", [3, 5, 10, 25])
+def test_a_standing_leg_keeps_the_knee_it_had(bend_deg: float) -> None:
+    # The thigh leans back slowly above the knee at 0.43: no top of a bent knee.
+    s = np.arange(0.0, 0.62, 0.01)
+    front = 0.05 - np.maximum(0.0, s - 0.45) * np.tan(np.radians(bend_deg))
+    edges = _Edges(s, front, np.zeros(len(s)), np.full(len(s), 0.1))
+    assert knee_from_top(edges, 0.43, 0.0) == 0.43

@@ -423,6 +423,13 @@ from the crest, how far up, how many mm off the skin), so one design wraps any l
   `packages/shared/guard-designs/` for local seeding and sample mode. They are
   derived, 120 to 230 KB of JSON each, and are the one exception to "no meshes in
   git". `packages/shared/scripts/guard-design.mjs` makes them.
+- Three rounded designs (`oval`, `ridge`, `drop`, 2026-12-23) are our own, drawn from
+  formulas by `packages/shared/scripts/oval-designs.mjs`: an oval outline with no
+  corners, a shell over 3 mm of foam, 1 mm off the skin. They are coming soon and cannot
+  be made yet: each needs a CAD model that follows the leg (section 7a.4). Their shells
+  hold about as much plastic as the MVP guard and, by section shape alone, resist
+  bending along the shin about as well (within about 10 percent), with more thickness
+  over the bone. That is arithmetic on the shape, not a strength test: none was done.
 
 ### 7a.7 The cart
 
@@ -560,6 +567,11 @@ retrofitting features.
    path. Users can export their data in-app (`export_my_data`).
 4. **Minors:** likely under-16 users → parental-consent flow and a COPPA/GDPR-K
    review before launch. Flag for legal review; do not silently ignore.
+   Every time the scan screen opens it asks whose legs they are: my own, my child's (as the
+   parent or guardian), or an adult's who said yes. The answer, its time and the
+   version of the wording go into `capture_meta.consent` with the scan
+   (`apps/app/src/lib/scanConsent.ts`). It is a record, not a verified parental
+   consent; whether that is enough is part of the legal review.
 5. **Payments:** Stripe hosted Checkout only; PCI SAQ-A scope. Store the
    Stripe session/payment-intent ids, never card data. Checkout runs with the
    service role, so it repeats every refusal RLS would make: guests, a
@@ -703,6 +715,10 @@ code-CAD port when volume justifies it.
    single mm-to-meter conversion. The wrap fractions are provisional until a
    print made through the automated path is checked on a real leg; until
    then the automated scan-to-CAD path is not enabled for real orders.
+   **Limits (schema 1.2.0, 2026-12-23):** ISW and ICW may be 15 mm. They are half
+   widths (ISW + ICW = OW), so their old 30 mm minimum refused every ankle under
+   60 mm wide: one of eight good scans of an adult, and most children. OW and OD
+   keep 30 mm, and the guard uses only those two.
    The leg estimator (docs/ESTIMATOR-V1.md, 2026-11-11) projects to the same
    1.1.0 leg meaning; its leg model's crest is model-derived (the section's
    anterior extreme in v1), and profile.py stays the only crest-relative
@@ -740,8 +756,14 @@ code-CAD port when volume justifies it.
    points. Ten scans of one person against an approximate tape: calf from 4% under to
    12% over, now 8% under to 7% over; ankle from up to 40% over to within 13%. Without
    enough edges the joined size stays. Averaging the two legs of a pair did not come
-   closer to the tape, so each leg keeps its own measurements. Still open: length,
-   311 to 388 mm for a 343 mm leg.
+   closer to the tape, so each leg keeps its own measurements.
+
+   **How long (shin 5, 2026-12-23).** The step onto the kneecap is 3 to 5 mm high, so
+   the knee moved 60 mm between scans of one person. With the foot flat and the knee
+   bent it now comes from where the front falls away over the top of the knee, as a
+   share of its height above the floor. Eight scans of a 343 mm leg: 335 to 352 mm,
+   before 340 to 388. The share was set on those same scans, so other people's legs
+   still have to confirm it. A stretched-out leg keeps the old way (311 and 329 mm).
 
    **A leg that looks like the leg (`reconstruct/legform.py`, 2026-12-22).** The
    sections follow the points wherever the phone saw the leg and fade to a typical

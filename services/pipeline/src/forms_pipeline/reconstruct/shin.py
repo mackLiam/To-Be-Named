@@ -39,7 +39,7 @@ from forms_pipeline.reconstruct.legform import LEGFORM_VERSION, blend_rings
 from forms_pipeline.reconstruct.segment import meters_to_mm
 
 METHOD_SHIN = "shin_tracking"
-SHIN_VERSION = 4
+SHIN_VERSION = 5
 
 # Tracking cylinder about the shin's middle.
 TRACK_HALF_M = 0.20
@@ -91,6 +91,13 @@ KNEE_FALL_M = 0.012
 KNEECAP_TOP_M = 0.03
 KNEECAP_FLAT_M = 0.001
 CALF_SEARCH_M = 0.05
+# The middle of the kneecap, as a share of the way from the floor to where the front has
+# fallen KNEE_TOP_FALL_M away over a bent knee. One person's tape, eight scans.
+KNEE_OF_TOP = 0.854
+KNEE_TOP_FALL_M = 0.010
+# How far the front falls in the next 20 mm over a knee bent to sit: 13 mm or more on real
+# scans. A standing leg's thigh drifts back slower, and says nothing about the knee.
+KNEE_TOP_STEEP_M = 0.012
 MIN_COVERAGE_DEG = 130.0
 
 _LOST = "The leg moved too much to follow; rest your foot on the floor and move slowly."
@@ -370,6 +377,29 @@ def _bent_knee(s: np.ndarray, front: np.ndarray, knee: np.ndarray) -> float:
     raise d._retake(d._KNEE_OUT)
 
 
+def knee_from_top(edges: _Edges, s_knee: float, s_floor: float) -> float:
+    """The knee of a bent leg whose foot is flat, from the top of the knee.
+
+    The step onto the kneecap is 3 to 5 mm high on a real leg, so where it is read moved
+    60 mm between scans of one person. Over the top of a bent knee the front drops away by
+    centimeters, and that height above the floor repeats to within 17 mm. Unchanged when
+    no steep drop was seen: a standing leg has none."""
+    front = ndimage.median_filter(edges.front, 3, mode="nearest")
+    shin = front[(edges.s <= s_knee) & (edges.s >= s_knee - KNEE_STEP_WINDOW_M)]
+    if len(shin) == 0:
+        return s_knee
+    level = float(np.median(shin)) - KNEE_TOP_FALL_M
+    above = np.flatnonzero((edges.s > s_knee) & (front < level))
+    if len(above) == 0 or above[0] == 0:
+        return s_knee
+    i = int(above[0])
+    part = (front[i - 1] - level) / max(front[i - 1] - front[i], 1e-9)
+    top = float(edges.s[i - 1] + np.clip(part, 0.0, 1.0) * (edges.s[i] - edges.s[i - 1]))
+    if level - np.interp(top + 0.02, edges.s, front) < KNEE_TOP_STEEP_M:
+        return s_knee
+    return s_floor + KNEE_OF_TOP * (top - s_floor)
+
+
 def ankle_from_floor(s_ankle: float, s_knee: float, s_floor: float | None) -> float:
     """The ankle of a foot flat on the floor sits at a set share of the knee's height.
 
@@ -443,9 +473,9 @@ def reconstruct_shin(
     axis, ant, edges = crest_axis(points, seed, tracked.cams)
     s_ankle, s_knee = ankle_and_knee(edges)
     if floor is not None and axis.direction[1] > np.cos(np.radians(FLAT_FOOT_TILT_DEG)):
-        s_ankle = ankle_from_floor(
-            s_ankle, s_knee, float((floor - axis.origin[1]) / axis.direction[1])
-        )
+        s_floor = float((floor - axis.origin[1]) / axis.direction[1])
+        s_knee = knee_from_top(edges, s_knee, s_floor)
+        s_ankle = ankle_from_floor(s_ankle, s_knee, s_floor)
     leg_length_mm = meters_to_mm(s_knee - s_ankle)
     if not d.LEG_LENGTH_MIN_MM <= leg_length_mm <= d.LEG_LENGTH_MAX_MM:
         raise d._retake(d._KNEE_OUT)

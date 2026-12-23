@@ -79,3 +79,11 @@ def test_reports_non_numeric_value() -> None:
     payload["Leg_Length"] = "not-a-number"
     violations = validate_measurements(payload)
     assert any("Leg_Length" in v and "number" in v for v in violations)
+
+
+def test_a_half_width_may_be_half_of_the_smallest_width() -> None:
+    values = {key: 80.0 for key in MEASUREMENT_KEYS} | {"Leg_Length": 340.0}
+    slim = values | {"S1_ISW": 29.8, "S1_ICW": 15.0, "S1_OW": 44.8}
+    assert validate_measurements(slim) == []
+    assert len(validate_measurements(values | {"S1_ICW": 14.9})) == 1
+    assert len(validate_measurements(values | {"S1_OW": 29.9})) == 1
