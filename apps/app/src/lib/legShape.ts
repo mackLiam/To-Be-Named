@@ -1,3 +1,4 @@
+import { cleatOn, CLEAT_DROP_MM, type Cleat } from './cleat';
 import { tubeMesh, type Ring3, type TriangleMesh } from './legGeometry';
 
 /**
@@ -12,7 +13,11 @@ export type LegSide = 'L' | 'R';
 export interface LegMesh extends TriangleMesh {
   /** Opacity per vertex: solid, dissolving above the knee. */
   alpha: Float32Array;
-  /** Height of the sole in the leg frame, mm (negative: below the ankle). */
+  /** Grey per vertex: darker in a hollow, lighter on a ridge, so muscle and bone still
+   * read under a phone's flat light. */
+  shade: Float32Array;
+  cleat: Cleat;
+  /** Height of the studs' ends in the leg frame, mm (negative: below the ankle). */
   soleMm: number;
 }
 
@@ -22,6 +27,9 @@ const FOOT_WIDTH = 0.27;
 const FOOT_RINGS = 32;
 const HEEL_MM = 13;
 const ANKLE_BONE_MM = 5;
+/** How far the little toe ends behind the big one. */
+const TOE_SLANT = 0.13;
+const ARCH_MM = 9;
 const SOLE_EDGE_MM = 7;
 const THIGH_HEIGHT = 0.26;
 const THIGH_RINGS = 16;
@@ -45,8 +53,44 @@ function bounds(ring: Ring3) {
   };
 }
 
+const EASE_MM = 22;
+const FINER = 4;
+
+/** Carries the leg's own slope past its last measured ring, easing off, so what is
+ * drawn on does not start with a line. `d` is the distance from that ring. */
+function runOn(end: Ring3, before: Ring3, d: number, i: number): [number, number] {
+  const run = (EASE_MM * (1 - Math.exp(-d / EASE_MM))) / Math.abs(end.z - before.z);
+  const [x, y] = end.points[i]!;
+  const [bx, by] = before.points[i]!;
+  return [x + (x - bx) * run, y + (y - by) * run];
+}
+
+/** Rings between the measured ones, on a smooth curve through all of them. */
+function finer(rings: readonly Ring3[]): Ring3[] {
+  const at = (k: number) => rings[Math.min(rings.length - 1, Math.max(0, k))]!;
+  return rings.flatMap((ring, k) => {
+    if (k === rings.length - 1) return [ring];
+    return Array.from({ length: FINER }, (_, step) => {
+      if (step === 0) return ring;
+      const s = step / FINER;
+      const [a, b, c, d] = [at(k - 1), ring, at(k + 1), at(k + 2)];
+      const curve = (p: number, q: number, r: number, t: number) =>
+        q + 0.5 * s * (r - p + s * (2 * p - 5 * q + 4 * r - t + s * (3 * (q - r) + t - p)));
+      const through = (of: (r: Ring3) => readonly number[]): [number, number] => [
+        curve(of(a)[0]!, of(b)[0]!, of(c)[0]!, of(d)[0]!),
+        curve(of(a)[1]!, of(b)[1]!, of(c)[1]!, of(d)[1]!),
+      ];
+      return {
+        z: mix(b.z, c.z, s),
+        center: through((r) => r.center),
+        points: ring.points.map((_p, i) => through((r) => r.points[i]!)),
+      };
+    });
+  });
+}
+
 /** Level slices from just below the ankle to the sole, highest first. */
-function footRings(ankle: Ring3, length: number, side: LegSide): Ring3[] {
+function footRings(ankle: Ring3, above: Ring3, length: number, side: LegSide): Ring3[] {
   const { midX, halfX, back, front } = bounds(ankle);
   const n = ankle.points.length;
   const height = FOOT_HEIGHT * length;
@@ -71,8 +115,11 @@ function footRings(ankle: Ring3, length: number, side: LegSide): Ring3[] {
         half * heelToBall * Math.sign(c) * Math.abs(c) ** mix(1, 0.78, out) +
         // The big toe leads, so left and right feet are not the same foot.
         inward(side) * 0.03 * length * out * Math.max(0, v) ** 2;
-      const y = mid + ((yFront - yBack) / 2) * v;
-      const [ax, ay] = ankle.points[i]!;
+      // 0 at the big toe, 1 at the little one.
+      const across = (1 - c * inward(side)) / 2;
+      const y =
+        mid + ((yFront - yBack) / 2) * v - TOE_SLANT * length * out * unit(v) * across ** 1.6;
+      const [ax, ay] = runOn(ankle, above, height * s, i);
       const settle = smooth(s / 0.6);
       // The inner ankle bone sits higher and further forward than the outer one.
       const inner = c * inward(side) > 0;
@@ -80,13 +127,15 @@ function footRings(ankle: Ring3, length: number, side: LegSide): Ring3[] {
         ANKLE_BONE_MM *
         Math.exp(-(((s - (inner ? 0.2 : 0.27)) / 0.13) ** 2)) *
         Math.exp(-(((v - (inner ? 0.1 : -0.1)) / 0.4) ** 2));
-      return [mix(ax, x, settle) + Math.sign(c) * bone, mix(ay, y, settle)];
+      // The hollow under the inner side, between heel and ball.
+      const arch = inner ? ARCH_MM * out * Math.exp(-(((v + 0.15) / 0.35) ** 2)) : 0;
+      return [mix(ax, x, settle) + Math.sign(c) * (bone - arch), mix(ay, y, settle)];
     });
     return { z: ankle.z - height * s, center: [midX, mid], points };
   });
 }
 
-function thighRings(knee: Ring3, length: number): Ring3[] {
+function thighRings(knee: Ring3, below: Ring3, length: number): Ring3[] {
   return Array.from({ length: THIGH_RINGS }, (_, k) => {
     const s = (k + 1) / THIGH_RINGS;
     const swell = 1 + 0.16 * smooth((s - 0.25) / 0.75);
@@ -95,7 +144,8 @@ function thighRings(knee: Ring3, length: number): Ring3[] {
     return {
       z: knee.z + THIGH_HEIGHT * length * s,
       center: knee.center,
-      points: knee.points.map(([x, y]): [number, number] => {
+      points: knee.points.map((_p, i): [number, number] => {
+        const [x, y] = runOn(knee, below, THIGH_HEIGHT * length * s, i);
         const forward = (y - cy) / Math.hypot(x - cx, y - cy);
         return [cx + (x - cx) * swell, cy + (y - cy) * swell + cap * Math.max(0, forward) ** 3];
       }),
@@ -103,20 +153,53 @@ function thighRings(knee: Ring3, length: number): Ring3[] {
   });
 }
 
+const SHADE_REACH = 2; // vertices to each side
+const SHADE_PER_MM = 0.12;
+const SHADE_RANGE = [0.72, 1.12] as const;
+
+/** How far each point sits under or over the middle of its neighbors, as a grey. */
+function hollows(rings: readonly Ring3[], normals: Float32Array, count: number): Float32Array {
+  const shade = new Float32Array(count).fill(1);
+  const n = rings[0]!.points.length;
+  for (let k = SHADE_REACH; k < rings.length - SHADE_REACH; k++) {
+    for (let i = 0; i < n; i++) {
+      const [x, y] = rings[k]!.points[i]!;
+      const v = (k * n + i) * 3;
+      let sunk = 0;
+      for (const step of [-SHADE_REACH, SHADE_REACH]) {
+        const beside = rings[k]!.points[(i + step + n) % n]!;
+        sunk += (beside[0] - x) * normals[v]! + (beside[1] - y) * normals[v + 1]!;
+      }
+      // Against how round the whole section is, or every narrow part would look lit.
+      const { halfX, front, back } = bounds(rings[k]!);
+      const round =
+        ((halfX + (front - back) / 2) / 2) * (1 - Math.cos((2 * Math.PI * SHADE_REACH) / n));
+      const fade = unit((rings.length - SHADE_REACH - k) / 12); // the knee is not scanned
+      const grey = 1 - fade * SHADE_PER_MM * (sunk / 2 + round);
+      shade[k * n + i] = Math.min(SHADE_RANGE[1], Math.max(SHADE_RANGE[0], grey));
+    }
+  }
+  return shade;
+}
+
 /** The measured rings with a foot and a dissolving thigh, as one smooth skin. */
 export function wholeLeg(rings: readonly Ring3[], side: LegSide): LegMesh {
   const length = rings[rings.length - 1]!.z;
-  const foot = footRings(rings[0]!, length, side).reverse();
-  const thigh = thighRings(rings[rings.length - 1]!, length);
-  const all = [...foot, ...rings, ...thigh];
+  const measured = finer(rings);
+  const down = footRings(rings[0]!, rings[1]!, length, side);
+  const cleat = cleatOn(down);
+  const foot = down.reverse();
+  const thigh = thighRings(rings[rings.length - 1]!, rings[rings.length - 2]!, length);
+  const all = [...foot, ...measured, ...thigh];
   const mesh = tubeMesh(all);
   const n = all[0]!.points.length;
-  const solid = foot.length + rings.length;
+  const solid = foot.length + measured.length;
   const alpha = new Float32Array(mesh.positions.length / 3).fill(1);
   thigh.forEach((_, k) => {
     const s = (k + 1) / thigh.length;
     alpha.fill(1 - smooth((s - 0.2) / 0.8), (solid + k) * n, (solid + k + 1) * n);
   });
   alpha.fill(0, all.length * n + n + 1); // the cut end
-  return { ...mesh, alpha, soleMm: foot[0]!.z };
+  const shade = hollows([...foot, ...measured], mesh.normals, alpha.length);
+  return { ...mesh, alpha, shade, cleat, soleMm: foot[0]!.z - CLEAT_DROP_MM };
 }

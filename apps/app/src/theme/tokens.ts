@@ -70,6 +70,10 @@ export const colors = {
   onDarkMuted: neutral[250],
   accentOnDark: brightBrick,
   modelLeg: neutral[500],
+  /** The 3D leg and its boot: plain clay greys, so only the guard has color. */
+  clay: '#B2B2B2',
+  clayBoot: '#4A4A4C',
+  clayBootTrim: '#D8D8D8',
   /**
    * Scan/order failure states only, never decorative. A red here would read
    * as the brand (brick), so failure is a dark cool oxblood. Failure copy must

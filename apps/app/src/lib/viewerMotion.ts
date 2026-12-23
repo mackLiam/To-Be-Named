@@ -5,7 +5,7 @@ import { inward, type LegSide } from './legShape';
 /** Shared turn, on top of each leg's own restingTurn. */
 export const RESTING_YAW = 0;
 /** Looking slightly down shows the guard's top edge and the floor. */
-export const RESTING_PITCH = 0.16;
+export const RESTING_PITCH = 0.08;
 export const PITCH_RANGE = [-0.1, 0.6] as const;
 export const ZOOM_RANGE = [1, 2.2] as const;
 
@@ -123,7 +123,7 @@ export type Focus = LegSide | 'both';
 /** Each leg's own turn at rest. On its own, a three-quarter view that shows the
  * guard's curve and liner edge; as a pair, both toes point a little outward. */
 export function restingTurn(focus: Focus, side: LegSide): number {
-  return focus === 'both' ? 0.3 * inward(side) : -0.38;
+  return focus === 'both' ? 0.26 * inward(side) : -0.38;
 }
 
 const HALF_SPREAD = 0.25;
@@ -149,8 +149,8 @@ export interface Viewport {
 
 // What must stay in view, in leg lengths above the floor. The foot reaches
 // toward the camera, so it shows below the floor line it stands on.
-const PAIR_VIEW = { from: -0.2, to: 1.24, width: 1.12 };
-const LEG_VIEW = { from: -0.2, to: 1.12, width: 0.7 };
+const PAIR_VIEW = { from: -0.09, to: 1.46, width: 1.3 };
+const LEG_VIEW = { from: -0.09, to: 1.42, width: 0.85 };
 
 /** Where the camera looks and from how far, so the legs fill the clear part. */
 export function frameFor(focus: Focus, pair: boolean, port: Viewport, fovDegrees: number): Frame {

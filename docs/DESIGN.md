@@ -728,6 +728,9 @@ code-CAD port when volume justifies it.
    shin line. Typical calf muscles are drawn on the unseen back. The result is a
    second `leg_models` row per scan (`<extraction>+pair-<version>`), the newest, so
    the app shows it; the scan's own row stays. View only: measurements are not matched.
+   On the phone the scan ends at the bare legs, in clay grey with a drawn cleat over the
+   made-up foot (`apps/app/src/lib/cleat.ts`); guards are tried on and picked in the shop.
+   Nothing stands in for the legs while they are measured, and the pair appears together.
 
    **Where the front comes from (depth 2, silhouette 5, 2026-12-08;
    `reconstruct/anterior.py`).** The mean camera direction alone followed the

@@ -13,6 +13,7 @@ import {
   latestLegModels,
   latestMeasurements,
   sessionLegs,
+  sessionStatus,
   type ScanSession,
 } from '../lib/library';
 import { customerLeg, type FittedLeg } from '../lib/guardGeometry';
@@ -41,7 +42,13 @@ export interface ScanSessionDetail {
   reload: () => void;
 }
 
-/** One session for the detail screen, plus its legs' measurements. */
+/** How often a scan still being measured is looked at again. */
+const MEASURING_POLL_MS = 3000;
+const NO_ROWS: Map<string, Measurements> = new Map();
+const NO_MODELS: Map<string, unknown> = new Map();
+
+/** One session for the detail screen, plus its legs' measurements. Reloads by itself
+ * until both legs are measured. */
 export function useScanSession(key: string): ScanSessionDetail {
   const { sessions, loading, error, reload } = useScanSessions();
   const session = sessions.find((candidate) => candidate.key === key) ?? null;
@@ -89,11 +96,20 @@ export function useScanSession(key: string): ScanSessionDetail {
     };
   }, [legsKey]);
 
+  const measuring = session !== null && sessionStatus(session) === 'processing';
+  useEffect(() => {
+    if (!measuring || loading) return;
+    const timer = setTimeout(reload, MEASURING_POLL_MS);
+    return () => clearTimeout(timer);
+  }, [measuring, loading, reload]);
+
+  // Rows read before a leg turned ready are out of date: the pair is matched then.
+  const current = measured.key === legsKey;
   return {
     session,
-    measurements: measured.rows,
-    models: measured.models,
-    loading: loading || (legsKey !== '' && measured.key !== legsKey),
+    measurements: current ? measured.rows : NO_ROWS,
+    models: current ? measured.models : NO_MODELS,
+    loading: loading || (legsKey !== '' && !current),
     error: error ?? measured.error,
     reload,
   };
