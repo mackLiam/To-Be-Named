@@ -457,8 +457,8 @@ final class SweepInstructionTests: XCTestCase {
 
   func testCopyIsRelativeToTheLegAndHasNoDashes() throws {
     let lines = SweepInstruction.allCases.map(\.text) + [
-      SweepCaptureLogic.countLine(SweepCaptureLogic.progress([])),
-      SweepCaptureLogic.countLine(SweepCaptureLogic.progress(keyframes([-5, 10, 20, 35, 45, 60, 70, 85]))),
+      SweepCaptureLogic.detailLine(SweepCaptureLogic.progress([])),
+      SweepCaptureLogic.detailLine(SweepCaptureLogic.progress(keyframes([-5, 10, 20, 35, 45, 60, 70, 85]))),
     ]
     let forbidden = try NSRegularExpression(pattern: "\\b(left|right|your)\\b", options: [.caseInsensitive])
     for line in lines {

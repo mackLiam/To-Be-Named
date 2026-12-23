@@ -20,6 +20,7 @@ import { FormsCaptureNative } from './src/native';
 import type {
   CaptureResult,
   CaptureStateEvent,
+  LidarCaptureResult,
   PhotoCaptureOptions,
   PhotoCaptureResult,
   PhotoCaptureStatsEvent,
@@ -41,6 +42,7 @@ export type {
   CaptureStateEvent,
   DetailLevel,
   PhotoCaptureMode,
+  LidarCaptureResult,
   PhotoCaptureOptions,
   PhotoCaptureResult,
   PhotoCaptureStatsEvent,
@@ -94,6 +96,24 @@ export async function startCapture(): Promise<CaptureResult> {
   }
   try {
     return await FormsCaptureNative.startCapture();
+  } catch (error) {
+    throw mapNativeError(error);
+  }
+}
+
+/**
+ * Present the LiDAR shin scan and write a capture.json v3 bundle into the app
+ * sandbox. Resolves when it has enough or on Done; rejects with
+ * ERR_CAPTURE_CANCELLED on Cancel.
+ */
+export async function startLidarCapture(): Promise<LidarCaptureResult> {
+  if (!FormsCaptureNative) {
+    throw new CaptureUnavailableError(
+      'LiDAR capture is unavailable on this device (native module not linked).',
+    );
+  }
+  try {
+    return await FormsCaptureNative.startLidarCapture();
   } catch (error) {
     throw mapNativeError(error);
   }

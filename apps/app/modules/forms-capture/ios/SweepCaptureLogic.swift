@@ -511,9 +511,7 @@ enum SweepCaptureLogic {
   }
 
   /// Detail line under the instruction.
-  static func countLine(_ progress: SweepProgress) -> String {
-    progress.canFinish
-      ? "\(progress.keyframes) views. Tap Done or keep going."
-      : "\(progress.keyframes) views"
+  static func detailLine(_ progress: SweepProgress) -> String {
+    progress.canFinish ? "Tap Done or keep going." : "Done unlocks when there is enough."
   }
 }

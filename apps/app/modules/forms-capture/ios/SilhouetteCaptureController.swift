@@ -1157,9 +1157,9 @@ final class SilhouetteCaptureController: UIViewController, ARSessionDelegate {
       if lowLight && !torchOn {
         text = SilhouetteCaptureLogic.darkHint
       } else if sweep {
-        text = SweepCaptureLogic.countLine(sweepProgress)
+        text = SweepCaptureLogic.detailLine(sweepProgress)
       } else if let target {
-        text = "Photo \(captured.count + 1) of \(SilhouetteTuning.stationCount)"
+        text = "Hold still on the highlighted dot."
       } else {
         text = "Tap a dot to retake it."
       }

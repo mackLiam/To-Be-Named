@@ -90,6 +90,10 @@ describe('photo capture when the native module is absent', () => {
     );
   });
 
+  it('startLidarCapture rejects with CaptureUnavailableError', async () => {
+    await expect(capture.startLidarCapture()).rejects.toBeInstanceOf(CaptureUnavailableError);
+  });
+
   it('addSilhouetteStatsListener returns a removable no-op', () => {
     expect(() => capture.addSilhouetteStatsListener(() => {}).remove()).not.toThrow();
   });
@@ -122,6 +126,7 @@ describe('when the native module is present', () => {
     isPhotoCaptureSupported: vi.fn(async () => true),
     startPhotoCapture: vi.fn(async () => PHOTO_RESULT),
     startSilhouetteCapture: vi.fn(async () => SILHOUETTE_RESULT),
+    startLidarCapture: vi.fn(async () => ({ ...SILHOUETTE_RESULT, method: 'lidar' as const })),
     addListener: vi.fn(() => ({ remove: vi.fn() })),
     ...over,
   });
@@ -264,6 +269,17 @@ describe('when the native module is present', () => {
     mocks.native = native;
     await capture.startSilhouetteCapture({ leg: 'L', mode: 'sweep' });
     expect(native.startSilhouetteCapture).toHaveBeenCalledWith({ leg: 'L', mode: 'sweep' });
+  });
+
+  it('startLidarCapture maps a missing sensor to its code', async () => {
+    mocks.native = makeNative({
+      startLidarCapture: vi.fn(async () => {
+        throw Object.assign(new Error('no LiDAR'), { code: 'ERR_CAPTURE_UNSUPPORTED_DEVICE' });
+      }),
+    });
+    await expect(capture.startLidarCapture()).rejects.toMatchObject({
+      code: 'ERR_CAPTURE_UNSUPPORTED_DEVICE',
+    });
   });
 
   it('startSilhouetteCapture maps the switch-to-manual rejection to its code', async () => {
