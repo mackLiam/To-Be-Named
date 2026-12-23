@@ -156,6 +156,7 @@ function Leg({
   const guard = useRef<Group>(null);
   const skin = useRef<MeshLambertMaterial>(null);
   const boot = useRef<MeshLambertMaterial>(null);
+  const bootTongue = useRef<MeshLambertMaterial>(null);
   const bootTrim = useRef<MeshLambertMaterial>(null);
   const painted = useRef(new Map<string, MeshLambertMaterial>());
   // What the leg has on now. It follows `design` halfway through the swap.
@@ -170,6 +171,7 @@ function Leg({
   const invalidate = useThree((s) => s.invalidate);
   const leg = useBufferGeometry(fit.leg);
   const upper = useBufferGeometry(fit.leg.cleat.upper);
+  const tongue = useBufferGeometry(fit.leg.cleat.tongue);
   const trim = useBufferGeometry(fit.leg.cleat.trim);
 
   useEffect(() => invalidate(), [focus, paint, fit, design, worn, invalidate]);
@@ -188,7 +190,8 @@ function Leg({
     spin.current?.scale.setScalar(grown);
     guard.current?.position.set(0, guardOffsetMm, 0);
     if (guard.current) guard.current.visible = guardVisible;
-    for (const { current } of [skin, boot, bootTrim]) if (current) current.opacity = shown;
+    for (const { current } of [skin, boot, bootTongue, bootTrim])
+      if (current) current.opacity = shown;
 
     const s = swap.current;
     if (s.to !== design) {
@@ -229,6 +232,9 @@ function Leg({
             </mesh>
             <mesh geometry={upper}>
               <meshLambertMaterial ref={boot} color={colors.clayBoot} transparent />
+            </mesh>
+            <mesh geometry={tongue}>
+              <meshLambertMaterial ref={bootTongue} color={colors.clayBootTongue} transparent />
             </mesh>
             <mesh geometry={trim}>
               <meshLambertMaterial ref={bootTrim} color={colors.clayBootTrim} transparent />
