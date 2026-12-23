@@ -6,6 +6,7 @@ import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'reac
 import { useReducedMotion } from '../hooks/useMotion';
 import { useScrollLock } from '../hooks/useScrollLock';
 import type { GuardPaint } from '../lib/guardColors';
+import { AS_DESIGNED, movedBy, stepSize, type Placement } from '../lib/placement';
 import { restingOrbit, sentHome, type Focus } from '../lib/viewerMotion';
 import type { Legs, ViewerControl } from './LegViewerScene';
 
@@ -68,6 +69,12 @@ export interface LegViewerProps {
   intro?: boolean;
   /** Drawn instead when this device has no 3D. */
   fallback?: ReactNode;
+  /** Where the guards sit, both legs alike. */
+  placement?: Placement;
+  /** Hold the view still: drags move the guards and a pinch sizes them. */
+  adjusting?: boolean;
+  /** Called when the customer lets go of the guards. */
+  onPlaced?: (placement: Placement) => void;
   /** Called while the legs are being turned by hand. */
   onTurned?: () => void;
   style?: StyleProp<ViewStyle>;
@@ -76,6 +83,19 @@ export interface LegViewerProps {
 const PLAIN: GuardPaint = {};
 const NOTHING = { top: 0, bottom: 0 };
 const TURN_STEP = Math.PI / 4;
+/** Leg lengths. */
+const MOVE_STEP = 0.02;
+const TURN_ACTIONS = [
+  { name: 'left', label: 'Turn left' },
+  { name: 'right', label: 'Turn right' },
+  { name: 'reset', label: 'Reset view' },
+];
+const PLACE_ACTIONS = [
+  { name: 'up', label: 'Move guards up' },
+  { name: 'down', label: 'Move guards down' },
+  { name: 'larger', label: 'Make guards larger' },
+  { name: 'smaller', label: 'Make guards smaller' },
+];
 
 /** Legs wearing their guards, to spin, tilt and pinch. */
 export function LegViewer({
@@ -89,18 +109,50 @@ export function LegViewer({
   intro = false,
   fallback = null,
   onTurned,
+  placement = AS_DESIGNED,
+  adjusting = false,
+  onPlaced,
   style,
 }: LegViewerProps) {
   const [gl, setGl] = useState<GlStatus>('checking');
   const reduced = useReducedMotion();
   const scrollLock = useScrollLock();
-  const control = useRef<ViewerControl>({ orbit: restingOrbit(), invalidate: () => {} });
+  const control = useRef<ViewerControl>({
+    orbit: restingOrbit(),
+    placement,
+    moving: false,
+    perPoint: 0,
+    invalidate: () => {},
+  });
   useEffect(() => {
     setGl(detectGl() ? 'available' : 'unavailable');
   }, []);
 
+  useEffect(() => {
+    const c = control.current;
+    if (c.moving || c.placement === placement) return;
+    c.placement = placement;
+    c.invalidate();
+  }, [placement]);
+  useEffect(() => {
+    if (!adjusting) return;
+    const c = control.current;
+    // The view stays where it was turned to, unless that hides the shins.
+    c.orbit = Math.cos(c.orbit.yaw) < 0.5 ? sentHome(c.orbit) : { ...c.orbit, spin: 0 };
+    c.invalidate();
+  }, [adjusting]);
+
   function act(action: string) {
     const c = control.current;
+    if (adjusting) {
+      const p = c.placement;
+      if (action === 'larger' || action === 'smaller') {
+        onPlaced?.(stepSize(p, action === 'larger' ? 1 : -1));
+      } else {
+        onPlaced?.(movedBy(p, 0, action === 'up' ? -MOVE_STEP : MOVE_STEP, 1, 1));
+      }
+      return;
+    }
     const from = c.orbit.target ?? c.orbit;
     c.orbit =
       action === 'reset'
@@ -125,13 +177,7 @@ export function LegViewer({
       accessibilityRole="image"
       accessibilityLabel={label}
       accessibilityActions={
-        gl === 'available'
-          ? [
-              { name: 'left', label: 'Turn left' },
-              { name: 'right', label: 'Turn right' },
-              { name: 'reset', label: 'Reset view' },
-            ]
-          : undefined
+        gl === 'available' ? (adjusting ? PLACE_ACTIONS : TURN_ACTIONS) : undefined
       }
       onAccessibilityAction={(event) => act(event.nativeEvent.actionName)}
     >
@@ -150,6 +196,8 @@ export function LegViewer({
               intro={intro && !reduced}
               still={reduced}
               onTurned={onTurned}
+              adjusting={adjusting}
+              onPlaced={onPlaced}
             />
           </Suspense>
         </GlBoundary>

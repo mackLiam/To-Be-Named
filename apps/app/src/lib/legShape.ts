@@ -30,7 +30,8 @@ const ANKLE_BONE_MM = 6.5;
 const TENDON_MM = 3;
 const THIGH_HEIGHT = 0.26;
 const THIGH_RINGS = 16;
-const KNEECAP_MM = 5;
+const KNEECAP_MM = 6;
+const KNEE_DIMPLE_MM = 2;
 
 const unit = (v: number) => Math.min(1, Math.max(0, v));
 const smooth = (v: number) => unit(v) ** 2 * (3 - 2 * unit(v));
@@ -135,15 +136,22 @@ function thighRings(knee: Ring3, below: Ring3, length: number): Ring3[] {
   return Array.from({ length: THIGH_RINGS }, (_, k) => {
     const s = (k + 1) / THIGH_RINGS;
     const swell = 1 + 0.16 * smooth((s - 0.25) / 0.75);
-    const cap = KNEECAP_MM * Math.exp(-(((s - 0.22) / 0.16) ** 2));
+    // Clear of the last measured ring, so it starts without a step.
+    const clear = smooth(s / 0.3);
+    const dimple = KNEE_DIMPLE_MM * clear * Math.exp(-(((s - 0.36) / 0.24) ** 2));
     const [cx, cy] = knee.center;
     return {
       z: knee.z + THIGH_HEIGHT * length * s,
       center: knee.center,
       points: knee.points.map((_p, i): [number, number] => {
         const [x, y] = runOn(knee, below, THIGH_HEIGHT * length * s, i);
-        const forward = (y - cy) / Math.hypot(x - cx, y - cy);
-        return [cx + (x - cx) * swell, cy + (y - cy) * swell + cap * Math.max(0, forward) ** 3];
+        const from = Math.abs(Math.atan2(x - cx, y - cy)); // radians from straight ahead
+        const cap = Math.hypot(from / 0.52, (s - 0.42) / 0.27);
+        const bone =
+          KNEECAP_MM * clear * Math.exp(-(cap ** 3)) -
+          dimple * Math.exp(-(((from - 0.9) / 0.25) ** 2));
+        const out = swell + bone / Math.hypot(x - cx, y - cy);
+        return [cx + (x - cx) * out, cy + (y - cy) * out];
       }),
     };
   });

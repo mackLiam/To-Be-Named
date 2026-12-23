@@ -181,6 +181,7 @@ export const sizing = {
   /** Brown stage heights, as fractions of the window, and their floor in pt. */
   stageHome: 0.52,
   stageResult: 0.56,
+  stageAdjust: 0.66,
   stageSignIn: 0.42,
   stageMin: 320,
 } as const;

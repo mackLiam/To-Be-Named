@@ -419,6 +419,12 @@ from the crest, how far up, how many mm off the skin), so one design wraps any l
   Removing it there takes the guard off customers' legs; pausing the product takes
   it out of the shop. No app release for either.
 - A guard with a design can be tried on even while it is coming soon.
+- **Move or resize** (2026-12-23): the view holds still, a drag moves the guard and a
+  pinch sizes it (60 to 115 percent), the same on both legs, mirrored. Kept per product
+  on the device (`apps/app/src/lib/placement.ts`). **The order does not carry it and the
+  made guard does not follow it yet.** The CAD model has a fixed length and place on the
+  shin; both must become inputs, and the placement a frozen contract, before real orders
+  open. Until then a customer would be shown a guard they do not get.
 - Five designs from the Onshape "MVP" document live in
   `packages/shared/guard-designs/` for local seeding and sample mode. They are
   derived, 120 to 230 KB of JSON each, and are the one exception to "no meshes in

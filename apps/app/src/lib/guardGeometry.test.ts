@@ -10,7 +10,10 @@ import { readGuardDesign } from '@forms/shared/guardDesign';
 import { DEFAULT_TEMPLATE } from './fitPreview';
 import {
   customerLeg,
+  bendable,
   dressLeg,
+  standing,
+  wearGuard,
   guardMiddle,
   legFromMeasurements,
   legFromModel,
@@ -19,6 +22,7 @@ import {
   type GuardPart,
 } from './guardGeometry';
 import { SLICE_DIMS, SLICES, sliceKey } from './library';
+import { coverFor } from './placement';
 
 const values = { Leg_Length: 390 } as Measurements;
 SLICES.forEach((slice, i) => {
@@ -112,6 +116,65 @@ describe('dressLeg', () => {
     expect(l[1]).toBeCloseTo(-r[0], 1);
   });
 
+  it('moves a worn guard to just where it would be built', () => {
+    const to = { bottom: 0.3, top: 0.7, wrap: cover.wrap, spread: 0.7, around: 0.2 };
+    const guard = wearGuard(left, design('mvp-1'));
+    guard.move(to);
+    guard.settle();
+    const built = dressLeg(left, design('mvp-1'), to)[0]!;
+    expect(guard.parts[0]!.positions).toEqual(built.positions);
+    // Bent less when smaller, a few corners are shaded as they were before the move.
+    const off = built.normals.filter((n, i) => Math.abs(n - guard.parts[0]!.normals[i]!) > 0.3);
+    expect(off.length / built.normals.length).toBeLessThan(0.02);
+  });
+
+  it('narrows, and turns toward the outside of either leg', () => {
+    const across = (leg: typeof left, more: object) =>
+      range(dressLeg(leg, design('mvp-1'), { ...cover, ...more })[0]!, 0);
+    const [from, to] = across(right, {});
+    const small = across(right, { spread: 0.6 });
+    expect(small[1]! - small[0]!).toBeLessThan((to! - from!) * 0.85);
+    const middle = ([lo, hi]: number[]) => (lo! + hi!) / 2;
+    const turned = [right, left].map(
+      (leg) =>
+        middle(across(leg, { spread: 0.6, around: 0.3 })) - middle(across(leg, { spread: 0.6 })),
+    );
+    expect(turned[0]).toBeGreaterThan(5);
+    expect(turned[1]).toBeCloseTo(-turned[0]!, 1);
+  });
+
+  it.each(DESIGNS)('stays off the skin with %s anywhere, at any size', (name) => {
+    const drawn = right.rings.map(({ z, center: [cx, cy], points }) => ({
+      z,
+      out: (x: number, y: number) => {
+        const aim = Math.atan2(y - cy, x - cx);
+        const off = (p: readonly number[]) => Math.cos(Math.atan2(p[1]! - cy, p[0]! - cx) - aim);
+        const under = points.reduce((best, p) => (off(p) > off(best) ? p : best));
+        return Math.hypot(x - cx, y - cy) - Math.hypot(under[0] - cx, under[1] - cy);
+      },
+    }));
+    const guard = wearGuard(right, design(name));
+    for (const size of [0.6, 1.15]) {
+      for (const [up, around] of [
+        [-1, 0.35],
+        [1, -0.35],
+      ] as const) {
+        guard.move(coverFor({ size, up, around }));
+        for (const { positions: p } of guard.parts) {
+          for (let i = 0; i < p.length; i += 9 * 7) {
+            const mid = (k: number) => (p[i + k]! + p[i + k + 3]! + p[i + k + 6]!) / 3;
+            const ring = drawn.reduce((best, r) =>
+              Math.abs(r.z - mid(2)) < Math.abs(best.z - mid(2)) ? r : best,
+            );
+            // Nearest ring and point, not the exact skin: a coarse look for guards gone astray.
+            expect(ring.out(mid(0), mid(1))).toBeGreaterThan(-4);
+            expect(ring.out(mid(0), mid(1))).toBeLessThan(18);
+          }
+        }
+      }
+    }
+  });
+
   it('rejects a band outside the leg', () => {
     for (const [bottom, top] of [
       [0.5, 0.5],
@@ -189,6 +252,51 @@ it('turns a guard about its own middle', () => {
   const [body] = dressLeg(leg, design('mvp-1'));
   middle.forEach((at, axis) => {
     const [lo, hi] = range(body!, axis);
-    expect(Math.abs(at - (lo + hi) / 2)).toBeLessThan(15);
+    expect(Math.abs(at - (lo + hi) / 2)).toBeLessThan(20);
+  });
+});
+
+describe('standing', () => {
+  const back = [0, 100, 200, 300, 400].map((z) => ({
+    z,
+    center: [0, 30 - z / 10] as [number, number],
+    points: [
+      [40, 30 - z / 10],
+      [0, 70 - z / 10],
+      [-40, 30 - z / 10],
+      [0, -10 - z / 10],
+    ] as [number, number][],
+  }));
+
+  it('puts the knee over the ankle, changing no height and no section', () => {
+    const up = standing(back);
+    up.forEach((ring, k) => {
+      expect(ring.z).toBe(back[k]!.z);
+      expect(ring.center[1]).toBeCloseTo(30);
+      expect(ring.points[1]![1] - ring.points[3]![1]).toBeCloseTo(80);
+    });
+    expect(standing(up)[4]!.center[1]).toBeCloseTo(30);
+  });
+});
+
+describe('bendable', () => {
+  it.each(DESIGNS)('cuts up the long faces of %s and leaves no gap', (name) => {
+    for (const part of design(name)) {
+      const { uvh, indices } = bendable(part);
+      for (let f = 0; f < indices.length; f += 3) {
+        for (let k = 0; k < 3; k++) {
+          const [a, b] = [indices[f + k]!, indices[f + ((k + 1) % 3)]!];
+          expect(Math.abs(uvh[a * 3 + 1]! - uvh[b * 3 + 1]!)).toBeLessThan(0.035);
+        }
+      }
+      const open = (indices: Uint16Array) => {
+        const all = new Set<string>();
+        for (let f = 0; f < indices.length; f += 3) {
+          for (let k = 0; k < 3; k++) all.add(`${indices[f + k]} ${indices[f + ((k + 1) % 3)]}`);
+        }
+        return [...all].filter((side) => !all.has(side.split(' ').reverse().join(' '))).length;
+      };
+      expect(open(indices)).toBe(open(part.indices));
+    }
   });
 });

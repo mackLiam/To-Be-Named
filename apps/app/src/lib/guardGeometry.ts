@@ -14,7 +14,12 @@ import { SLICES, sliceKey } from './library';
  */
 
 /** Which part of the leg a guard covers. */
-export type Coverage = Pick<GuardTemplate, 'bottom' | 'top' | 'wrap'>;
+export type Coverage = Pick<GuardTemplate, 'bottom' | 'top' | 'wrap'> & {
+  /** Times as far round each side as `wrap` says. */
+  spread?: number;
+  /** Radians the whole guard is turned round the leg, toward its outside. */
+  around?: number;
+};
 
 /** One part of a guard on one leg. Three vertices per triangle, no index. */
 export interface GuardPart {
@@ -34,32 +39,35 @@ function radiusAt(rings: readonly Ring3[], z: number, phi: number): number {
   const a = rings[k]!;
   const b = rings[k + 1]!;
   const s = Math.min(1, Math.max(0, (z - a.z) / (b.z - a.z)));
-  const at = (i: number) => ringRadius(rings[Math.min(last, Math.max(0, i))]!, phi);
+  const at = (i: number) => ringRadii(rings[Math.min(last, Math.max(0, i))]!)(phi);
   return catmull(at(k - 1), at(k), at(k + 1), at(k + 2), s);
 }
 
-function ringRadius(ring: Ring3, phi: number): number {
-  const n = ring.points.length;
+const TURN = 2 * Math.PI;
+const wrapped = (v: number) => ((v % TURN) + TURN) % TURN;
+
+/** The radius of one ring at any angle. */
+function ringRadii(ring: Ring3): (phi: number) => number {
   const [cx, cy] = ring.center;
-  const polar = (i: number) => {
-    const [x, y] = ring.points[((i % n) + n) % n]!;
-    return { r: Math.hypot(x - cx, y - cy), a: Math.atan2(y - cy, x - cx) };
-  };
-  const turn = 2 * Math.PI;
-  const wrap = (v: number) => ((v % turn) + turn) % turn;
-  const target = Math.PI / 2 - phi;
-  // Points run counter-clockwise, so the bracketing pair is the first whose
-  // span contains the target angle.
-  for (let i = 0; i < n; i++) {
-    const p = polar(i);
-    const q = polar(i + 1);
-    const span = wrap(q.a - p.a);
-    const into = wrap(target - p.a);
-    if (into <= span && span > 0) {
-      return catmull(polar(i - 1).r, p.r, q.r, polar(i + 2).r, into / span);
+  const polar = ring.points.map(([x, y]) => ({
+    r: Math.hypot(x - cx, y - cy),
+    a: Math.atan2(y - cy, x - cx),
+  }));
+  const n = polar.length;
+  const p = (i: number) => polar[((i % n) + n) % n]!;
+  return (phi) => {
+    const target = Math.PI / 2 - phi;
+    // Points run counter-clockwise, so the bracketing pair is the first whose
+    // span contains the target angle.
+    for (let i = 0; i < n; i++) {
+      const span = wrapped(p(i + 1).a - p(i).a);
+      const into = wrapped(target - p(i).a);
+      if (into <= span && span > 0) {
+        return catmull(p(i - 1).r, p(i).r, p(i + 1).r, p(i + 2).r, into / span);
+      }
     }
-  }
-  return polar(0).r;
+    return p(0).r;
+  };
 }
 
 function catmull(a: number, b: number, c: number, d: number, s: number): number {
@@ -80,99 +88,169 @@ function centerAt(rings: readonly Ring3[], z: number): [number, number] {
 
 const ROWS = 48;
 const COLUMNS = 32;
+const HEIGHTS = 96;
+const TURNS = 128;
+
+interface Skin {
+  length: number;
+  radius: (z: number, phi: number) => number;
+  center: (z: number) => [number, number];
+}
+
+/** The leg surface looked up once all over, because finding a radius among the rings is
+ * slow and a guard being dragged asks for thousands of them many times a second. */
+function skinOf(rings: readonly Ring3[]): Skin {
+  const length = rings[rings.length - 1]!.z;
+  const table = new Float32Array((HEIGHTS + 1) * TURNS);
+  const last = rings.length - 1;
+  const radii = rings.map((ring) => {
+    const radius = ringRadii(ring);
+    return Array.from({ length: TURNS }, (_, k) => radius((TURN * k) / TURNS));
+  });
+  let below = 0;
+  for (let row = 0; row <= HEIGHTS; row++) {
+    const z = (length * row) / HEIGHTS;
+    while (below < last - 1 && z > rings[below + 1]!.z) below++;
+    const [a, b] = [rings[below]!, rings[below + 1]!];
+    const s = Math.min(1, Math.max(0, (z - a.z) / (b.z - a.z)));
+    const at = (i: number) => radii[Math.min(last, Math.max(0, i))]!;
+    const [p, q, r, t] = [at(below - 1), at(below), at(below + 1), at(below + 2)];
+    for (let k = 0; k < TURNS; k++) {
+      table[row * TURNS + k] = catmull(p[k]!, q[k]!, r[k]!, t[k]!, s);
+    }
+  }
+  const along = (row: number, k: number, s: number) => {
+    const at = Math.min(HEIGHTS, Math.max(0, row)) * TURNS;
+    const p = (i: number) => table[at + ((i + TURNS) % TURNS)]!;
+    return catmull(p(k - 1), p(k), p(k + 1), p(k + 2), s);
+  };
+  return {
+    length,
+    center: (z) => centerAt(rings, z),
+    radius(z, phi) {
+      const r = Math.min(HEIGHTS, Math.max(0, (z / length) * HEIGHTS));
+      const row = Math.min(HEIGHTS - 1, Math.floor(r));
+      const c = ((phi / TURN) * TURNS + TURNS) % TURNS;
+      const k = Math.floor(c);
+      const [s, t] = [c - k, r - row];
+      return catmull(
+        along(row - 1, k, s),
+        along(row, k, s),
+        along(row + 1, k, s),
+        along(row + 2, k, s),
+        t,
+      );
+    },
+  };
+}
+
+/** x, y and the way out of the skin (nx, ny) at each point of the grid. */
+type Grid = Float32Array;
 
 /**
  * The leg under the guard as a grid: how far round (u, -1 at the inner edge to 1
  * at the outer), how far up (v, 0 to 1), to the skin there and the way out of it.
  * Sampled once, because a design has thousands of vertices to place.
  */
-function skinUnder(rings: readonly Ring3[], cover: Coverage, side: LegSide) {
-  const length = rings[rings.length - 1]!.z;
-  const z0 = cover.bottom * length;
-  const z1 = cover.top * length;
+function skinUnder(skin: Skin, cover: Coverage, side: LegSide): Grid {
+  const grid = new Float32Array((ROWS + 1) * (COLUMNS + 1) * 4);
   // +x is the inner side on a left leg and the outer side on a right one.
   const outward = -inward(side);
-  const grid = Array.from({ length: ROWS + 1 }, (_, row) => {
-    const z = z0 + ((z1 - z0) * row) / ROWS;
-    const [cx, cy] = centerAt(rings, z);
-    const wide = radiusAt(rings, z, Math.PI / 2);
-    const front = radiusAt(rings, z, 0);
+  const { spread = 1, around = 0 } = cover;
+  let at = 0;
+  for (let row = 0; row <= ROWS; row++) {
+    const z = (cover.bottom + ((cover.top - cover.bottom) * row) / ROWS) * skin.length;
+    const [cx, cy] = skin.center(z);
+    const wide = skin.radius(z, Math.PI / 2);
+    const front = skin.radius(z, 0);
     const edge = (wrap: number) => Math.atan2(wrap * wide, front * Math.sqrt(1 - wrap ** 2));
-    const on = (phi: number) => {
-      const r = radiusAt(rings, z, phi);
-      return [cx + r * Math.sin(phi), cy + r * Math.cos(phi)] as const;
-    };
-    return Array.from({ length: COLUMNS + 1 }, (_unused, column) => {
+    const [inner, outer] = [edge(cover.wrap.inner), edge(cover.wrap.outer)];
+    const x = (phi: number, r: number) => cx + r * Math.sin(phi);
+    const y = (phi: number, r: number) => cy + r * Math.cos(phi);
+    for (let column = 0; column <= COLUMNS; column++) {
       const u = (2 * column) / COLUMNS - 1;
-      const phi = outward * u * edge(u < 0 ? cover.wrap.inner : cover.wrap.outer);
-      const [x, y] = on(phi);
-      const [ax, ay] = on(phi - 0.05);
-      const [bx, by] = on(phi + 0.05);
-      const d = Math.hypot(bx - ax, by - ay);
-      return [x, y, -(by - ay) / d, (bx - ax) / d] as const;
-    });
-  });
-  return (u: number, v: number, h: number): [number, number, number] => {
+      const phi = outward * (u * spread * (u < 0 ? inner : outer) + around);
+      const r = skin.radius(z, phi);
+      const [ra, rb] = [skin.radius(z, phi - 0.05), skin.radius(z, phi + 0.05)];
+      const dx = x(phi + 0.05, rb) - x(phi - 0.05, ra);
+      const dy = y(phi + 0.05, rb) - y(phi - 0.05, ra);
+      const d = Math.hypot(dx, dy);
+      grid[at++] = x(phi, r);
+      grid[at++] = y(phi, r);
+      grid[at++] = -dy / d;
+      grid[at++] = dx / d;
+    }
+  }
+  return grid;
+}
+
+/** Every vertex of a part (u, v, h) to its place on the leg. */
+function place(uvh: Float32Array, grid: Grid, z0: number, z1: number, out: Float32Array): void {
+  const wide = (COLUMNS + 1) * 4;
+  for (let i = 0; i < uvh.length; i += 3) {
+    const v = uvh[i + 1]!;
+    const h = uvh[i + 2]!;
     // A little past the edge the skin goes on in a straight line.
-    const c = ((u + 1) / 2) * COLUMNS;
+    const c = ((uvh[i]! + 1) / 2) * COLUMNS;
     const r = Math.min(1, Math.max(0, v)) * ROWS;
     const column = Math.min(COLUMNS - 1, Math.max(0, Math.floor(c)));
     const row = Math.min(ROWS - 1, Math.floor(r));
-    const [s, t] = [c - column, r - row];
-    const at = (k: 0 | 1 | 2 | 3) => {
-      const [low, high] = [grid[row]!, grid[row + 1]!];
-      return (
-        (low[column]![k] * (1 - s) + low[column + 1]![k] * s) * (1 - t) +
-        (high[column]![k] * (1 - s) + high[column + 1]![k] * s) * t
-      );
-    };
-    const [nx, ny] = [at(2), at(3)];
-    const n = Math.hypot(nx, ny);
-    return [at(0) + (nx / n) * h, at(1) + (ny / n) * h, z0 + v * (z1 - z0)];
-  };
+    const s = c - column;
+    const t = r - row;
+    const a = row * wide + column * 4;
+    const b = a + wide;
+    const [wa, wb, wc, wd] = [(1 - s) * (1 - t), s * (1 - t), (1 - s) * t, s * t];
+    const x = grid[a]! * wa + grid[a + 4]! * wb + grid[b]! * wc + grid[b + 4]! * wd;
+    const y = grid[a + 1]! * wa + grid[a + 5]! * wb + grid[b + 1]! * wc + grid[b + 5]! * wd;
+    const nx = grid[a + 2]! * wa + grid[a + 6]! * wb + grid[b + 2]! * wc + grid[b + 6]! * wd;
+    const ny = grid[a + 3]! * wa + grid[a + 7]! * wb + grid[b + 3]! * wc + grid[b + 7]! * wd;
+    const n = Math.sqrt(nx * nx + ny * ny);
+    out[i] = x + (nx / n) * h;
+    out[i + 1] = y + (ny / n) * h;
+    out[i + 2] = z0 + v * (z1 - z0);
+  }
 }
 
 /** Corners sharper than this stay crisp; anything gentler is shaded smooth. */
 const CREASE = Math.cos((35 * Math.PI) / 180);
 
-function creased(
-  points: Float32Array,
-  corners: Uint16Array,
-): Pick<GuardPart, 'positions' | 'normals'> {
-  const count = corners.length / 3;
-  const faces = new Float32Array(corners.length);
-  const areas = new Float32Array(count);
-  const around: number[][] = Array.from({ length: points.length / 3 }, () => []);
-  for (let f = 0; f < count; f++) {
-    const [a, b, c] = [corners[f * 3]! * 3, corners[f * 3 + 1]! * 3, corners[f * 3 + 2]! * 3];
-    const [ux, uy, uz] = [0, 1, 2].map((k) => points[b + k]! - points[a + k]!) as Vec3;
-    const [vx, vy, vz] = [0, 1, 2].map((k) => points[c + k]! - points[a + k]!) as Vec3;
-    const n: Vec3 = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
-    const area = Math.hypot(...n) || 1;
-    areas[f] = area;
-    faces.set([n[0] / area, n[1] / area, n[2] / area], f * 3);
-    for (const v of [a, b, c]) around[v / 3]!.push(f);
+/** Per face, its normal times twice its area. */
+function faceNormals(points: Float32Array, corners: Uint16Array, out: Float32Array): void {
+  for (let f = 0; f < corners.length; f += 3) {
+    const a = corners[f]! * 3;
+    const b = corners[f + 1]! * 3;
+    const c = corners[f + 2]! * 3;
+    const ux = points[b]! - points[a]!;
+    const uy = points[b + 1]! - points[a + 1]!;
+    const uz = points[b + 2]! - points[a + 2]!;
+    const vx = points[c]! - points[a]!;
+    const vy = points[c + 1]! - points[a + 1]!;
+    const vz = points[c + 2]! - points[a + 2]!;
+    out[f] = uy * vz - uz * vy;
+    out[f + 1] = uz * vx - ux * vz;
+    out[f + 2] = ux * vy - uy * vx;
   }
-  const positions = new Float32Array(corners.length * 3);
-  const normals = new Float32Array(corners.length * 3);
-  corners.forEach((v, corner) => {
-    const own = Math.floor(corner / 3) * 3;
-    const sum: Vec3 = [0, 0, 0];
-    for (const f of around[v]!) {
-      const [x, y, z] = [faces[f * 3]!, faces[f * 3 + 1]!, faces[f * 3 + 2]!];
-      if (x * faces[own]! + y * faces[own + 1]! + z * faces[own + 2]! < CREASE) continue;
-      sum[0] += x * areas[f]!;
-      sum[1] += y * areas[f]!;
-      sum[2] += z * areas[f]!;
-    }
-    const length = Math.hypot(...sum) || 1;
-    positions.set(points.subarray(v * 3, v * 3 + 3), corner * 3);
-    normals.set([sum[0] / length, sum[1] / length, sum[2] / length], corner * 3);
-  });
-  return { positions, normals };
 }
 
-type Vec3 = [number, number, number];
+/** Which faces are shaded together at each corner: `faces` from starts[i] to starts[i + 1].
+ * Found once per guard, so moving it never changes what is an edge. */
+function creases(faces: Float32Array, corners: Uint16Array, vertices: number) {
+  const around: number[][] = Array.from({ length: vertices }, () => []);
+  corners.forEach((v, corner) => around[v]!.push(Math.floor(corner / 3) * 3));
+  const length = (f: number) => Math.hypot(faces[f]!, faces[f + 1]!, faces[f + 2]!) || 1;
+  const starts = new Uint32Array(corners.length + 1);
+  const joined: number[] = [];
+  corners.forEach((v, corner) => {
+    const own = Math.floor(corner / 3) * 3;
+    for (const f of around[v]!) {
+      const dot =
+        faces[f]! * faces[own]! + faces[f + 1]! * faces[own + 1]! + faces[f + 2]! * faces[own + 2]!;
+      if (dot >= CREASE * length(f) * length(own)) joined.push(f);
+    }
+    starts[corner + 1] = joined.length;
+  });
+  return { starts, joined: Uint32Array.from(joined) };
+}
 
 /** How dark the deepest point of a part gets. */
 const DEEPEST = 0.35;
@@ -192,26 +270,148 @@ function depthShade(uvh: Float32Array, corners: Uint16Array): Float32Array {
   return shade;
 }
 
-/** A design on a leg, every part of it. */
-export function dressLeg(
+/** The longest side a face may have, in u and in v. CAD parts have flat faces a
+ * twelfth of the guard long, which crease and cut into the skin when bent round a leg. */
+const FINEST = [0.1, 0.034] as const;
+const MAX_CUTS = 5;
+
+/** Cuts long faces up until they can bend. Neighbors cut a shared side alike, so no gap opens. */
+export function bendable({ uvh, indices }: Pick<DesignMesh, 'uvh' | 'indices'>) {
+  const points = Array.from(uvh);
+  let faces: number[] = Array.from(indices);
+  const far = (a: number, b: number) =>
+    Math.hypot(
+      (points[a * 3]! - points[b * 3]!) / FINEST[0],
+      (points[a * 3 + 1]! - points[b * 3 + 1]!) / FINEST[1],
+    );
+  for (let cut = 0; cut < MAX_CUTS; cut++) {
+    const halves = new Map<number, number>();
+    const half = (a: number, b: number): number | null => {
+      if (far(a, b) <= 1) return null;
+      const key = Math.min(a, b) * 65536 + Math.max(a, b);
+      let at = halves.get(key);
+      if (at === undefined) {
+        at = points.length / 3;
+        halves.set(key, at);
+        for (let k = 0; k < 3; k++) points.push((points[a * 3 + k]! + points[b * 3 + k]!) / 2);
+      }
+      return at;
+    };
+    const next: number[] = [];
+    for (let f = 0; f < faces.length; f += 3) {
+      let [a, b, c] = [faces[f]!, faces[f + 1]!, faces[f + 2]!];
+      let [ab, bc, ca] = [half(a, b), half(b, c), half(c, a)];
+      // Turned until the uncut sides come last, when only some are cut.
+      while ((ab === null || ca !== null) && (ab ?? bc ?? ca) !== null) {
+        if (ab !== null && bc !== null && ca !== null) break;
+        [a, b, c] = [b, c, a];
+        [ab, bc, ca] = [bc, ca, ab];
+      }
+      if (ab === null) next.push(a, b, c);
+      else if (bc === null) next.push(a, ab, c, ab, b, c);
+      else if (ca === null) {
+        next.push(ab, b, bc);
+        // Across the shorter way, or it would leave slivers.
+        if (far(a, bc) < far(ab, c)) next.push(a, ab, bc, a, bc, c);
+        else next.push(a, ab, c, ab, bc, c);
+      } else next.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
+    }
+    if (halves.size === 0 || points.length / 3 > 65535) break;
+    faces = next;
+  }
+  return { uvh: Float32Array.from(points), indices: Uint16Array.from(faces) };
+}
+
+const bent = new WeakMap<DesignMesh, ReturnType<typeof bendable>>();
+
+/** A guard on a leg, to be moved without building it again. */
+export interface WornGuard {
+  /** Their positions and normals are rewritten in place by the two below. */
+  parts: GuardPart[];
+  /** Fast enough for every frame of a drag. Shading follows with settle(). */
+  move: (cover: Coverage) => void;
+  settle: () => void;
+}
+
+export function wearGuard(
   { rings, side }: Pick<FittedLeg, 'rings' | 'side'>,
   design: readonly DesignMesh[],
   cover: Coverage = DEFAULT_TEMPLATE,
-): GuardPart[] {
-  if (!(cover.bottom >= 0 && cover.top <= 1 && cover.bottom < cover.top)) {
-    throw new RangeError('guard coverage must satisfy 0 <= bottom < top <= 1');
-  }
-  const place = skinUnder(rings, cover, side);
-  return design.map(({ id, uvh, indices }) => {
-    const points = new Float32Array(uvh.length);
-    for (let i = 0; i < uvh.length; i += 3) {
-      points.set(place(uvh[i]!, uvh[i + 1]!, uvh[i + 2]!), i);
-    }
+): WornGuard {
+  const skin = skinOf(rings);
+  const worn = design.map((mesh) => {
+    const { id } = mesh;
+    if (!bent.has(mesh)) bent.set(mesh, bendable(mesh));
+    const { uvh, indices } = bent.get(mesh)!;
     // Designs are a left guard. Mirrored for the right leg, faces turn inside
     // out unless their corners are read the other way round.
     const corners = side === 'L' ? indices : indices.map((_, i) => indices[i - 2 * (i % 3) + 2]!);
-    return { id, ...creased(points, corners), shade: depthShade(uvh, corners) };
+    return {
+      uvh,
+      corners,
+      points: new Float32Array(uvh.length),
+      faces: new Float32Array(corners.length),
+      smooth: null as ReturnType<typeof creases> | null,
+      part: {
+        id,
+        positions: new Float32Array(corners.length * 3),
+        normals: new Float32Array(corners.length * 3),
+        shade: depthShade(uvh, corners),
+      },
+    };
   });
+
+  function move(to: Coverage) {
+    if (!(to.bottom >= 0 && to.top <= 1 && to.bottom < to.top)) {
+      throw new RangeError('guard coverage must satisfy 0 <= bottom < top <= 1');
+    }
+    const grid = skinUnder(skin, to, side);
+    for (const { uvh, corners, points, part } of worn) {
+      place(uvh, grid, to.bottom * skin.length, to.top * skin.length, points);
+      const { positions } = part;
+      for (let i = 0; i < corners.length; i++) {
+        const v = corners[i]! * 3;
+        positions[i * 3] = points[v]!;
+        positions[i * 3 + 1] = points[v + 1]!;
+        positions[i * 3 + 2] = points[v + 2]!;
+      }
+    }
+  }
+
+  function settle() {
+    for (const w of worn) {
+      const { points, corners, faces, part } = w;
+      faceNormals(points, corners, faces);
+      w.smooth ??= creases(faces, corners, points.length / 3);
+      const { starts, joined } = w.smooth;
+      for (let i = 0; i < corners.length; i++) {
+        let [x, y, z] = [0, 0, 0];
+        for (let k = starts[i]!; k < starts[i + 1]!; k++) {
+          const f = joined[k]!;
+          x += faces[f]!;
+          y += faces[f + 1]!;
+          z += faces[f + 2]!;
+        }
+        const length = Math.sqrt(x * x + y * y + z * z) || 1;
+        part.normals[i * 3] = x / length;
+        part.normals[i * 3 + 1] = y / length;
+        part.normals[i * 3 + 2] = z / length;
+      }
+    }
+  }
+
+  move(cover);
+  settle();
+  return { parts: worn.map(({ part }) => part), move, settle };
+}
+
+/** A design on a leg, every part of it. */
+export function dressLeg(
+  leg: Pick<FittedLeg, 'rings' | 'side'>,
+  design: readonly DesignMesh[],
+  cover?: Coverage,
+): GuardPart[] {
+  return wearGuard(leg, design, cover).parts;
 }
 
 /** The middle of a guard worn on this leg, mm in the leg's frame, to turn it about when
@@ -273,7 +473,32 @@ export interface FittedLeg {
   legLengthMm: number;
 }
 
-function fitted(rings: Ring3[], side: LegSide): FittedLeg {
+/**
+ * Stands a leg up, knee over ankle. Scans are lined up along the front of the shin (SCAN-V3-PLAN.md 7.2),
+ * which draws that front upright and leaves the ankle well ahead of the knee, as if
+ * leaning back. Level slices slide over each other, so no height or section changes.
+ */
+export function standing(rings: readonly Ring3[]): Ring3[] {
+  const middle = (ring: Ring3) => {
+    const ys = ring.points.map(([, y]) => y);
+    return (Math.min(...ys) + Math.max(...ys)) / 2;
+  };
+  const knee = rings[rings.length - 1]!;
+  // Above the heel and the instep, which reach out unevenly.
+  const ankle = rings.find((ring) => ring.z >= 0.1 * knee.z)!;
+  const slope = (middle(ankle) - middle(knee)) / (knee.z - ankle.z);
+  return rings.map(({ z, center: [cx, cy], points }) => {
+    const slide = slope * z;
+    return {
+      z,
+      center: [cx, cy + slide],
+      points: points.map(([x, y]): [number, number] => [x, y + slide]),
+    };
+  });
+}
+
+function fitted(measured: Ring3[], side: LegSide): FittedLeg {
+  const rings = standing(measured);
   return { leg: wholeLeg(rings, side), rings, side, legLengthMm: rings[rings.length - 1]!.z };
 }
 

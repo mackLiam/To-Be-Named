@@ -945,8 +945,9 @@ No coverage percentage (it reads as a protection claim). The foot, knee and thig
 are generic (`src/lib/legShape.ts`). The leg is the newest `leg_models` row of the scan; a scan
 without one is drawn from its 25 values, where the outline between them is a typical
 leg. The guards are the real CAD parts, and several can be compared on the same legs
-(DESIGN.md 7a.6). Next: the customer slides and resizes the guard on the leg, saved
-as percentages of the leg length; needs the pipeline to accept them (6a.5). Not built: the measurement rings, comparing with a stock size.
+(DESIGN.md 7a.6). The customer slides and resizes the guard on the leg, both legs alike,
+in shares of the leg length (built 2026-12-23, preview only). Next: the order and the
+pipeline accept it (6a.5). Not built: the measurement rings, comparing with a stock size.
 
 Before the server answers, the processing screen shows the ghost leg from the
 capture, turning, with "Shaping your guard". This wait is also where the

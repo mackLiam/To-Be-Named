@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useCart } from '../hooks/useCart';
 import { usePicks } from '../hooks/usePicks';
+import { usePlacement } from '../hooks/usePlacement';
 import { useScanSession, useScanSessions, useSessionLegs } from '../hooks/useScans';
 import { useWornGuard } from '../hooks/useWornGuard';
 import type { Product } from '../lib/api';
@@ -16,6 +17,8 @@ import { priceLine } from '../lib/checkout';
 import { pickableParts } from '../lib/guardColors';
 import { plainLeg } from '../lib/guardGeometry';
 import { pickColor } from '../lib/pickStore';
+import { AS_DESIGNED, isAsDesigned } from '../lib/placement';
+import { placementStore } from '../lib/placementStore';
 import { colors, sizing, spacing } from '../theme/tokens';
 import { BackButton } from './BackButton';
 import { Body } from './Body';
@@ -28,7 +31,9 @@ import { LegViewer } from './LegViewer';
 import type { Legs } from './LegViewerScene';
 import { Screen } from './Screen';
 import { Segmented } from './Segmented';
+import { SizeStepper } from './SizeStepper';
 import { Stage } from './Stage';
+import { TextButton } from './TextButton';
 
 type PictureId = 'guard' | 'leg' | 'photo';
 
@@ -48,6 +53,8 @@ export function ProductDetail({
   const picks = usePicks().picks[product.id];
   const parts = product.colorOptions;
   const mine = useMyLegs();
+  const placement = usePlacement(product.id);
+  const [adjusting, setAdjusting] = useState(false);
   // Decided once: after that only the customer changes what they are looking at.
   const [view, setView] = useState<PictureId | null>(null);
   const settled = view ?? (mine.loading ? null : mine.legs ? 'leg' : 'guard');
@@ -62,26 +69,44 @@ export function ProductDetail({
   const views = [...(mine.legs ? [leg, guard] : [guard, leg]), ...photo];
   return (
     <Screen
-      onRefresh={onRefresh}
+      onRefresh={adjusting ? undefined : onRefresh}
       refreshing={refreshing}
-      footer={<NextStep product={product} />}
+      footer={
+        adjusting ? (
+          <Button onPress={() => setAdjusting(false)}>Done</Button>
+        ) : (
+          <NextStep product={product} />
+        )
+      }
       stage={
         <Stage
-          fraction={sizing.stageHome}
+          fraction={adjusting ? sizing.stageAdjust : sizing.stageHome}
           header={
-            <View style={styles.header}>
-              {back ? <BackButton surface="dark" /> : <View />}
-              <CartButton surface="dark" />
-            </View>
+            adjusting ? undefined : (
+              <View style={styles.header}>
+                {back ? <BackButton surface="dark" /> : <View />}
+                <CartButton surface="dark" />
+              </View>
+            )
           }
           footer={
-            product.drawable ? (
+            adjusting ? (
+              <SizeStepper
+                placement={placement}
+                onChange={(next) => void placementStore.place(product.id, next)}
+              />
+            ) : product.drawable ? (
               <Segmented options={views} value={showing} onChange={setView} />
             ) : undefined
           }
         >
           {showing !== 'photo' ? (
-            <LegPreview product={product} legs={mine.legs} alone={showing === 'guard'} />
+            <LegPreview
+              product={product}
+              legs={mine.legs}
+              alone={showing === 'guard'}
+              adjusting={adjusting}
+            />
           ) : (
             <View style={[styles.fill, product.drawable && styles.aboveSwitch]}>
               <ProductImage product={product} />
@@ -90,29 +115,49 @@ export function ProductDetail({
         </Stage>
       }
     >
-      <View style={styles.text}>
-        <Heading level="h1">{product.name}</Heading>
-        <View style={styles.price}>
-          <Heading level="h3">{priceLine(product)}</Heading>
-          {product.purchasable && (
-            <Body variant="bodySmall" color={colors.textSecondary}>
-              per guard
-            </Body>
+      {adjusting ? (
+        <View style={styles.text}>
+          <Body>
+            {mine.legs?.L && mine.legs.R
+              ? 'Drag the guard to move it. Pinch to size it. The other leg follows.'
+              : 'Drag the guard to move it. Pinch to size it.'}
+          </Body>
+          {!isAsDesigned(placement) && (
+            <TextButton onPress={() => void placementStore.place(product.id, AS_DESIGNED)}>
+              Start over
+            </TextButton>
           )}
         </View>
-        <View style={pickableParts(parts).length > 0 && styles.picker}>
-          <ColorPicker
-            parts={parts}
-            picks={picks}
-            onPick={(part, color) => {
-              pickColor(product.id, part, color);
-              // A photo is one fixed set of colors; the 3D guard shows the pick.
-              if (showing === 'photo') setView('guard');
-            }}
-          />
+      ) : (
+        <View style={styles.text}>
+          {showing === 'leg' && (
+            <Button variant="outline" style={styles.adjust} onPress={() => setAdjusting(true)}>
+              Move or resize
+            </Button>
+          )}
+          <Heading level="h1">{product.name}</Heading>
+          <View style={styles.price}>
+            <Heading level="h3">{priceLine(product)}</Heading>
+            {product.purchasable && (
+              <Body variant="bodySmall" color={colors.textSecondary}>
+                per guard
+              </Body>
+            )}
+          </View>
+          <View style={pickableParts(parts).length > 0 && styles.picker}>
+            <ColorPicker
+              parts={parts}
+              picks={picks}
+              onPick={(part, color) => {
+                pickColor(product.id, part, color);
+                // A photo is one fixed set of colors; the 3D guard shows the pick.
+                if (showing === 'photo') setView('guard');
+              }}
+            />
+          </View>
+          <Body color={colors.textSecondary}>{product.description}</Body>
         </View>
-        <Body color={colors.textSecondary}>{product.description}</Body>
-      </View>
+      )}
     </Screen>
   );
 }
@@ -130,11 +175,14 @@ function LegPreview({
   product,
   legs,
   alone,
+  adjusting,
 }: {
   product: Product;
   legs: Legs | null;
   alone: boolean;
+  adjusting: boolean;
 }) {
+  const placement = usePlacement(product.id);
   const insets = useSafeAreaInsets();
   const products = useMemo(() => [product], [product]);
   const { design, paint } = useWornGuard(products, product);
@@ -152,6 +200,9 @@ function LegPreview({
         alone={alone}
         covered={{ top: insets.top, bottom: sizing.hitTarget + spacing.lg }}
         paint={paint}
+        placement={alone ? undefined : placement}
+        adjusting={adjusting}
+        onPlaced={(next) => void placementStore.place(product.id, next)}
         label={
           alone
             ? product.name
@@ -253,6 +304,7 @@ function NextStep({ product }: { product: Product }) {
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', justifyContent: 'space-between' },
   text: { gap: spacing.sm },
+  adjust: { marginBottom: spacing.sm },
   price: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
   picker: { marginVertical: spacing.md },
   fill: { flex: 1 },

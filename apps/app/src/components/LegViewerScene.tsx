@@ -14,9 +14,10 @@ import {
 import { CLEAT_DROP, CLEAT_PARTS, type CleatPart } from '../lib/cleat';
 import { DEFAULT_TEMPLATE } from '../lib/fitPreview';
 import { partPaint, type GuardPaint } from '../lib/guardColors';
-import { dressLeg, guardMiddle, type FittedLeg, type GuardPart } from '../lib/guardGeometry';
+import { guardMiddle, wearGuard, type FittedLeg, type GuardPart } from '../lib/guardGeometry';
 import type { TriangleMesh } from '../lib/legGeometry';
-import type { LegSide } from '../lib/legShape';
+import { inward, type LegSide } from '../lib/legShape';
+import { coverFor, movedBy, sizedBy, type Placement } from '../lib/placement';
 import {
   dragged,
   flicked,
@@ -45,6 +46,12 @@ export type Legs = Partial<Record<LegSide, FittedLeg>>;
 /** Shared with LegViewer, so its accessibility actions can turn the legs. */
 export interface ViewerControl {
   orbit: Orbit;
+  /** Where the guards sit right now, both legs alike. Replaced, never changed. */
+  placement: Placement;
+  /** A finger is moving them. */
+  moving: boolean;
+  /** Leg lengths per point of screen, at the legs. */
+  perPoint: number;
   invalidate: () => void;
 }
 
@@ -64,6 +71,10 @@ interface SceneProps {
   /** Reduced motion: every change lands at once, and a flick does not coast. */
   still: boolean;
   onTurned?: () => void;
+  /** Drags and pinches move and size the guards; the view holds still. */
+  adjusting: boolean;
+  /** A finger let go of the guards. */
+  onPlaced?: (placement: Placement) => void;
 }
 
 /** Long lens: a wide one swells whatever is nearest, which is the foot. */
@@ -77,6 +88,12 @@ const GUARD_VIEW = {
 };
 /** Below this a fading leg is gone. */
 const GONE = 0.02;
+
+const NO_PARTS: GuardPart[] = [];
+
+function refresh(shapes: Map<string, BufferGeometry>, attribute: 'position' | 'normal') {
+  shapes.forEach((shape) => (shape.getAttribute(attribute).needsUpdate = true));
+}
 
 type Mesh = Omit<TriangleMesh, 'indices'> & Partial<Pick<TriangleMesh, 'indices'>>;
 
@@ -156,7 +173,8 @@ function Leg({
   entrance,
   still,
   alone,
-}: Pick<SceneProps, 'focus' | 'design' | 'paint' | 'still' | 'alone'> & {
+  control,
+}: Pick<SceneProps, 'focus' | 'design' | 'paint' | 'still' | 'alone' | 'control'> & {
   side: LegSide;
   fit: FittedLeg;
   scale: number;
@@ -171,7 +189,14 @@ function Leg({
   // What the leg has on now. It follows `design` halfway through the swap.
   const [worn, setWorn] = useState(design);
   const swap = useRef({ to: design, ms: SWAP_MS });
-  const parts = useMemo(() => (worn ? dressLeg(fit, worn) : []), [fit, worn]);
+  const guardOn = useMemo(() => {
+    const { placement } = control.current;
+    return worn
+      ? { ...wearGuard(fit, worn, coverFor(placement)), at: placement, settled: true }
+      : null;
+  }, [fit, worn, control]);
+  const parts = guardOn?.parts ?? NO_PARTS;
+  const shapes = useRef(new Map<string, BufferGeometry>());
   const wants = {
     turn: restingTurn(focus, side),
     shown: focus === 'both' || focus === side ? 1 : 0,
@@ -190,6 +215,19 @@ function Leg({
       : { turn: glide(at.turn, wants.turn, delta), shown: glide(at.shown, wants.shown, delta) };
     const { turn, shown } = now.current;
     if (turn !== wants.turn || shown !== wants.shown) invalidate();
+
+    const { placement, moving } = control.current;
+    if (guardOn && guardOn.at !== placement) {
+      guardOn.move(coverFor(placement));
+      guardOn.at = placement;
+      guardOn.settled = false;
+      refresh(shapes.current, 'position');
+    }
+    if (guardOn && !guardOn.settled && !moving) {
+      guardOn.settle();
+      guardOn.settled = true;
+      refresh(shapes.current, 'normal');
+    }
 
     const { scale: grown, guardOffsetMm, guardVisible } = entrance.current;
     if (stand.current) stand.current.visible = shown > GONE;
@@ -235,7 +273,7 @@ function Leg({
           >
             <group ref={guard}>
               {parts.map((part) => (
-                <Part key={part.id} part={part} painted={painted} />
+                <Part key={part.id} part={part} painted={painted} shapes={shapes} />
               ))}
             </group>
             <group visible={!alone}>
@@ -291,12 +329,23 @@ function BootPart({
 function Part({
   part,
   painted,
+  shapes,
 }: {
   part: GuardPart;
   painted: RefObject<Map<string, MeshLambertMaterial>>;
+  shapes: RefObject<Map<string, BufferGeometry>>;
 }) {
+  const geometry = useBufferGeometry(part);
+  useEffect(() => {
+    const held = shapes.current;
+    held.set(part.id, geometry);
+    return () => {
+      if (held.get(part.id) === geometry) held.delete(part.id);
+    };
+  }, [shapes, part.id, geometry]);
   return (
-    <mesh geometry={useBufferGeometry(part)}>
+    // Moved in place, so the bounds three.js culls by would be out of date.
+    <mesh geometry={geometry} frustumCulled={false}>
       <meshLambertMaterial
         transparent
         vertexColors
@@ -377,6 +426,7 @@ function Legs3D(props: SceneProps) {
     turntable.current?.rotation.set(0, yaw + entrance.current.yaw, 0);
     middle.current?.position.set(-x, 0, 0);
     const d = distance / zoom;
+    c.perPoint = (2 * d * Math.tan((FOV * Math.PI) / 360)) / height;
     camera.position.set(0, y + d * Math.sin(pitch), d * Math.cos(pitch));
     camera.lookAt(0, y, 0);
   });
@@ -388,7 +438,9 @@ function Legs3D(props: SceneProps) {
         <group ref={middle}>
           {shown.map(({ side, fit }) => (
             <group key={side} position={[pair ? legSpread(side) : 0, 0, 0]}>
-              <Leg {...{ side, fit, scale, focus, design, paint, entrance, still, alone }} />
+              <Leg
+                {...{ side, fit, scale, focus, design, paint, entrance, still, alone, control }}
+              />
             </group>
           ))}
         </group>
@@ -406,15 +458,29 @@ function fingersApart(event: GestureResponderEvent): number | null {
 }
 
 export default function LegViewerScene(props: SceneProps) {
-  const { control, still, onTurned } = props;
-  const turned = useRef(onTurned);
-  turned.current = onTurned;
+  const { control, still, adjusting } = props;
+  const latest = useRef(props);
+  latest.current = props;
+  const width = useRef(0);
 
   const responder = useMemo(() => {
     let last = { dx: 0, dy: 0 };
     let apart: number | null = null;
     let owned = false;
     let lastTap = 0;
+    /** Which way the outside of the touched leg is on the screen. */
+    let outward: 1 | -1 = 1;
+    const put = (placement: Placement) => {
+      control.current.placement = placement;
+      control.current.moving = true;
+      control.current.invalidate();
+    };
+    const letGo = () => {
+      if (!control.current.moving) return;
+      control.current.moving = false;
+      control.current.invalidate();
+      latest.current.onPlaced?.(control.current.placement);
+    };
     const set = (orbit: Orbit) => {
       control.current.orbit = orbit;
       control.current.invalidate();
@@ -425,14 +491,37 @@ export default function LegViewerScene(props: SceneProps) {
       onMoveShouldSetPanResponderCapture: (event, g) =>
         fingersApart(event) !== null || isDrag(g.dx, g.dy),
       onPanResponderTerminationRequest: () => !owned,
-      onPanResponderGrant: (_, g) => {
+      onPanResponderGrant: (event, g) => {
         last = { dx: g.dx, dy: g.dy };
         apart = null;
         owned = false;
+        if (adjusting) {
+          const { focus } = latest.current;
+          // They face us, so the left leg is on the right.
+          const side =
+            focus !== 'both' ? focus : event.nativeEvent.locationX > width.current / 2 ? 'L' : 'R';
+          outward = inward(side) > 0 ? 1 : -1;
+          return;
+        }
         set({ ...control.current.orbit, spin: 0, target: null });
       },
       onPanResponderMove: (event, g) => {
         const now = fingersApart(event);
+        if (adjusting) {
+          const { placement, perPoint } = control.current;
+          if (now !== null) {
+            owned = true;
+            if (apart !== null) put(sizedBy(placement, now / apart));
+          } else if (owned || isDrag(g.dx, g.dy)) {
+            if (owned && apart === null) {
+              put(movedBy(placement, g.dx - last.dx, g.dy - last.dy, perPoint, outward));
+            }
+            owned = true;
+          }
+          apart = now;
+          last = { dx: g.dx, dy: g.dy };
+          return;
+        }
         if (now !== null) {
           owned = true;
           if (apart !== null) set(pinched(control.current.orbit, now / apart));
@@ -442,12 +531,17 @@ export default function LegViewerScene(props: SceneProps) {
             set(dragged(control.current.orbit, g.dx - last.dx, g.dy - last.dy));
           }
           owned = true;
-          turned.current?.();
+          latest.current.onTurned?.();
         }
         apart = now;
         last = { dx: g.dx, dy: g.dy };
       },
+      onPanResponderTerminate: letGo,
       onPanResponderRelease: (event, g) => {
+        if (adjusting) {
+          letGo();
+          return;
+        }
         if (owned) {
           if (!still && apart === null) set(flicked(control.current.orbit, g.vx * 1000));
           return;
@@ -458,10 +552,14 @@ export default function LegViewerScene(props: SceneProps) {
         lastTap = at;
       },
     });
-  }, [control, still]);
+  }, [control, still, adjusting]);
 
   return (
-    <View style={styles.fill} {...responder.panHandlers}>
+    <View
+      onLayout={(e) => (width.current = e.nativeEvent.layout.width)}
+      style={styles.fill}
+      {...responder.panHandlers}
+    >
       <Canvas flat frameloop="demand" camera={{ position: [0, 0, 3], fov: FOV }}>
         <color attach="background" args={[props.alone ? colors.stageGuard : colors.surfaceDark]} />
         {/* White lights only, so a picked color looks like itself. */}
