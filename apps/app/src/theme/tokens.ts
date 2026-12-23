@@ -72,9 +72,9 @@ export const colors = {
   modelLeg: neutral[500],
   /** The 3D leg, in plain clay grey, and its boot. */
   clay: '#B2B2B2',
-  clayBoot: '#EDEDED',
-  clayBootTongue: '#B9B9BB',
-  clayBootTrim: brick[500],
+  cleat: '#EDEDED',
+  cleatTongue: '#A6A6A9',
+  cleatTrim: brick[500],
   /**
    * Scan/order failure states only, never decorative. A red here would read
    * as the brand (brick), so failure is a dark cool oxblood. Failure copy must

@@ -1,7 +1,7 @@
 import type { Measurements } from '@forms/shared';
 import { describe, expect, it } from 'vitest';
 
-import { UPPER_ROWS } from './cleat';
+import { CLEAT_PARTS, type CleatPart } from './cleat';
 import { ringsFromMeasurements } from './guardGeometry';
 import { wholeLeg } from './legShape';
 import { SLICE_DIMS, SLICES, sliceKey } from './library';
@@ -46,48 +46,41 @@ describe.each(['L', 'R'] as const)('wholeLeg %s', (side) => {
     expect(Math.abs(reach - front)).toBeLessThan(6);
   });
 
-  it('wears a cleat that stands on its studs and covers the foot', () => {
-    const trim = points(leg.cleat.trim);
-    const upper = points(leg.cleat.upper);
-    expect(Math.abs(Math.min(...trim.map(([, , z]) => z)) - leg.soleMm)).toBeLessThan(0.5);
-    expect(
-      [...leg.cleat.trim.normals, ...leg.cleat.tongue.normals, ...leg.cleat.upper.normals].every(
-        Number.isFinite,
-      ),
-    ).toBe(true);
-    const toe = (mesh: [number, number, number][]) => Math.max(...mesh.map(([, y]) => y));
-    expect(toe(upper)).toBeGreaterThan(toe(all));
-    // Below any guard, which starts a fifth of the way up.
-    expect(Math.max(...upper.map(([, , z]) => z))).toBeLessThan(0);
-    for (const mesh of [leg.cleat.trim, leg.cleat.tongue, leg.cleat.upper]) {
+  it('wears a whole cleat that stands on its studs, below any guard', () => {
+    for (const part of CLEAT_PARTS) {
+      const mesh = leg.cleat[part];
+      expect(mesh.indices.length).toBeGreaterThan(0);
+      expect([...mesh.positions, ...mesh.normals].every(Number.isFinite)).toBe(true);
       expect(Math.max(...mesh.indices)).toBeLessThan(mesh.positions.length / 3);
     }
+    const heights = (part: CleatPart) => points(leg.cleat[part]).map(([, , z]) => z);
+    expect(Math.abs(Math.min(...heights('studs')) - leg.soleMm)).toBeLessThan(0.5);
+    // A guard starts a fifth of the way up.
+    expect(Math.max(...heights('tongue'))).toBeLessThan(0.2 * 390);
   });
 
-  it('opens lower under the ankle bones than at the heel and the tongue', () => {
-    const upper = points(leg.cleat.upper);
-    const n = rings[0]!.points.length;
-    const opening = upper.slice((UPPER_ROWS - 1) * n, UPPER_ROWS * n).map(([, , z]) => z);
-    const [sideA, tongue, sideB, heel] = [0, 1, 2, 3].map((q) => opening[(q * n) / 4]!);
-    for (const side of [sideA!, sideB!]) {
-      expect(side).toBeLessThan(tongue! - 15);
-      expect(side).toBeLessThan(heel! - 15);
+  it('opens around the ankle: tongue in front, collar behind', () => {
+    const ys = rings[0]!.points.map(([, y]) => y);
+    const above = (part: CleatPart) => points(leg.cleat[part]).filter(([, , z]) => z > 5);
+    expect(Math.min(...above('tongue').map(([, y]) => y))).toBeGreaterThan(Math.max(...ys) - 12);
+    expect(Math.min(...above('collar').map(([, y]) => y))).toBeLessThan(Math.min(...ys));
+  });
+
+  it('faces the cleat outward on both feet', () => {
+    const { positions, indices } = leg.cleat.studs;
+    let volume = 0;
+    for (let t = 0; t < indices.length; t += 3) {
+      const corner = (k: number) => {
+        const v = indices[t + k]! * 3;
+        return [positions[v]!, positions[v + 1]!, positions[v + 2]! - leg.soleMm];
+      };
+      const [a, b, c] = [corner(0), corner(1), corner(2)];
+      volume +=
+        a[0]! * (b[1]! * c[2]! - b[2]! * c[1]!) -
+        a[1]! * (b[0]! * c[2]! - b[2]! * c[0]!) +
+        a[2]! * (b[0]! * c[1]! - b[1]! * c[0]!);
     }
-  });
-
-  it('lifts the boot under the arch and the toe', () => {
-    const upper = points(leg.cleat.upper);
-    const ys = upper.map(([, y]) => y);
-    const [heel, toe] = [Math.min(...ys), Math.max(...ys)];
-    const lowest = (from: number, to: number) =>
-      Math.min(
-        ...upper
-          .filter(([, y]) => y >= heel + from * (toe - heel) && y <= heel + to * (toe - heel))
-          .map(([, , z]) => z),
-      );
-    const ball = lowest(0.6, 0.7);
-    expect(lowest(0.4, 0.45)).toBeGreaterThan(ball + 3);
-    expect(lowest(0.97, 1)).toBeGreaterThan(ball + 5);
+    expect(volume).toBeGreaterThan(0);
   });
 
   it('shades within bounds, one grey per vertex', () => {
@@ -107,9 +100,9 @@ describe.each(['L', 'R'] as const)('wholeLeg %s', (side) => {
 
 it('mirrors the big toe', () => {
   const toeX = (side: 'L' | 'R') =>
-    points(wholeLeg(ringsFromMeasurements(values, side), side)).reduce((a, b) =>
+    points(wholeLeg(ringsFromMeasurements(values, side), side).cleat.upper).reduce((a, b) =>
       b[1] > a[1] ? b : a,
     )[0];
-  expect(toeX('L')).toBeGreaterThan(5);
+  expect(toeX('L')).toBeGreaterThan(3);
   expect(toeX('R')).toBeCloseTo(-toeX('L'), 3);
 });

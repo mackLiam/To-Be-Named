@@ -14,6 +14,7 @@ import { useAccount } from '../../src/hooks/useAccount';
 import { useCart } from '../../src/hooks/useCart';
 import { useAuthAction, useEmailCodeFlow } from '../../src/hooks/useEmailCodeFlow';
 import type { AuthBackend } from '../../src/lib/auth';
+import { CLEAT_CREDIT } from '../../src/lib/cleatCredit';
 import { dataExportFile } from '../../src/lib/dataExport';
 import {
   PRIVACY_URL,
@@ -85,6 +86,20 @@ export default function ProfileScreen() {
       </ListGroup>
 
       <DataGroup member={member} />
+
+      <ListGroup
+        title="Credits"
+        footnote={`Used under ${CLEAT_CREDIT.license}, simplified and recolored.`}
+      >
+        <ListRow
+          label="Cleat model"
+          value={CLEAT_CREDIT.author}
+          icon="external-link"
+          accessibilityRole="link"
+          accessibilityHint="Opens outside the app"
+          onPress={() => void Linking.openURL(CLEAT_CREDIT.source)}
+        />
+      </ListGroup>
     </Screen>
   );
 }
