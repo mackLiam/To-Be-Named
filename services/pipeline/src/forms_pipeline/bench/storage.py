@@ -100,6 +100,11 @@ class BenchStore:
     ) -> None:
         """The bench scores measurements; the picture is not scored."""
 
+    def get_pair_leg_models(
+        self, scan_id: str, extraction_version: str
+    ) -> dict[str, tuple[str, dict[str, Any]]]:
+        return {}
+
     def complete(self, job_id: str, step: str, artifacts: dict[str, Any] | None = None) -> None:
         self.completed.append((job_id, step, artifacts))
 

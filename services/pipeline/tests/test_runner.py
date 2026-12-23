@@ -53,6 +53,7 @@ class FakeJobStore:
         self.measurement_write_count = 0
         self.leg_models: dict[tuple[str, str], dict[str, Any]] = {}
         self.leg: str | None = None
+        self.pair: set[str] = set()
         self.advanced: list[tuple[str, str, dict[str, Any] | None]] = []
         self.completed: list[tuple[str, str, dict[str, Any] | None]] = []
         self.failed: list[tuple[str, dict[str, Any], bool]] = []
@@ -124,6 +125,15 @@ class FakeJobStore:
         self, scan_id: str, extraction_version: str, model: dict[str, Any]
     ) -> None:
         self.leg_models[(scan_id, extraction_version)] = model
+
+    def get_pair_leg_models(
+        self, scan_id: str, extraction_version: str
+    ) -> dict[str, tuple[str, dict[str, Any]]]:
+        return {
+            model["leg"]: (other, model)
+            for (other, version), model in self.leg_models.items()
+            if version == extraction_version and {scan_id, other} <= self.pair | {scan_id}
+        }
 
     def advance(self, job_id: str, next_step: str, artifacts: dict[str, Any] | None = None) -> None:
         self.advanced.append((job_id, next_step, artifacts))

@@ -10,7 +10,7 @@ from test_runner import FakeJobStore, FakeStorageClient
 from forms_pipeline.cad.dispatch import CadDispatcher
 from forms_pipeline.config import Settings
 from forms_pipeline.extraction.measure import EXTRACTION_VERSION, extract_measurements
-from forms_pipeline.jobs.runner import Job, JobContext, handle_measuring
+from forms_pipeline.jobs.runner import PAIR_ROW_VERSION, Job, JobContext, handle_measuring
 from forms_pipeline.reconstruct.depth import _loft_rings
 from forms_pipeline.shape.contract import LegModelError, parse_leg_model
 from forms_pipeline.shape.scanned import scanned_leg_model
@@ -62,9 +62,26 @@ def test_an_unusable_axis_is_ignored(bad: object) -> None:
     assert extract_measurements(_leg_mesh(), anterior=FRONT, axis=bad).values == plain  # type: ignore[arg-type]
 
 
-def _measure(leg: str | None, artifacts: dict) -> FakeJobStore:
+def test_the_second_leg_makes_both_a_matched_pair() -> None:
+    hints = {"anterior_world": FRONT, "axis_direction": UP, "method_used": "shin_tracking"}
+    store = _measure("L", hints)
+    assert set(store.leg_models) == {("scan-1", EXTRACTION_VERSION)}
+    other = scanned_leg_model(_leg_mesh(), leg="R", anterior=FRONT, axis=UP)
+    other["leg_length_mm"] = 370.0
+    store = _measure("L", hints, other)
+    pair = [store.leg_models[(s, PAIR_ROW_VERSION)] for s in ("scan-1", "scan-2")]
+    assert [d["leg"] for d in pair] == ["L", "R"]
+    assert abs(pair[0]["leg_length_mm"] - pair[1]["leg_length_mm"]) <= 8.0
+    # The scan's own leg stays as it was measured.
+    assert store.leg_models[("scan-2", EXTRACTION_VERSION)] == other
+
+
+def _measure(leg: str | None, artifacts: dict, other: dict | None = None) -> FakeJobStore:
     store = FakeJobStore()
     store.leg = leg
+    if other is not None:
+        store.pair = {"scan-1", "scan-2"}
+        store.leg_models[("scan-2", EXTRACTION_VERSION)] = other
     store.scans = {"scan-1": "owner/scan-1.obj"}
     storage = FakeStorageClient()
     storage.files[("meshes", "owner/scan-1.obj")] = _leg_mesh().export(file_type="obj").encode()

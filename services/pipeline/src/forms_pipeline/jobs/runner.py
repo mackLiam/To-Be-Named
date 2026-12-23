@@ -47,6 +47,7 @@ from forms_pipeline.reconstruct import BundleValidationError, ReconstructionQual
 from forms_pipeline.reconstruct.handler import handle_reconstructing
 from forms_pipeline.reconstruct.shin import METHOD_SHIN
 from forms_pipeline.shape.contract import LegModelError
+from forms_pipeline.shape.pair import PAIR_VERSION, match_pair
 from forms_pipeline.shape.scanned import scanned_leg_model
 
 logger = logging.getLogger(__name__)
@@ -156,6 +157,9 @@ class JobStore(Protocol):
     def upsert_leg_model(
         self, scan_id: str, extraction_version: str, model: dict[str, Any]
     ) -> None: ...
+    def get_pair_leg_models(
+        self, scan_id: str, extraction_version: str
+    ) -> dict[str, tuple[str, dict[str, Any]]]: ...
     def advance(
         self, job_id: str, next_step: str, artifacts: dict[str, Any] | None = None
     ) -> None: ...
@@ -234,6 +238,10 @@ def resolve_anterior_hint(job: Job, store: JobStore) -> list[float] | None:
     return _parse_anterior(stored, f"job {job.id} (stored hint of scan {job.scan_id})")
 
 
+# leg_models.extraction_version of a matched pair's rows, beside each scan's own.
+PAIR_ROW_VERSION = f"{EXTRACTION_VERSION}+pair-{PAIR_VERSION}"
+
+
 def resolve_shin_axis(job: Job, store: JobStore) -> Any | None:
     """The shin's axis when shin tracking made the mesh, from this job or, like the
     anterior hint, the scan's latest one. Extraction checks its shape."""
@@ -258,6 +266,18 @@ def _save_leg_model(
         logger.warning("job %s: no leg model: %s", job.id, exc)
         return
     ctx.store.upsert_leg_model(job.scan_id, EXTRACTION_VERSION, model)
+    # Saved before the pair is read, so of two workers the later one sees both legs. The
+    # scans' own rows stay: matching always starts from them, and the newest row is shown.
+    pair = ctx.store.get_pair_leg_models(job.scan_id, EXTRACTION_VERSION)
+    if not {"L", "R"} <= pair.keys():
+        return
+    try:
+        matched = match_pair(pair["L"][1], pair["R"][1])
+    except LegModelError as exc:
+        logger.warning("job %s: the pair was not matched: %s", job.id, exc)
+        return
+    for side, doc in zip("LR", matched, strict=True):
+        ctx.store.upsert_leg_model(pair[side][0], PAIR_ROW_VERSION, doc)
 
 
 def handle_measuring(job: Job, ctx: JobContext) -> None:
@@ -659,6 +679,24 @@ class PostgresJobStore:
                 (scan_id, extraction_version, json.dumps(model)),
             )
             conn.commit()
+
+    def get_pair_leg_models(
+        self, scan_id: str, extraction_version: str
+    ) -> dict[str, tuple[str, dict[str, Any]]]:
+        """leg -> (scan id, model) for the scan's pair. The client picks pair_id, so the
+        owner must match too (0010)."""
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "select distinct on (o.leg) o.leg, o.id::text, m.model from public.scans s "
+                "join public.scans o on o.pair_id = s.pair_id "
+                "and o.storage_user_id = s.storage_user_id "
+                "join public.leg_models m on m.scan_id = o.id and m.extraction_version = %s "
+                "where s.id = %s and o.deleted_at is null and o.status <> 'failed' "
+                "order by o.leg, o.created_at desc",
+                (extraction_version, scan_id),
+            )
+            rows = cur.fetchall()
+        return {leg: (other, model) for leg, other, model in rows}
 
     def advance(self, job_id: str, next_step: str, artifacts: dict[str, Any] | None = None) -> None:
         import json
