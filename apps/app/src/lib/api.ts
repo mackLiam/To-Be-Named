@@ -7,6 +7,9 @@ import { readGuardDesign, type DesignMesh } from '@forms/shared/guardDesign';
 
 import artMvp1 from '../../assets/products/guard-mvp-1.png';
 import artShellAndLiner from '../../assets/products/guard-shell-and-liner.png';
+import artDrop from '../../assets/products/guard-drop.png';
+import artOval from '../../assets/products/guard-oval.png';
+import artRidge from '../../assets/products/guard-ridge.png';
 import artShield from '../../assets/products/guard-shield.png';
 import artVented from '../../assets/products/guard-vented.png';
 import artZoned from '../../assets/products/guard-zoned.png';
@@ -43,6 +46,8 @@ export const SCAN_LIST_LIMIT = 100;
 
 export interface Order {
   id: string;
+  /** Null once the product is gone from the catalog. */
+  productId: string | null;
   productName: string;
   status: OrderStatus;
   /** Null until checkout sets the charged amount. */
@@ -86,6 +91,17 @@ export interface Product {
  * guard it shows: it tells a buyer what arrives. */
 const BUNDLED_ART: Record<string, Pick<Product, 'image' | 'imageAlt' | 'cutout'>> = {
   'custom-guard': { image: artMvp1, imageAlt: 'Smooth yellow shin guard', cutout: true },
+  oval: { image: artOval, imageAlt: 'White oval shin guard over black foam', cutout: true },
+  ridge: {
+    image: artRidge,
+    imageAlt: 'Red oval shin guard with a raised spine, over black foam',
+    cutout: true,
+  },
+  drop: {
+    image: artDrop,
+    imageAlt: 'Blue shin guard, slim at the ankle with a raised oval, over grey foam',
+    cutout: true,
+  },
   vented: { image: artVented, imageAlt: 'Blue shin guard with two rows of holes', cutout: true },
   zoned: { image: artZoned, imageAlt: 'Green shin guard with raised ribs', cutout: true },
   'shell-and-liner': { image: artShellAndLiner, imageAlt: 'Black shin guard', cutout: true },
@@ -156,6 +172,18 @@ const DEMO_PRODUCTS: Product[] = [
     [demoPart('shell', 'Shell', ['Yellow', 'White', 'Black', 'Blue', 'Green'])],
     'available',
   ),
+  demoProduct('oval', 'Oval', 'A smooth round shell over thin foam, thickest on the shin bone.', [
+    demoPart('shell', 'Shell', ['White', 'Yellow', 'Black', 'Red', 'Blue', 'Green']),
+    demoPart('foam', 'Foam', ['Black', 'Grey', 'Red']),
+  ]),
+  demoProduct('ridge', 'Ridge', 'Round, with a raised spine down the shin bone. Foam behind.', [
+    demoPart('shell', 'Shell', ['Red', 'White', 'Black', 'Blue', 'Yellow']),
+    demoPart('foam', 'Foam', ['Black', 'Grey']),
+  ]),
+  demoProduct('drop', 'Drop', 'Full at the calf, slim at the ankle. Foam behind.', [
+    demoPart('shell', 'Shell', ['Blue', 'White', 'Black', 'Green', 'Red']),
+    demoPart('foam', 'Foam', ['Grey', 'Black']),
+  ]),
   demoProduct('vented', 'Vented', 'One flexible piece with two rows of holes.', [
     demoPart('body', 'Guard', ['Blue', 'Black', 'White', 'Red']),
   ]),
@@ -241,6 +269,7 @@ const DEMO_MEASUREMENTS: MeasurementRow[] = [
 const DEMO_ORDERS: Order[] = [
   {
     id: 'demo-order-1',
+    productId: DEMO_PRODUCTS[0]!.id,
     productName: `${BRAND_NAME} Custom Shin Guard`,
     status: 'in_production',
     // A pair: two guards at the per-guard price.
@@ -253,6 +282,7 @@ const DEMO_ORDERS: Order[] = [
   },
   {
     id: 'demo-order-2',
+    productId: DEMO_PRODUCTS[0]!.id,
     productName: `${BRAND_NAME} Custom Shin Guard`,
     status: 'delivered',
     totalCents: 8900,
@@ -351,7 +381,7 @@ export interface OrderQueryRow {
   tracking_number: string | null;
   colors: OrderColor[] | null;
   created_at: string;
-  products: { name: string; currency: string } | null;
+  products: { id: string; name: string; currency: string } | null;
 }
 
 export interface ProductQueryRow {
@@ -373,6 +403,7 @@ export interface ProductQueryRow {
 export function toOrder(row: OrderQueryRow): Order {
   return {
     id: row.id,
+    productId: row.products?.id ?? null,
     productName: row.products?.name ?? 'Shin guard',
     status: row.status,
     totalCents: row.amount_cents,
@@ -430,7 +461,7 @@ export async function listOrders(): Promise<Order[]> {
   const { data, error } = await getSupabaseClient()
     .from('orders')
     .select(
-      'id, status, amount_cents, tracking_carrier, tracking_number, colors, created_at, products(name, currency)',
+      'id, status, amount_cents, tracking_carrier, tracking_number, colors, created_at, products(id, name, currency)',
     )
     .order('created_at', { ascending: false })
     .limit(ORDER_LIST_LIMIT);
@@ -463,6 +494,9 @@ export async function listProducts(): Promise<Product[]> {
 
 const DEMO_DESIGNS: Record<string, () => Promise<{ default: unknown }>> = {
   'demo-custom-guard': () => import('@forms/shared/guard-designs/mvp-1.json'),
+  'demo-oval': () => import('@forms/shared/guard-designs/oval.json'),
+  'demo-ridge': () => import('@forms/shared/guard-designs/ridge.json'),
+  'demo-drop': () => import('@forms/shared/guard-designs/drop.json'),
   'demo-vented': () => import('@forms/shared/guard-designs/vented.json'),
   'demo-zoned': () => import('@forms/shared/guard-designs/zoned.json'),
   'demo-shell-and-liner': () => import('@forms/shared/guard-designs/shell-and-liner.json'),

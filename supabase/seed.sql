@@ -58,3 +58,25 @@ values
      {"id":"base","name":"Base","colors":[{"id":"black","name":"Black","hex":"#2b2725"},{"id":"grey","name":"Grey","hex":"#a8a39d"},{"id":"green","name":"Green","hex":"#2f7d4f"}]}
    ]')
 on conflict (slug) do nothing;
+
+-- Our own rounded shapes (packages/shared/scripts/oval-designs.mjs). Coming soon: they
+-- have no CAD model yet. Listed ahead of the prototypes above.
+insert into public.products
+  (name, slug, description, base_price_cents, currency, active, availability, display_order, color_options)
+values
+  ('Oval', 'oval', 'A smooth round shell over thin foam, thickest on the shin bone.', 8900, 'usd', true, 'coming_soon', 0,
+   '[
+     {"id":"shell","name":"Shell","colors":[{"id":"white","name":"White","hex":"#f5f4f2"},{"id":"yellow","name":"Yellow","hex":"#edd27a"},{"id":"black","name":"Black","hex":"#2b2725"},{"id":"red","name":"Red","hex":"#b0362c"},{"id":"blue","name":"Blue","hex":"#2c5fa8"},{"id":"green","name":"Green","hex":"#2f7d4f"}]},
+     {"id":"foam","name":"Foam","colors":[{"id":"black","name":"Black","hex":"#2b2725"},{"id":"grey","name":"Grey","hex":"#a8a39d"},{"id":"red","name":"Red","hex":"#b0362c"}]}
+   ]'),
+  ('Ridge', 'ridge', 'Round, with a raised spine down the shin bone. Foam behind.', 8900, 'usd', true, 'coming_soon', 0,
+   '[
+     {"id":"shell","name":"Shell","colors":[{"id":"red","name":"Red","hex":"#b0362c"},{"id":"white","name":"White","hex":"#f5f4f2"},{"id":"black","name":"Black","hex":"#2b2725"},{"id":"blue","name":"Blue","hex":"#2c5fa8"},{"id":"yellow","name":"Yellow","hex":"#edd27a"}]},
+     {"id":"foam","name":"Foam","colors":[{"id":"black","name":"Black","hex":"#2b2725"},{"id":"grey","name":"Grey","hex":"#a8a39d"}]}
+   ]'),
+  ('Drop', 'drop', 'Full at the calf, slim at the ankle. Foam behind.', 8900, 'usd', true, 'coming_soon', 0,
+   '[
+     {"id":"shell","name":"Shell","colors":[{"id":"blue","name":"Blue","hex":"#2c5fa8"},{"id":"white","name":"White","hex":"#f5f4f2"},{"id":"black","name":"Black","hex":"#2b2725"},{"id":"green","name":"Green","hex":"#2f7d4f"},{"id":"red","name":"Red","hex":"#b0362c"}]},
+     {"id":"foam","name":"Foam","colors":[{"id":"grey","name":"Grey","hex":"#a8a39d"},{"id":"black","name":"Black","hex":"#2b2725"}]}
+   ]')
+on conflict (slug) do nothing;

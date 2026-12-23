@@ -92,10 +92,11 @@ describe('row mappers', () => {
         tracking_number: '1Z9',
         colors: [],
         created_at: '2026-09-01T00:00:00Z',
-        products: { name: 'Guard', currency: 'usd' },
+        products: { id: 'p1', name: 'Guard', currency: 'usd' },
       }),
     ).toEqual({
       id: 'o1',
+      productId: 'p1',
       productName: 'Guard',
       status: 'shipped',
       totalCents: 8900,

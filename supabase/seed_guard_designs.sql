@@ -13,6 +13,9 @@
 \set d_zoned `cat ../packages/shared/guard-designs/zoned.json`
 \set d_shell_and_liner `cat ../packages/shared/guard-designs/shell-and-liner.json`
 \set d_shield `cat ../packages/shared/guard-designs/shield.json`
+\set d_oval `cat ../packages/shared/guard-designs/oval.json`
+\set d_ridge `cat ../packages/shared/guard-designs/ridge.json`
+\set d_drop `cat ../packages/shared/guard-designs/drop.json`
 
 insert into public.guard_designs (product_id, design)
 select p.id, d.design::jsonb
@@ -21,7 +24,10 @@ from (values
   ('vented', :'d_vented'),
   ('zoned', :'d_zoned'),
   ('shell-and-liner', :'d_shell_and_liner'),
-  ('shield', :'d_shield')
+  ('shield', :'d_shield'),
+  ('oval', :'d_oval'),
+  ('ridge', :'d_ridge'),
+  ('drop', :'d_drop')
 ) d(slug, design)
 join public.products p using (slug)
 on conflict (product_id) do update set design = excluded.design, updated_at = now();
