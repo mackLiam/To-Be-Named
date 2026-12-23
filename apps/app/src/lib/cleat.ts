@@ -21,7 +21,7 @@ export type Cleat = Record<CleatPart, TriangleMesh>;
 
 /** Of leg length: how long the boot is, and how far under the ankle its studs end. */
 const LENGTH = 0.76;
-const DROP = 0.27;
+export const CLEAT_DROP = 0.27;
 /** A little wider than modeled: it was drawn for a narrow foot. */
 const WIDER = 1.1;
 
@@ -123,7 +123,7 @@ export function putOnCleat(
   side: 'L' | 'R',
 ): Shod {
   const mm = LENGTH * legMm;
-  const floor = -DROP * legMm;
+  const floor = -CLEAT_DROP * legMm;
   const mirror = side === 'L' ? 1 : -1;
   const { lining } = model;
   const outline = leg[0]!.points;

@@ -154,9 +154,23 @@ export interface Viewport {
 const PAIR_VIEW = { from: -0.09, to: 1.46, width: 1.3 };
 const LEG_VIEW = { from: -0.09, to: 1.42, width: 0.85 };
 
-/** Where the camera looks and from how far, so the legs fill the clear part. */
-export function frameFor(focus: Focus, pair: boolean, port: Viewport, fovDegrees: number): Frame {
-  const { from, to, width } = pair && focus === 'both' ? PAIR_VIEW : LEG_VIEW;
+/** What must stay in view, in leg lengths above the floor. */
+export interface View {
+  from: number;
+  to: number;
+  width: number;
+}
+
+/** Where the camera looks and from how far, so the legs, or `only` this much, fill the
+ * clear part. */
+export function frameFor(
+  focus: Focus,
+  pair: boolean,
+  port: Viewport,
+  fovDegrees: number,
+  only?: View,
+): Frame {
+  const { from, to, width } = only ?? (pair && focus === 'both' ? PAIR_VIEW : LEG_VIEW);
   const clear = Math.max(port.height - port.top - port.bottom, port.height * 0.3, 1);
   const perPoint = Math.max((to - from) / clear, width / Math.max(port.width, 1));
   const seen = perPoint * Math.max(port.height, 1);

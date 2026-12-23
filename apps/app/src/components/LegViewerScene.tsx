@@ -11,9 +11,10 @@ import {
   type PerspectiveCamera,
 } from 'three';
 
-import { CLEAT_PARTS, type CleatPart } from '../lib/cleat';
+import { CLEAT_DROP, CLEAT_PARTS, type CleatPart } from '../lib/cleat';
+import { DEFAULT_TEMPLATE } from '../lib/fitPreview';
 import { partPaint, type GuardPaint } from '../lib/guardColors';
-import { dressLeg, type FittedLeg, type GuardPart } from '../lib/guardGeometry';
+import { dressLeg, guardMiddle, type FittedLeg, type GuardPart } from '../lib/guardGeometry';
 import type { TriangleMesh } from '../lib/legGeometry';
 import type { LegSide } from '../lib/legShape';
 import {
@@ -53,6 +54,8 @@ interface SceneProps {
   /** The guard they wear; null for bare legs. */
   design: readonly DesignMesh[] | null;
   paint: GuardPaint;
+  /** Show the guard by itself, without the leg it is shaped on. */
+  alone: boolean;
   /** Points covered by controls at the top and bottom edge. */
   covered: { top: number; bottom: number };
   control: RefObject<ViewerControl>;
@@ -66,6 +69,12 @@ interface SceneProps {
 /** Long lens: a wide one swells whatever is nearest, which is the foot. */
 const FOV = 16;
 const SIDES = ['R', 'L'] as const;
+/** A guard by itself, with room to turn. */
+const GUARD_VIEW = {
+  from: CLEAT_DROP + DEFAULT_TEMPLATE.bottom - 0.05,
+  to: CLEAT_DROP + DEFAULT_TEMPLATE.top + 0.05,
+  width: 0.5,
+};
 /** Below this a fading leg is gone. */
 const GONE = 0.02;
 
@@ -146,7 +155,8 @@ function Leg({
   paint,
   entrance,
   still,
-}: Pick<SceneProps, 'focus' | 'design' | 'paint' | 'still'> & {
+  alone,
+}: Pick<SceneProps, 'focus' | 'design' | 'paint' | 'still' | 'alone'> & {
   side: LegSide;
   fit: FittedLeg;
   scale: number;
@@ -169,6 +179,7 @@ function Leg({
   const now = useRef(wants);
   const invalidate = useThree((s) => s.invalidate);
   const leg = useBufferGeometry(fit.leg);
+  const [aside, forward] = alone ? guardMiddle(fit) : [0, 0];
 
   useEffect(() => invalidate(), [focus, paint, fit, design, worn, invalidate]);
 
@@ -214,21 +225,27 @@ function Leg({
   // y-up with the shin facing the camera (+z), a proper rotation (no mirroring).
   return (
     <group ref={stand}>
-      <Glow color="#000000" peak={0.8} size={[0.3, 0.36]} lift={0.001} />
+      {!alone && <Glow color="#000000" peak={0.8} size={[0.3, 0.36]} lift={0.001} />}
       <group ref={spin} position={[0, -fit.leg.soleMm * scale, 0]}>
         <group rotation={[0, Math.PI, 0]}>
-          <group rotation={[-Math.PI / 2, 0, 0]} scale={scale}>
+          <group
+            rotation={[-Math.PI / 2, 0, 0]}
+            position={[-aside * scale, 0, forward * scale]}
+            scale={scale}
+          >
             <group ref={guard}>
               {parts.map((part) => (
                 <Part key={part.id} part={part} painted={painted} />
               ))}
             </group>
-            <mesh geometry={leg}>
-              <meshLambertMaterial ref={skin} color={colors.clay} vertexColors transparent />
-            </mesh>
-            {CLEAT_PARTS.map((part) => (
-              <BootPart key={part} part={part} mesh={fit.leg.cleat[part]} boot={boot} />
-            ))}
+            <group visible={!alone}>
+              <mesh geometry={leg}>
+                <meshLambertMaterial ref={skin} color={colors.clay} vertexColors transparent />
+              </mesh>
+              {CLEAT_PARTS.map((part) => (
+                <BootPart key={part} part={part} mesh={fit.leg.cleat[part]} boot={boot} />
+              ))}
+            </group>
           </group>
         </group>
       </group>
@@ -296,7 +313,7 @@ function Part({
 }
 
 function Legs3D(props: SceneProps) {
-  const { legs, focus, design, paint, covered, control, intro, still } = props;
+  const { legs, focus, design, paint, covered, control, intro, still, alone } = props;
   const shown = SIDES.flatMap((side) => {
     const fit = legs[side];
     return fit ? [{ side, fit }] : [];
@@ -312,7 +329,13 @@ function Legs3D(props: SceneProps) {
   const invalidate = useThree((s) => s.invalidate);
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const { width, height } = useThree((s) => s.size);
-  const wants = frameFor(focus, pair, { width, height, ...covered }, FOV);
+  const wants = frameFor(
+    focus,
+    pair,
+    { width, height, ...covered },
+    FOV,
+    alone ? GUARD_VIEW : undefined,
+  );
   const view = useRef(wants);
 
   useEffect(() => {
@@ -360,12 +383,12 @@ function Legs3D(props: SceneProps) {
 
   return (
     <>
-      <Glow color={colors.neutral[700]} peak={0.55} size={[1.1, 0.9]} lift={-0.002} />
+      {!alone && <Glow color={colors.neutral[700]} peak={0.55} size={[1.1, 0.9]} lift={-0.002} />}
       <group ref={turntable}>
         <group ref={middle}>
           {shown.map(({ side, fit }) => (
             <group key={side} position={[pair ? legSpread(side) : 0, 0, 0]}>
-              <Leg {...{ side, fit, scale, focus, design, paint, entrance, still }} />
+              <Leg {...{ side, fit, scale, focus, design, paint, entrance, still, alone }} />
             </group>
           ))}
         </group>
@@ -440,7 +463,7 @@ export default function LegViewerScene(props: SceneProps) {
   return (
     <View style={styles.fill} {...responder.panHandlers}>
       <Canvas flat frameloop="demand" camera={{ position: [0, 0, 3], fov: FOV }}>
-        <color attach="background" args={[colors.surfaceDark]} />
+        <color attach="background" args={[props.alone ? colors.stageGuard : colors.surfaceDark]} />
         {/* White lights only, so a picked color looks like itself. */}
         <hemisphereLight args={['#ffffff', colors.neutral[700], 1.1]} />
         <directionalLight position={[-2.2, 1.7, 2.4]} intensity={2.3} />

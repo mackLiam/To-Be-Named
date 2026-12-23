@@ -119,6 +119,13 @@ describe('framing', () => {
     expect(frameFor('L', false, phone, 32).x).toBe(0);
   });
 
+  it('moves in on a guard shown by itself', () => {
+    const open = { ...phone, top: 0, bottom: 0 };
+    const guard = frameFor('R', false, open, 32, { from: 0.45, to: 0.95, width: 0.3 });
+    expect(guard.y).toBeCloseTo(0.7);
+    expect(guard.distance).toBeLessThan(frameFor('R', false, open, 32).distance);
+  });
+
   it('lifts the legs clear of the controls, and survives an unmeasured stage', () => {
     const open = frameFor('both', true, { ...phone, top: 0, bottom: 0 }, 32);
     const covered = frameFor('both', true, { ...phone, top: 0, bottom: 100 }, 32);

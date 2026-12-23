@@ -11,6 +11,7 @@ import { DEFAULT_TEMPLATE } from './fitPreview';
 import {
   customerLeg,
   dressLeg,
+  guardMiddle,
   legFromMeasurements,
   legFromModel,
   plainLeg,
@@ -179,5 +180,15 @@ describe('plainLeg', () => {
   it('is a whole leg on either side', () => {
     expect(plainLeg('L').side).toBe('L');
     expect(plainLeg().leg.positions.every(Number.isFinite)).toBe(true);
+  });
+});
+
+it('turns a guard about its own middle', () => {
+  const leg = plainLeg();
+  const middle = guardMiddle(leg);
+  const [body] = dressLeg(leg, design('mvp-1'));
+  middle.forEach((at, axis) => {
+    const [lo, hi] = range(body!, axis);
+    expect(Math.abs(at - (lo + hi) / 2)).toBeLessThan(15);
   });
 });

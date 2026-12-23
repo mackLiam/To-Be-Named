@@ -60,6 +60,8 @@ export interface LegViewerProps {
   label: string;
   /** The guard they wear. Change it freely: it is swapped, nothing remounts. */
   design?: readonly DesignMesh[] | null;
+  /** Show the guard by itself. The leg only gives it its shape. */
+  alone?: boolean;
   /** The colors of its parts. */
   paint?: GuardPaint;
   /** Play the entrance. Skipped when the phone asks for reduced motion. */
@@ -82,6 +84,7 @@ export function LegViewer({
   covered = NOTHING,
   label,
   design = null,
+  alone = false,
   paint = PLAIN,
   intro = false,
   fallback = null,
@@ -141,6 +144,7 @@ export function LegViewer({
               focus={focus}
               covered={covered}
               design={design}
+              alone={alone}
               paint={paint}
               control={control}
               intro={intro && !reduced}

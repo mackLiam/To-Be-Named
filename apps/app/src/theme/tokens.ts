@@ -70,6 +70,8 @@ export const colors = {
   onDarkMuted: neutral[250],
   accentOnDark: brightBrick,
   modelLeg: neutral[500],
+  /** Behind a guard shown by itself: a black one and a white one both stand out. */
+  stageGuard: '#8C8C8E',
   /** The 3D leg, in plain clay grey, and its boot. */
   clay: '#B2B2B2',
   cleat: '#EDEDED',

@@ -30,7 +30,7 @@ import { Screen } from './Screen';
 import { Segmented } from './Segmented';
 import { Stage } from './Stage';
 
-type View3D = 'photo' | 'leg';
+type PictureId = 'guard' | 'leg' | 'photo';
 
 /** One guard and the one next step toward buying it. Also the whole Shop
  * tab while there is a single product. */
@@ -48,18 +48,18 @@ export function ProductDetail({
   const picks = usePicks().picks[product.id];
   const parts = product.colorOptions;
   const mine = useMyLegs();
-  // The photo is one fixed set of colors, so picks are shown on the 3D guard.
-  const previews = product.drawable && (mine.legs !== null || pickableParts(parts).length > 0);
   // Decided once: after that only the customer changes what they are looking at.
-  const [view, setView] = useState<View3D | null>(picks ? 'leg' : null);
-  const settled = view ?? (mine.loading ? null : mine.legs ? 'leg' : 'photo');
+  const [view, setView] = useState<PictureId | null>(null);
+  const settled = view ?? (mine.loading ? null : mine.legs ? 'leg' : 'guard');
   useEffect(() => {
     if (view === null && settled !== null) setView(settled);
   }, [view, settled]);
-  const showing: View3D = previews ? (settled ?? 'photo') : 'photo';
-  const leg = { id: 'leg', label: mine.legs ? 'On your legs' : 'Your colors' } as const;
-  const photo = { id: 'photo', label: 'Photo' } as const;
-  const views = mine.legs ? [leg, photo] : [photo, leg];
+  const showing: PictureId = product.drawable ? (settled ?? 'guard') : 'photo';
+  const guard = { id: 'guard', label: 'Guard' } as const;
+  const leg = { id: 'leg', label: mine.legs ? 'On your legs' : 'On a leg' } as const;
+  // A cutout is only a picture of the 3D guard; an uploaded photo shows a real one.
+  const photo = product.image && !product.cutout ? [{ id: 'photo', label: 'Photo' } as const] : [];
+  const views = [...(mine.legs ? [leg, guard] : [guard, leg]), ...photo];
   return (
     <Screen
       onRefresh={onRefresh}
@@ -75,13 +75,15 @@ export function ProductDetail({
             </View>
           }
           footer={
-            previews ? <Segmented options={views} value={showing} onChange={setView} /> : undefined
+            product.drawable ? (
+              <Segmented options={views} value={showing} onChange={setView} />
+            ) : undefined
           }
         >
-          {previews && showing === 'leg' ? (
-            <LegPreview product={product} legs={mine.legs} />
+          {showing !== 'photo' ? (
+            <LegPreview product={product} legs={mine.legs} alone={showing === 'guard'} />
           ) : (
-            <View style={[styles.fill, previews && styles.aboveSwitch]}>
+            <View style={[styles.fill, product.drawable && styles.aboveSwitch]}>
               <ProductImage product={product} />
             </View>
           )}
@@ -104,7 +106,8 @@ export function ProductDetail({
             picks={picks}
             onPick={(part, color) => {
               pickColor(product.id, part, color);
-              setView('leg');
+              // A photo is one fixed set of colors; the 3D guard shows the pick.
+              if (showing === 'photo') setView('guard');
             }}
           />
         </View>
@@ -123,22 +126,39 @@ function useMyLegs() {
   return { legs: legs.L || legs.R ? legs : null, loading: loading || mine.loading };
 }
 
-function LegPreview({ product, legs }: { product: Product; legs: Legs | null }) {
+function LegPreview({
+  product,
+  legs,
+  alone,
+}: {
+  product: Product;
+  legs: Legs | null;
+  alone: boolean;
+}) {
   const insets = useSafeAreaInsets();
   const products = useMemo(() => [product], [product]);
   const { design, paint } = useWornGuard(products, product);
   const sample = useMemo(() => ({ R: plainLeg() }), []);
-  const shown: Legs = legs ?? sample;
+  const shown: Legs = alone ? sample : (legs ?? sample);
   const focus = shown.L && shown.R ? 'both' : shown.L ? 'L' : 'R';
   return (
     <View style={styles.fill}>
       <LegViewer
         legs={shown}
         focus={focus}
+        // The camera starts over: a guard alone is framed much closer.
+        key={alone ? 'alone' : 'worn'}
         design={design}
+        alone={alone}
         covered={{ top: insets.top, bottom: sizing.hitTarget + spacing.lg }}
         paint={paint}
-        label={legs ? `${product.name} on your legs` : `${product.name} on a sample leg`}
+        label={
+          alone
+            ? product.name
+            : legs
+              ? `${product.name} on your legs`
+              : `${product.name} on a sample leg`
+        }
         fallback={<ProductImage product={product} />}
       />
     </View>

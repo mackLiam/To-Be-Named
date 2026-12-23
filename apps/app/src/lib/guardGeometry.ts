@@ -214,6 +214,18 @@ export function dressLeg(
   });
 }
 
+/** The middle of a guard worn on this leg, mm in the leg's frame, to turn it about when
+ * it is shown without the leg. */
+export function guardMiddle(
+  { rings }: Pick<FittedLeg, 'rings'>,
+  cover: Coverage = DEFAULT_TEMPLATE,
+): [number, number, number] {
+  const z = ((cover.bottom + cover.top) / 2) * rings[rings.length - 1]!.z;
+  const [cx, cy] = centerAt(rings, z);
+  // It reaches from the crest back to about the middle of the leg.
+  return [cx, cy + radiusAt(rings, z, 0) / 2, z];
+}
+
 const RING_COUNT = 41;
 const RING_POINTS = 48;
 /** How far the front of the leg draws in toward the shin ridge: set so the
