@@ -11,7 +11,7 @@ supabase/migrations/0006_cad_models.sql) and parsed/validated here.
 Descriptor shape:
 
     {
-      "provider": "onshape",            # registry key; also "dry_run"; future "cadquery"
+      "provider": "onshape",            # or "guard_design" (cad/wrap.py), or "dry_run"
       "schema_version": "1.1.0",        # measurement schema version the model expects
       "ref": {"document_id": "...", "workspace_id": "...", "element_id": "..."},
       "variable_map": null,              # or {"<schema-name>": "<model-variable-name>"}
@@ -57,6 +57,10 @@ from pydantic import (
 )
 
 from forms_pipeline.contract import MEASUREMENT_KEYS
+
+# Makes the guard from the product's guard_designs row (cad/wrap.py). Handled by the
+# dispatcher, not the registry: it needs the leg and the design, not the 25 values.
+GUARD_DESIGN_PROVIDER = "guard_design"
 
 
 class DescriptorError(ValueError):

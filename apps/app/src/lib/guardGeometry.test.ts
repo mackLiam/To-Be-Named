@@ -4,8 +4,10 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import type { Measurements } from '@forms/shared';
+import type { LegModel } from '@forms/shared/legModel';
 import type { Placement } from '@forms/shared/placement';
 
+import { ringsOf } from './legGeometry';
 import { readGuardDesign } from '@forms/shared/guardDesign';
 
 import { DEFAULT_TEMPLATE } from './fitPreview';
@@ -387,4 +389,32 @@ describe('modelValues', () => {
       }
     },
   );
+});
+
+describe('a printed guard', () => {
+  interface Case {
+    design: string;
+    leg_model: string;
+    wrap: { inner: number; outer: number };
+    placement: Placement | null;
+    points: [number, number, number][];
+  }
+  const { cases } = json('tests/fixtures/wrapped-guard-v1.json') as { cases: Case[] };
+
+  // Points of the file to print, from the pipeline (services/pipeline/tests/test_wrap.py).
+  it.each(cases.map((c, i) => [i, c] as const))('is the one on screen, case %i', (_i, c) => {
+    const model = json(`tests/fixtures/leg-model-v1/${c.leg_model}.json`) as LegModel;
+    // The leg as scanned: standing() only slides it upright for looks.
+    const leg = { rings: ringsOf(model), side: model.leg };
+    const cover = { ...coverFor(c.placement ?? AS_DESIGNED), wrap: c.wrap };
+    const { positions } = dressLeg(leg, design(c.design), cover)[0]!;
+    for (const [x, y, z] of c.points) {
+      let nearest = Infinity;
+      for (let i = 0; i < positions.length; i += 3) {
+        const d = Math.hypot(positions[i]! - x, positions[i + 1]! - y, positions[i + 2]! - z);
+        nearest = Math.min(nearest, d);
+      }
+      expect(nearest).toBeLessThan(0.1);
+    }
+  });
 });

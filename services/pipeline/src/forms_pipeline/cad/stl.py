@@ -1,4 +1,4 @@
-"""Turning a left guard into a right one."""
+"""Binary STL files: writing one, and turning a left guard into a right one."""
 
 from __future__ import annotations
 
@@ -24,3 +24,13 @@ def mirrored(stl: bytes) -> bytes:
     facets["corners"] = facets["corners"][:, [0, 2, 1]]
     facets["corners"][:, :, 0] *= -1
     return stl[:_HEADER] + facets.tobytes()
+
+
+def binary_stl(triangles: np.ndarray) -> bytes:
+    """(n, 3, 3) corners, mm, counter-clockwise seen from outside."""
+    facets = np.zeros(len(triangles), dtype=_FACET)
+    facets["corners"] = triangles
+    normals = np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0])
+    lengths = np.linalg.norm(normals, axis=1, keepdims=True)
+    facets["normal"] = np.divide(normals, lengths, out=np.zeros_like(normals), where=lengths > 0)
+    return bytes(80) + len(triangles).to_bytes(4, "little") + facets.tobytes()

@@ -30,7 +30,7 @@ _FARTHEST = 1.45
 _ACROSS = 0.12
 # The leg a guard covers as designed, shares of leg length (GUARD_BAND in placement.ts).
 _BAND = (0.2, 0.8)
-_SLICES_MADE = (0.0, 1 / 3, 2 / 3, 1.0)
+SLICES_MADE = (0.0, 1 / 3, 2 / 3, 1.0)
 
 Point = tuple[float, float]
 
@@ -71,7 +71,7 @@ def _catmull(a: float, b: float, c: float, d: float, s: float) -> float:
     return b + 0.5 * s * (c - a + s * (2 * a - 5 * b + 4 * c - d + s * (3 * (b - c) + d - a)))
 
 
-class _Skin:
+class Skin:
     """The leg's surface: a smooth curve round each ring, and another up through the rings."""
 
     def __init__(self, model: LegModel) -> None:
@@ -110,21 +110,34 @@ class _Skin:
         k, s = self._between(z)
         return _catmull(*(self._ring_radius(k + i, phi) for i in (-1, 0, 1, 2)), s)
 
-    def at(self, z: float, phi: float) -> Point:
+    def center(self, z: float) -> Point:
         k, s = self._between(z)
         (ax, ay), (bx, by) = self._centers[k], self._centers[k + 1]
-        r = self.radius(z, phi)
-        return ax + (bx - ax) * s + r * math.sin(phi), ay + (by - ay) * s + r * math.cos(phi)
+        return ax + (bx - ax) * s, ay + (by - ay) * s
+
+    def at(self, z: float, phi: float) -> Point:
+        (x, y), r = self.center(z), self.radius(z, phi)
+        return x + r * math.sin(phi), y + r * math.cos(phi)
 
 
-def contour_values(model: LegModel, wrap: ContourWrap, placement: Placement) -> dict[str, float]:
-    """The 25 values for a guard there. Inner and outer, never left and right: the CAD
-    model draws a left guard, and a right one is that mirrored (cad/dispatch.py)."""
-    skin = _Skin(model)
+@dataclass(frozen=True)
+class Slices:
+    """What a guard is built on: four points of the leg at each of four heights."""
+
+    heights: list[float]  # mm above the ankle
+    fronts: list[Point]  # the leg's front point at each height
+    # Across the front toward the outside, and straight into the leg: one pair for all.
+    across: Point
+    back: Point
+    # Inner edge, inner shin, front, outer edge at each height, as (across, back) mm.
+    points: list[tuple[Point, Point, Point, Point]]
+
+
+def slices_of(skin: Skin, leg: str, wrap: ContourWrap, placement: Placement) -> Slices:
     # +x is the player's right: the outer side of a right leg, the inner of a left one.
-    outward = 1 if model.leg == "R" else -1
+    outward = 1 if leg == "R" else -1
     bottom, top = placement.covers()
-    heights = [(bottom + (top - bottom) * v) * skin.length for v in _SLICES_MADE]
+    heights = [(bottom + (top - bottom) * v) * skin.length for v in SLICES_MADE]
     turned = outward * placement.around
 
     # Across the front toward the outside, one direction for all four slices.
@@ -140,9 +153,10 @@ def contour_values(model: LegModel, wrap: ContourWrap, placement: Placement) -> 
     # Straight into the leg from the front.
     bx, by = outward * ay, -outward * ax
 
-    values = {"Leg_Length": (heights[3] - heights[0]) / (_BAND[1] - _BAND[0])}
+    fronts, points = [], []
     for i, z in enumerate(heights, start=1):
         fx, fy = skin.at(z, turned)
+        fronts.append((fx, fy))
         wide = (skin.radius(z, math.pi / 2) + skin.radius(z, -math.pi / 2)) / 2
         front = skin.radius(z, 0.0)
 
@@ -157,9 +171,20 @@ def contour_values(model: LegModel, wrap: ContourWrap, placement: Placement) -> 
 
         calf, shin = reach(wrap.inner, -1), reach(wrap.inner, -1, _INNER_SHIN)
         outer = reach(wrap.outer, 1)
-        # What the model's spline needs, or the guard would fold over itself.
+        # Or the guard would fold over itself.
         if not (-calf[0] > -shin[0] > 0 and outer[0] > 0):
             raise ContourError(f"the leg's contour at slice {i} does not make a guard")
+        points.append((calf, shin, (0.0, 0.0), outer))
+    return Slices(heights, fronts, (ax, ay), (bx, by), points)
+
+
+def contour_values(model: LegModel, wrap: ContourWrap, placement: Placement) -> dict[str, float]:
+    """The 25 values for a guard there. Inner and outer, never left and right: the CAD
+    model draws a left guard, and a right one is that mirrored (cad/dispatch.py)."""
+    slices = slices_of(Skin(model), model.leg, wrap, placement)
+    heights = slices.heights
+    values = {"Leg_Length": (heights[3] - heights[0]) / (_BAND[1] - _BAND[0])}
+    for i, (calf, shin, _, outer) in enumerate(slices.points, start=1):
         values |= {
             f"S{i}_ICW": -calf[0],
             f"S{i}_ICD": calf[1],

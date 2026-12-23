@@ -111,6 +111,24 @@ a measurement.
   only draws a left guard and nothing mirrored it.
 - Done when: preview and exported guard agree within a tolerance agreed with Zane.
 
+### Second way, 2026-12-23: print the wrapped design itself
+
+- **Why.** The Onshape account is a free school one. Onshape's student plan excludes
+  commercial use and allows 2,500 API calls a year, about 12 per guard. FreeCAD is now
+  installed for Liam's own designs; Zane keeps using Onshape. Either exports an STL.
+- **How.** `cad/wrap.py` bends the product's stored design onto the scanned leg with the
+  app's own steps, at the size and place on the order. All eight designs come out closed at
+  sizes 0.6, 1 and 1.15 on a left and a right test leg, each in under half a second.
+- **Not switched on.** No product uses the `guard_design` provider yet. Before one does:
+  1. Every part goes into one STL. Shell and foam need a file each, or the foam would be
+     printed as hard plastic.
+  2. The stored designs are slimmed for the phone, and the five from Onshape have a few
+     touching edges. Printing should use full-quality exports.
+  3. One left and one right test print, tried on a leg.
+  4. An answer from Onshape on selling designs made on a school account.
+- The app stands the leg upright for looks; the print follows the leg as scanned, so the two
+  can differ by that lean and nothing else.
+
 ## Later, not started
 
 - The customer picks how thick the foam backing is. Needs the thicknesses on offer, and

@@ -8,7 +8,7 @@ import { MEASUREMENT_KEYS } from './measurements.js';
 
 // Registry keys for CAD providers. Adding a new provider (e.g. "cadquery")
 // is a one-line edit here plus a case in validateRef below.
-export const CAD_PROVIDERS = ['onshape', 'dry_run'] as const;
+export const CAD_PROVIDERS = ['onshape', 'guard_design', 'dry_run'] as const;
 
 export type CadProvider = (typeof CAD_PROVIDERS)[number];
 
@@ -110,6 +110,9 @@ export function validateCadModelDescriptor(value: unknown): string[] {
 
   errors.push(...validateVariableMap(variable_map));
   errors.push(...validateProfile(profile));
+  if (provider === 'guard_design' && isRecord(profile) && profile.kind !== 'leg_contour_v1') {
+    errors.push('profile.kind: provider "guard_design" needs "leg_contour_v1"');
+  }
 
   if (
     variable_kind !== undefined &&
@@ -224,6 +227,7 @@ function validateRef(provider: CadProvider, ref: unknown): string[] {
       }
       break;
     }
+    case 'guard_design': // made from the product's own 3D design, stored beside it
     case 'dry_run':
       // No fields required; an empty object or an omitted ref are both fine.
       break;

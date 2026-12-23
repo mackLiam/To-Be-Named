@@ -54,6 +54,7 @@ class FakeJobStore:
         self.measurement_write_count = 0
         self.leg_models: dict[tuple[str, str], dict[str, Any]] = {}
         self.placements: dict[str, dict[str, Any]] = {}
+        self.designs: dict[str, dict[str, Any]] = {}
         self.leg: str | None = None
         self.pair: set[str] = set()
         self.advanced: list[tuple[str, str, dict[str, Any] | None]] = []
@@ -112,6 +113,9 @@ class FakeJobStore:
 
     def get_placement(self, job: Job) -> dict[str, Any] | None:
         return self.placements.get(job.order_id or "")
+
+    def get_guard_design(self, job: Job) -> dict[str, Any] | None:
+        return self.designs.get(job.id)
 
     def get_leg_model(self, scan_id: str) -> dict[str, Any] | None:
         # Mirrors the Postgres query: the scan's newest row, whatever its version.
@@ -368,8 +372,15 @@ def test_generating_cad_follows_the_order_and_the_newest_leg() -> None:
         "leg": "R",
         "leg_model": {"which": "pair"},
         "placement": {"size": 0.8, "up": 0.05, "around": 0.0},
+        "design": None,
     }
     assert cad.calls[1]["placement"] is None
+
+    # Only a product made from its design has it loaded.
+    store.designs["job-3"] = {"a": "design"}
+    store.cad_models["job-3"] = {"provider": "guard_design"}
+    handle_generating_cad(_cad_job("job-3", "scan-1", order_id=None), ctx)
+    assert cad.calls[2]["design"] == {"a": "design"}
 
 
 def test_a_moved_guard_no_model_can_follow_fails_for_good() -> None:

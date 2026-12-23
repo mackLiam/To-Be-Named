@@ -1,6 +1,7 @@
 // A guard design for the 3D preview: the real CAD parts, slimmed down and stored
 // relative to the shin instead of in millimeters across it, so one design can be
-// drawn on any leg. A drawing aid only: the printed guard always comes from the
+// drawn on any leg. Also what is printed for a product whose
+// cad_model provider is guard_design; any other product's guard comes from the
 // CAD model (docs/DESIGN.md 7a.6). SQL side: migration 0029_guard_designs.sql.
 //
 // Each vertex is three signed 16-bit numbers:

@@ -44,6 +44,13 @@ describe('profile', () => {
     expect(validateCadModelDescriptor(crest(goodWrap))).toEqual([]);
   });
 
+  it('takes a product made from its own 3D design, which has to follow the leg', () => {
+    const profile = { kind: 'leg_contour_v1', wrap: { inner: 0.8, outer: 0.92 } };
+    const made = { ...withProfile(profile), provider: 'guard_design' };
+    expect(validateCadModelDescriptor(made)).toEqual([]);
+    expect(hasErr({ ...made, profile: { kind: 'identity' } }, 'profile.kind')).toBe(true);
+  });
+
   it('takes a guard that follows the scanned leg, with its own wrap', () => {
     const contour = (wrap: unknown) => withProfile({ kind: 'leg_contour_v1', wrap });
     expect(validateCadModelDescriptor(contour({ inner: 0.8, outer: 0.92 }))).toEqual([]);

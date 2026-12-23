@@ -17,12 +17,21 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from forms_pipeline.cad.model import CadModelDescriptor, CadResult
+from forms_pipeline.cad.contour import Placement
+from forms_pipeline.cad.model import (
+    GUARD_DESIGN_PROVIDER,
+    CadModelDescriptor,
+    CadResult,
+    DescriptorError,
+    LegContourV1Profile,
+)
 from forms_pipeline.cad.profile import DEFAULT_PROFILE, apply_profile
 from forms_pipeline.cad.providers import CadProvider, get_provider
 from forms_pipeline.cad.stl import mirrored
+from forms_pipeline.cad.wrap import WrapError, read_design, wrapped_stl
 from forms_pipeline.config import Settings
 from forms_pipeline.contract import SCHEMA_VERSION
+from forms_pipeline.shape.contract import parse_leg_model
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +65,28 @@ def resolve_descriptor(cad_model: dict[str, Any] | None, settings: Settings) -> 
     return CadModelDescriptor.parse(cad_model)
 
 
+def _wrap(
+    descriptor: CadModelDescriptor,
+    design: dict[str, Any] | None,
+    leg_model: dict[str, Any] | None,
+    placement: dict[str, Any] | None,
+) -> CadResult:
+    """The product's own 3D design on the customer's leg: no CAD service, and no 25 values."""
+    if not isinstance(descriptor.profile, LegContourV1Profile):
+        raise DescriptorError(f"provider {GUARD_DESIGN_PROVIDER} needs profile leg_contour_v1")
+    if design is None:
+        raise WrapError("the product has no 3D design to make the guard from")
+    if leg_model is None:
+        raise WrapError("the scan has no leg model to follow")
+    stl, artifacts = wrapped_stl(
+        read_design(design),
+        parse_leg_model(leg_model),
+        descriptor.profile.wrap,
+        Placement() if placement is None else Placement.parse(placement),
+    )
+    return CadResult(stl, {**artifacts, "profile_kind": descriptor.profile.kind})
+
+
 @dataclass
 class CadDispatcher:
     """Resolves the descriptor, picks the provider, generates the CadResult, times it.
@@ -76,8 +107,11 @@ class CadDispatcher:
         leg: str | None = None,
         leg_model: dict[str, Any] | None = None,
         placement: dict[str, Any] | None = None,
+        design: dict[str, Any] | None = None,
     ) -> CadResult:
         descriptor = resolve_descriptor(cad_model, self.settings)
+        if descriptor.provider == GUARD_DESIGN_PROVIDER:
+            return _wrap(descriptor, design, leg_model, placement)
         provider = (
             self.provider_factory(descriptor.provider)
             if self.provider_factory is not None

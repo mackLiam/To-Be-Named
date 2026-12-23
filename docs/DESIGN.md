@@ -415,7 +415,11 @@ product may have one **guard design** (`forms.guard-design` v1, contract in
 slimmed to about 5000 triangles each and stored relative to the shin (how far round
 from the crest, how far up, how many mm off the skin), so one design wraps any leg.
 
-- **A drawing aid only.** The printed guard always comes from `cad_model`. The
+- **What is printed, for a `guard_design` product.** With that provider in `cad_model`
+  (profile `leg_contour_v1`) the pipeline bends this same design onto the scanned leg
+  (`cad/wrap.py`), with no CAD service. Both sides are held to the same points
+  (`wrapped-guard-v1.json`, within 0.1 mm). It refuses a part with holes. For any other
+  provider the design is a drawing aid and the guard comes from the CAD model. The
   preview lays a design on an inside surface built like the CAD model's (four points at
   four heights, straight front), so it is stiff and shows real gaps. Exported guards still
   differ from it by up to 5 mm, and it reaches farther round (docs/FIT-AND-LOOK-PLAN.md 5).

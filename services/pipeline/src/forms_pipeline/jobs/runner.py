@@ -33,11 +33,13 @@ from typing import Any, NamedTuple, Protocol
 import httpx
 import trimesh
 
+from forms_pipeline.cad.contour import ContourError
 from forms_pipeline.cad.dispatch import CadDispatcher
-from forms_pipeline.cad.model import DescriptorError
+from forms_pipeline.cad.model import GUARD_DESIGN_PROVIDER, DescriptorError
 from forms_pipeline.cad.profile import ProfileError
 from forms_pipeline.cad.providers import ProviderNotFoundError
 from forms_pipeline.cad.stl import StlError
+from forms_pipeline.cad.wrap import WrapError
 from forms_pipeline.config import Settings, get_settings
 from forms_pipeline.contract import MEASUREMENT_KEYS, SCHEMA_VERSION, validate_measurements
 from forms_pipeline.extraction.measure import EXTRACTION_VERSION, extract_measurements
@@ -155,6 +157,7 @@ class JobStore(Protocol):
     def get_cad_model(self, job: Job) -> dict[str, Any] | None: ...
     def get_placement(self, job: Job) -> dict[str, Any] | None: ...
     def get_leg_model(self, scan_id: str) -> dict[str, Any] | None: ...
+    def get_guard_design(self, job: Job) -> dict[str, Any] | None: ...
     def get_scan_anterior_world(self, scan_id: str) -> Any | None: ...
     def get_scan_shin_axis(self, scan_id: str) -> Any | None: ...
     def upsert_leg_model(
@@ -392,6 +395,10 @@ def handle_generating_cad(job: Job, ctx: JobContext) -> None:
         leg=ctx.store.get_scan(job.scan_id).leg,
         leg_model=ctx.store.get_leg_model(job.scan_id),
         placement=ctx.store.get_placement(job),
+        # Up to 1 MB, so only for a product made from it.
+        design=ctx.store.get_guard_design(job)
+        if (cad_model or {}).get("provider") == GUARD_DESIGN_PROVIDER
+        else None,
     )
 
     stl_path = f"{job.scan_id}/{job.id}.stl"
@@ -424,6 +431,10 @@ _NON_RETRIABLE_ERRORS: tuple[type[Exception], ...] = (
     ProfileError,
     # A CAD backend answered with something that is not a printable file.
     StlError,
+    # No guard can be made from this design, leg and placement.
+    WrapError,
+    ContourError,
+    LegModelError,
     # Onshape 4xx, a template missing variables, or values that break
     # regeneration: the same input fails the same way every time.
     OnshapeRejectedError,
@@ -662,6 +673,20 @@ class PostgresJobStore:
             cur.execute("select placement from public.orders where id = %s", (job.order_id,))
             row = cur.fetchone()
         return None if row is None or row[0] is None else dict(row[0])
+
+    def get_guard_design(self, job: Job) -> dict[str, Any] | None:
+        """The 3D design of the job's product (guard_designs, 0029)."""
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "select g.design from public.pipeline_jobs j "
+                "left join public.orders o on o.id = j.order_id "
+                "join public.guard_designs g "
+                "on g.product_id = coalesce(j.product_id, o.product_id) "
+                "where j.id = %s",
+                (job.id,),
+            )
+            row = cur.fetchone()
+        return None if row is None else dict(row[0])
 
     def get_leg_model(self, scan_id: str) -> dict[str, Any] | None:
         """The newest one, as the app shows (listLegModels in apps/app/src/lib/api.ts)."""
