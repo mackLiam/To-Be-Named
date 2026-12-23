@@ -1,7 +1,7 @@
 import type { Measurements } from '@forms/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BackButton } from '../../src/components/BackButton';
@@ -36,11 +36,14 @@ import {
 } from '../../src/lib/library';
 import { pickColor } from '../../src/lib/pickStore';
 import type { Leg } from '../../src/lib/upload';
+import type { Focus } from '../../src/lib/viewerMotion';
 import { colors, sizing, spacing } from '../../src/theme/tokens';
 
+// In the order they stand: the legs face us, so the left one is on our right.
 const LEG_OPTIONS = [
-  { id: 'L', label: 'Left' },
   { id: 'R', label: 'Right' },
+  { id: 'both', label: 'Both' },
+  { id: 'L', label: 'Left' },
 ] as const;
 
 export default function ScanDetailScreen() {
@@ -211,6 +214,10 @@ export default function ScanDetailScreen() {
   );
 }
 
+/** What the stage's footer covers. */
+const CAPTION = spacing.lg + 20;
+const CONTROL_AND_CAPTION = CAPTION + spacing.sm + sizing.hitTarget;
+
 function LoadingStage({ label }: { label: string }) {
   return (
     <Stage fraction={sizing.stageResult} header={<BackButton surface="dark" />}>
@@ -240,12 +247,20 @@ function ResultStage({
   paint: GuardColors;
 }) {
   const insets = useSafeAreaInsets();
-  const [picked, setPicked] = useState<Leg>('L');
-  const leg: Leg = picked === 'L' ? (left ? 'L' : 'R') : right ? 'R' : 'L';
-  const values = leg === 'L' ? left : right;
-  const fit = useMemo(() => fitGuard(values, DEFAULT_TEMPLATE), [values]);
-  const waiting = useMemo(plainLeg, []);
-  const flat = useMemo(() => (values ? computeFitPreview(values) : null), [values]);
+  const [picked, setPicked] = useState<Focus>('both');
+  const [turned, setTurned] = useState(false);
+  const legs = useMemo(() => {
+    const L = fitGuard(left, DEFAULT_TEMPLATE, 'L');
+    const R = fitGuard(right, DEFAULT_TEMPLATE, 'R');
+    return { ...(L && { L }), ...(R && { R }) };
+  }, [left, right]);
+  const waiting = useMemo(() => ({ R: plainLeg() }), []);
+  const pair = Boolean(legs.L && legs.R);
+  const only: Leg = legs.L ? 'L' : 'R';
+  const focus: Focus = pair ? picked : only;
+  const fit = legs.L ?? legs.R;
+  const drawn = focus === 'both' ? right : focus === 'L' ? left : right;
+  const flat = useMemo(() => (drawn ? computeFitPreview(drawn) : null), [drawn]);
 
   if (!fit && status !== 'processing') {
     // Nothing to show but the way back: a failed scan needs its words, not a stage.
@@ -263,27 +278,42 @@ function ResultStage({
       footer={
         fit && (
           <View style={styles.controls}>
-            {left && right && <Segmented options={LEG_OPTIONS} value={leg} onChange={setPicked} />}
-            <Body variant="caption" color={colors.onDarkMuted}>
-              3D preview. Drag to turn.
+            {pair && <Segmented options={LEG_OPTIONS} value={picked} onChange={setPicked} />}
+            {/* Kept in place once read, so the control above does not jump. */}
+            <Body
+              variant="caption"
+              color={colors.onDarkMuted}
+              style={turned ? styles.hidden : undefined}
+              aria-hidden={turned}
+            >
+              {Platform.OS === 'web' ? 'Drag to turn.' : 'Drag to turn. Pinch to zoom.'}
             </Body>
           </View>
         )
       }
     >
-      <View
-        style={[
-          styles.viewer,
-          { paddingTop: insets.top },
-          left && right ? styles.viewerAboveSwitch : styles.viewerAboveCaption,
-        ]}
-      >
+      <View style={styles.viewer}>
         <LegViewer
-          fit={fit ?? waiting}
+          legs={fit ? legs : waiting}
+          focus={fit ? focus : 'R'}
+          covered={{ top: insets.top, bottom: pair ? CONTROL_AND_CAPTION : CAPTION }}
+          onTurned={() => setTurned(true)}
           paint={paint}
-          label={fit ? `${LEG_LABEL[leg]} wearing your guard` : 'A leg being measured'}
+          label={
+            !fit
+              ? 'A leg being measured'
+              : focus === 'both'
+                ? 'Both legs wearing your guards'
+                : `${LEG_LABEL[focus]} wearing your guard`
+          }
           intro={fit !== null}
-          fallback={flat?.ok ? <FitDrawing geometry={flat} paint={paint} /> : null}
+          fallback={
+            flat?.ok ? (
+              <View style={[styles.viewer, styles.flat, { paddingTop: insets.top }]}>
+                <FitDrawing geometry={flat} paint={paint} />
+              </View>
+            ) : null
+          }
           // Remount when the real leg replaces the plain one, so it gets its entrance.
           key={fit ? 'fit' : 'waiting'}
         />
@@ -350,7 +380,7 @@ const styles = StyleSheet.create({
   actions: { gap: spacing.sm },
   spinner: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   controls: { alignItems: 'center', gap: spacing.sm },
+  hidden: { opacity: 0 },
   viewer: { flex: 1 },
-  viewerAboveSwitch: { paddingBottom: 84 },
-  viewerAboveCaption: { paddingBottom: spacing.xl },
+  flat: { paddingBottom: CONTROL_AND_CAPTION },
 });

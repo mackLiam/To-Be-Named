@@ -44,7 +44,7 @@ function DevLegViewer() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.stage}>
-        {fit && <LegViewer fit={fit} label="Sample leg with a guard" intro />}
+        {fit && <LegViewer legs={{ R: fit }} focus="R" label="Sample leg with a guard" intro />}
       </View>
       <View style={styles.row}>
         {(Object.keys(GUARD_TEMPLATES) as GuardTemplateId[]).map((id) => (

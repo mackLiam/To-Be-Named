@@ -4,9 +4,8 @@ import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'reac
 
 import { useReducedMotion } from '../hooks/useMotion';
 import { PHOTO_COLORS, type GuardColors } from '../lib/guardColors';
-import type { FittedGuard } from '../lib/guardGeometry';
-import { RESTING_YAW } from '../lib/viewerMotion';
-import type { Orbit } from './LegViewerScene';
+import { restingOrbit, sentHome, type Focus } from '../lib/viewerMotion';
+import type { Legs, ViewerControl } from './LegViewerScene';
 
 // three.js and @react-three/fiber load only when this mounts with GL
 // available (SCAN-V3-PLAN.md 7.6): the scene module is the only importer.
@@ -49,7 +48,12 @@ class GlBoundary extends Component<BoundaryProps, { failed: boolean }> {
 }
 
 export interface LegViewerProps {
-  fit: FittedGuard;
+  /** One leg, or a pair standing side by side. */
+  legs: Legs;
+  /** The leg to move in on. */
+  focus?: Focus;
+  /** Points of this view covered by controls; the legs stay clear of them. */
+  covered?: { top: number; bottom: number };
   /** What the picture shows, in words. */
   label: string;
   /** The guard's colors; change them freely, nothing remounts. */
@@ -58,31 +62,49 @@ export interface LegViewerProps {
   intro?: boolean;
   /** Drawn instead when this device has no 3D. */
   fallback?: ReactNode;
+  /** Called while the legs are being turned by hand. */
+  onTurned?: () => void;
   style?: StyleProp<ViewStyle>;
 }
 
+const NOTHING = { top: 0, bottom: 0 };
 const TURN_STEP = Math.PI / 4;
 
-/** A leg, and the guard on it, that turns under a sideways drag. */
+/** Legs wearing their guards, to spin, tilt and pinch. */
 export function LegViewer({
-  fit,
+  legs,
+  focus = 'both',
+  covered = NOTHING,
   label,
   paint = PHOTO_COLORS,
   intro = false,
   fallback = null,
+  onTurned,
   style,
 }: LegViewerProps) {
   const [gl, setGl] = useState<GlStatus>('checking');
   const reduced = useReducedMotion();
-  const orbit = useRef<Orbit>({ yaw: RESTING_YAW, target: null, invalidate: () => {} });
+  const control = useRef<ViewerControl>({ orbit: restingOrbit(), invalidate: () => {} });
   useEffect(() => {
     setGl(detectGl() ? 'available' : 'unavailable');
   }, []);
 
-  function turn(by: number) {
-    const o = orbit.current;
-    o.target = (o.target ?? o.yaw) + by;
-    o.invalidate();
+  function act(action: string) {
+    const c = control.current;
+    const from = c.orbit.target ?? c.orbit;
+    c.orbit =
+      action === 'reset'
+        ? sentHome(c.orbit)
+        : {
+            ...c.orbit,
+            spin: 0,
+            target: {
+              yaw: from.yaw + (action === 'left' ? -TURN_STEP : TURN_STEP),
+              pitch: from.pitch,
+              zoom: from.zoom,
+            },
+          };
+    c.invalidate();
   }
 
   return (
@@ -96,18 +118,26 @@ export function LegViewer({
           ? [
               { name: 'left', label: 'Turn left' },
               { name: 'right', label: 'Turn right' },
+              { name: 'reset', label: 'Reset view' },
             ]
           : undefined
       }
-      onAccessibilityAction={(event) =>
-        turn(event.nativeEvent.actionName === 'left' ? -TURN_STEP : TURN_STEP)
-      }
+      onAccessibilityAction={(event) => act(event.nativeEvent.actionName)}
     >
       {gl === 'unavailable' ? fallback : null}
       {gl === 'available' && reduced !== null ? (
         <GlBoundary fallback={fallback}>
           <Suspense fallback={null}>
-            <LegViewerScene fit={fit} paint={paint} orbit={orbit} intro={intro && !reduced} />
+            <LegViewerScene
+              legs={legs}
+              focus={focus}
+              covered={covered}
+              paint={paint}
+              control={control}
+              intro={intro && !reduced}
+              still={reduced}
+              onTurned={onTurned}
+            />
           </Suspense>
         </GlBoundary>
       ) : null}

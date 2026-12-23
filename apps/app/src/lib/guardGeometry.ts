@@ -5,10 +5,10 @@ import {
   buildLegGeometry,
   ringsOf,
   smoothNormals,
-  tubeMesh,
   type Ring3,
   type TriangleMesh,
 } from './legGeometry';
+import { inward, wholeLeg, type LegMesh, type LegSide } from './legShape';
 import { SLICES, sliceKey } from './library';
 
 /**
@@ -178,13 +178,18 @@ export function guardMeshes(rings: readonly Ring3[], shape: GuardShape): GuardMe
 
 const RING_COUNT = 41;
 const RING_POINTS = 48;
+/** How far the front of the leg draws in toward the shin ridge. */
+const RIDGE = 0.2;
+const CALF_LEAN = 0.07;
 
 /**
  * Leg rings from the 25 measurements alone, for scans with no leg model. The
  * crest line is straight and depth goes behind it, because a shin is nearly
- * straight and the calf is what swells.
+ * straight and the calf is what swells. Between the measured width and depth
+ * the outline is a typical leg: the front narrows to the shin ridge and the
+ * calf leans inward. Neither changes a measured value.
  */
-export function ringsFromMeasurements(values: Measurements): Ring3[] {
+export function ringsFromMeasurements(values: Measurements, side: LegSide = 'R'): Ring3[] {
   const length = values.Leg_Length;
   const width = profile(SLICES.map((s) => values[sliceKey(s, 'OW')]));
   const depth = profile(SLICES.map((s) => values[sliceKey(s, 'OD')]));
@@ -197,49 +202,28 @@ export function ringsFromMeasurements(values: Measurements): Ring3[] {
       center: [0, cy],
       points: Array.from({ length: RING_POINTS }, (_unused, i): [number, number] => {
         const a = (2 * Math.PI * i) / RING_POINTS;
-        return [(width(t) / 2) * Math.cos(a), cy + (depth(t) / 2) * Math.sin(a)];
+        const ahead = Math.max(0, Math.sin(a));
+        const behind = Math.max(0, -Math.sin(a));
+        const lean = CALF_LEAN * width(t) * behind ** 2 * Math.exp(-(((t - 0.68) / 0.22) ** 2));
+        return [
+          (width(t) / 2) * Math.cos(a) * (1 - RIDGE * ahead ** 2) + inward(side) * lean,
+          cy + (depth(t) / 2) * Math.sin(a),
+        ];
       }),
     };
   });
 }
 
-const CAP_STEPS = 6;
-const KNEE_CAP_MM = 16;
-const ANKLE_CAP_MM = 8;
-
-/** Rounds both cut ends over, so the leg reads as a form, not a pipe. */
-function capped(rings: readonly Ring3[]): Ring3[] {
-  const dome = (ring: Ring3, rise: number): Ring3[] =>
-    Array.from({ length: CAP_STEPS }, (_, i) => {
-      const a = ((i + 1) / (CAP_STEPS + 1)) * (Math.PI / 2);
-      const [cx, cy] = ring.center;
-      const s = Math.cos(a);
-      return {
-        z: ring.z + rise * Math.sin(a),
-        center: ring.center,
-        points: ring.points.map(([x, y]): [number, number] => [
-          cx + (x - cx) * s,
-          cy + (y - cy) * s,
-        ]),
-      };
-    });
-  return [
-    ...dome(rings[0]!, -ANKLE_CAP_MM).reverse(),
-    ...rings,
-    ...dome(rings[rings.length - 1]!, KNEE_CAP_MM),
-  ];
-}
-
 export interface FittedGuard {
-  leg: TriangleMesh;
+  leg: LegMesh;
   /** Null while the leg is shown on its own (still measuring). */
   guard: GuardMeshes | null;
   legLengthMm: number;
 }
 
-function fitted(rings: Ring3[], shape: GuardShape): FittedGuard {
+function fitted(rings: Ring3[], shape: GuardShape, side: LegSide): FittedGuard {
   return {
-    leg: tubeMesh(capped(rings)),
+    leg: wholeLeg(rings, side),
     guard: guardMeshes(rings, shape),
     legLengthMm: rings[rings.length - 1]!.z,
   };
@@ -248,37 +232,38 @@ function fitted(rings: Ring3[], shape: GuardShape): FittedGuard {
 /** From a validated leg model, once the app is served one. */
 export function fitGuardToModel(value: unknown, template: GuardTemplate): FittedGuard | null {
   const model = buildLegGeometry(value);
-  return model.ok ? fitted(ringsOf(model.model), template) : null;
+  return model.ok ? fitted(ringsOf(model.model), template, model.model.leg) : null;
 }
 
 /** Null when measurements are missing or unusable: draw nothing, never a guess. */
 export function fitGuard(
   values: Partial<Measurements> | undefined,
   template: GuardTemplate,
+  side: LegSide = 'R',
 ): FittedGuard | null {
   if (!values) return null;
   const preview = computeFitPreview(values, template);
   if (!preview.ok) return null;
-  return fitted(ringsFromMeasurements(values as Measurements), template);
+  return fitted(ringsFromMeasurements(values as Measurements, side), template, side);
 }
 
 const PLAIN_LEG = { length: 380, widths: [66, 84, 102, 100], depths: [74, 94, 114, 108] };
 
-function plainRings(): Ring3[] {
+function plainRings(side: LegSide): Ring3[] {
   const values = { Leg_Length: PLAIN_LEG.length } as Measurements;
   SLICES.forEach((slice, i) => {
     values[sliceKey(slice, 'OW')] = PLAIN_LEG.widths[i]!;
     values[sliceKey(slice, 'OD')] = PLAIN_LEG.depths[i]!;
   });
-  return ringsFromMeasurements(values);
+  return ringsFromMeasurements(values, side);
 }
 
 /** A made-up leg for the measuring state. Never presented as the customer's. */
-export function plainLeg(): FittedGuard {
-  return { ...sampleGuard(DEFAULT_TEMPLATE), guard: null };
+export function plainLeg(side: LegSide = 'R'): FittedGuard {
+  return { ...sampleGuard(DEFAULT_TEMPLATE, side), guard: null };
 }
 
 /** The guard on that same made-up leg, to show it in color before any scan. */
-export function sampleGuard(template: GuardTemplate): FittedGuard {
-  return fitted(plainRings(), template);
+export function sampleGuard(template: GuardTemplate, side: LegSide = 'R'): FittedGuard {
+  return fitted(plainRings(side), template, side);
 }

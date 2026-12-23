@@ -65,7 +65,8 @@ describe('fitGuard', () => {
 
   it('sits in front of the leg and never wraps to the back', () => {
     const shell = range(shellMesh, 1);
-    const leg = range(fitted.leg, 1);
+    const ys = ringsFromMeasurements(values).flatMap((r) => r.points.map(([, y]) => y));
+    const leg = [Math.min(...ys), Math.max(...ys)] as const;
     expect(shell[1]).toBeGreaterThan(leg[1]);
     expect(shell[0]).toBeGreaterThan(leg[0] + 20);
   });
@@ -77,8 +78,15 @@ describe('fitGuard', () => {
       const ring = rings.reduce((best, r) =>
         Math.abs(r.z - p[i + 2]!) < Math.abs(best.z - p[i + 2]!) ? r : best,
       );
-      const half = Math.max(...ring.points.map(([x]) => x));
-      expect(Math.hypot(p[i]!, p[i + 1]! - ring.center[1])).toBeGreaterThan(half);
+      const [cx, cy] = ring.center;
+      const aim = Math.atan2(p[i + 1]! - cy, p[i]! - cx);
+      const under = ring.points.reduce((best, q) => {
+        const off = ([x, y]: [number, number]) => 1 - Math.cos(Math.atan2(y - cy, x - cx) - aim);
+        return off(q) < off(best) ? q : best;
+      });
+      expect(Math.hypot(p[i]! - cx, p[i + 1]! - cy)).toBeGreaterThan(
+        Math.hypot(under[0] - cx, under[1] - cy),
+      );
     }
   });
 
@@ -91,6 +99,19 @@ describe('fitGuard', () => {
     expect(fitGuard(undefined, club)).toBeNull();
     expect(fitGuard({ Leg_Length: 390 }, club)).toBeNull();
     expect(fitGuard({ ...values, S2_OW: Number.NaN }, club)).toBeNull();
+  });
+});
+
+describe('ringsFromMeasurements', () => {
+  it('keeps the measured width and depth while shaping the outline', () => {
+    for (const side of ['L', 'R'] as const) {
+      const rings = ringsFromMeasurements(values, side);
+      const at = rings[16]!; // 0.4 of the way up, where S2 was measured
+      const xs = at.points.map(([x]) => x);
+      const ys = at.points.map(([, y]) => y);
+      expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(values.S2_OD, 1);
+      expect(Math.abs(Math.max(...xs) - Math.min(...xs) - values.S2_OW)).toBeLessThan(1);
+    }
   });
 });
 

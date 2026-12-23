@@ -917,10 +917,14 @@ band. If the printed guard's real colours differ, show the true ones (check with
 the print partner). Colours come from src/theme/tokens.ts, never raw hex in
 components.
 
-Built so far in the app: orbit by sideways drag, the entrance, left and right
-switch, no coverage percentage (it reads as a protection claim). It draws from
-the 25 measurements until the app is served leg models. Not built: zoom, the
-measurement rings, comparing with a stock size.
+Built so far in the app (2026-12-22): a pair stands side by side on a lit floor
+and faces us, so the control reads Right, Both, Left; picking one moves in on it
+and dims the other. Drag sideways to spin and tilt, flick to coast, pinch to
+zoom, double tap to reset, plus the entrance. The guard wears the picked colors.
+No coverage percentage (it reads as a protection claim). The foot, knee and thigh
+are generic (`src/lib/legShape.ts`), and until the app is served leg models the
+outline between the 25 measured values is a typical leg, not this customer's
+surface. Not built: the measurement rings, comparing with a stock size.
 
 Before the server answers, the processing screen shows the ghost leg from the
 capture, turning, with "Shaping your guard". This wait is also where the

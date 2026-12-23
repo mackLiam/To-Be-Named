@@ -1,42 +1,78 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
-import { PanResponder, StyleSheet, View } from 'react-native';
-import { BufferAttribute, BufferGeometry, type Group } from 'three';
+import { PanResponder, StyleSheet, View, type GestureResponderEvent } from 'react-native';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  type Group,
+  type MeshLambertMaterial,
+  type PerspectiveCamera,
+} from 'three';
 
 import type { GuardColors } from '../lib/guardColors';
 import type { FittedGuard } from '../lib/guardGeometry';
 import type { TriangleMesh } from '../lib/legGeometry';
-import { INTRO_MS, introAt, isSidewaysDrag, RESTING_YAW, yawToward } from '../lib/viewerMotion';
+import type { LegSide } from '../lib/legShape';
+import {
+  dragged,
+  flicked,
+  frameFor,
+  glide,
+  INTRO_MS,
+  introAt,
+  isSidewaysDrag,
+  legSpread,
+  pinched,
+  restingTurn,
+  sentHome,
+  stepOrbit,
+  type Focus,
+  type Orbit,
+} from '../lib/viewerMotion';
 import { colors } from '../theme/tokens';
 
 // Loaded only through React.lazy in LegViewer.tsx. On native, Metro resolves
 // @react-three/fiber to its expo-gl build; on web, to the DOM build.
 
-const RADIANS_PER_PX = 0.01;
-// Looking slightly down on the leg shows the guard's top edge and thickness.
-const TILT = 0.14;
+export type Legs = Partial<Record<LegSide, FittedGuard>>;
 
-/** Shared with LegViewer, so its accessibility actions can turn the leg. */
-export interface Orbit {
-  yaw: number;
-  /** Set to glide there; a drag clears it. */
-  target: number | null;
+/** Shared with LegViewer, so its accessibility actions can turn the legs. */
+export interface ViewerControl {
+  orbit: Orbit;
   invalidate: () => void;
 }
 
 interface SceneProps {
-  fit: FittedGuard;
+  legs: Legs;
+  focus: Focus;
   paint: GuardColors;
-  orbit: RefObject<Orbit>;
+  /** Points covered by controls at the top and bottom edge. */
+  covered: { top: number; bottom: number };
+  control: RefObject<ViewerControl>;
   /** Play the entrance once. */
   intro: boolean;
+  /** Reduced motion: every change lands at once, and a flick does not coast. */
+  still: boolean;
+  onTurned?: () => void;
 }
 
-function useBufferGeometry(mesh: TriangleMesh): BufferGeometry {
+const FOV = 32;
+const SIDES = ['R', 'L'] as const;
+/** The leg not being looked at. */
+const DIMMED = 0.35;
+const LEG_COLOR = colors.modelLeg;
+
+function useBufferGeometry(mesh: TriangleMesh & { alpha?: Float32Array }): BufferGeometry {
   const geometry = useMemo(() => {
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(mesh.positions, 3));
     g.setAttribute('normal', new BufferAttribute(mesh.normals, 3));
+    if (mesh.alpha) {
+      const rgba = new Float32Array(mesh.alpha.length * 4).fill(1);
+      mesh.alpha.forEach((a, i) => (rgba[i * 4 + 3] = a));
+      g.setAttribute('color', new BufferAttribute(rgba, 4));
+    }
     g.setIndex(new BufferAttribute(mesh.indices, 1));
     return g;
   }, [mesh]);
@@ -44,98 +80,273 @@ function useBufferGeometry(mesh: TriangleMesh): BufferGeometry {
   return geometry;
 }
 
-// Lambert, not Standard: expo-gl draws nothing for the physical material.
-function Part({ mesh, color }: { mesh: TriangleMesh; color: string }) {
-  const geometry = useBufferGeometry(mesh);
+/** A flat disc on the floor that fades to nothing at its rim. */
+function Glow({
+  color,
+  peak,
+  size,
+  lift,
+}: {
+  color: string;
+  peak: number;
+  size: [number, number];
+  lift: number;
+}) {
+  const geometry = useMemo(() => {
+    const [around, out] = [40, 12];
+    const positions: number[] = [];
+    const rgba: number[] = [];
+    const indices: number[] = [];
+    const { r, g, b } = new Color(color);
+    for (let i = 0; i <= out; i++) {
+      const s = i / out;
+      for (let j = 0; j < around; j++) {
+        const a = (2 * Math.PI * j) / around;
+        positions.push(s * Math.cos(a), 0, -s * Math.sin(a));
+        rgba.push(r, g, b, peak * (1 - s * s) ** 2);
+        if (i === out) continue;
+        const [p, q] = [i * around + j, i * around + ((j + 1) % around)];
+        indices.push(p, p + around, q + around, p, q + around, q);
+      }
+    }
+    const mesh = new BufferGeometry();
+    mesh.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
+    mesh.setAttribute('color', new BufferAttribute(new Float32Array(rgba), 4));
+    mesh.setIndex(indices);
+    return mesh;
+  }, [color, peak]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
   return (
-    <mesh geometry={geometry}>
-      <meshLambertMaterial color={color} />
+    <mesh geometry={geometry} scale={[size[0], 1, size[1]]} position={[0, lift, 0]}>
+      <meshBasicMaterial vertexColors transparent depthWrite={false} />
     </mesh>
   );
 }
 
-function Leg({ fit, paint, orbit, intro }: SceneProps) {
-  const turn = useRef<Group>(null);
+function Leg({
+  side,
+  fit,
+  scale,
+  focus,
+  paint,
+  control,
+  intro,
+  still,
+}: Omit<SceneProps, 'legs' | 'covered'> & { side: LegSide; fit: FittedGuard; scale: number }) {
+  const spin = useRef<Group>(null);
   const guard = useRef<Group>(null);
+  const skin = useRef<MeshLambertMaterial>(null);
+  const shell = useRef<MeshLambertMaterial>(null);
+  const liner = useRef<MeshLambertMaterial>(null);
+  const wants = {
+    turn: restingTurn(focus, side),
+    light: focus === 'both' || focus === side ? 1 : DIMMED,
+  };
+  const now = useRef(wants);
   const elapsed = useRef(intro ? 0 : INTRO_MS);
   const started = useRef(false);
   const invalidate = useThree((s) => s.invalidate);
+  const leg = useBufferGeometry(fit.leg);
 
-  useEffect(() => {
-    orbit.current.invalidate = () => invalidate();
-    invalidate();
-  }, [fit, invalidate, orbit]);
+  useEffect(() => invalidate(), [focus, paint, fit, invalidate]);
 
   useFrame((_, delta) => {
-    const o = orbit.current;
+    let entrance = 0;
     if (elapsed.current < INTRO_MS) {
       // Real time, so a slow phone drops frames instead of dragging. The first
       // frame's delta is the time spent loading, so it does not count.
       if (started.current) elapsed.current += delta * 1000;
       started.current = true;
       const frame = introAt(elapsed.current);
-      o.yaw = frame.yaw;
-      turn.current?.scale.setScalar(frame.scale);
+      entrance = frame.yaw;
+      spin.current?.scale.setScalar(frame.scale);
       guard.current?.position.set(0, frame.guardOffsetMm, 0);
       if (guard.current) guard.current.visible = frame.guardVisible;
       invalidate();
-    } else if (o.target !== null) {
-      o.yaw = yawToward(o.yaw, o.target, delta);
-      if (o.yaw === o.target) o.target = null;
-      invalidate();
     }
-    turn.current?.rotation.set(TILT, o.yaw, 0);
+    const at = now.current;
+    now.current = still
+      ? wants
+      : { turn: glide(at.turn, wants.turn, delta), light: glide(at.light, wants.light, delta) };
+    if (now.current.turn !== wants.turn || now.current.light !== wants.light) invalidate();
+
+    spin.current?.rotation.set(0, control.current.orbit.yaw + now.current.turn + entrance, 0);
+    const { light } = now.current;
+    skin.current?.color.set(LEG_COLOR).multiplyScalar(light);
+    shell.current?.color.set(paint.shell).multiplyScalar(light);
+    liner.current?.color.set(paint.liner).multiplyScalar(light);
   });
 
-  // The only mm to scene-unit conversion: the leg becomes 1 unit tall,
-  // centred on the origin. Frame z-up/y-anterior maps to three's y-up with
-  // the shin facing the camera (+z), a proper rotation (no mirroring).
+  // The only mm to scene-unit conversion. Frame z-up/y-anterior maps to three's
+  // y-up with the shin facing the camera (+z), a proper rotation (no mirroring).
   return (
-    <group ref={turn}>
-      <group rotation={[0, Math.PI, 0]}>
-        <group rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.5, 0]} scale={1 / fit.legLengthMm}>
-          <Part mesh={fit.leg} color={colors.modelLeg} />
-          {fit.guard && (
-            <group ref={guard}>
-              <Part mesh={fit.guard.liner} color={paint.liner} />
-              <Part mesh={fit.guard.shell} color={paint.shell} />
-            </group>
-          )}
+    <group position={[0, -fit.leg.soleMm * scale, 0]}>
+      <group ref={spin}>
+        <group rotation={[0, Math.PI, 0]}>
+          <group rotation={[-Math.PI / 2, 0, 0]} scale={scale}>
+            {fit.guard && (
+              <group ref={guard}>
+                <GuardPart mesh={fit.guard.liner} material={liner} />
+                <GuardPart mesh={fit.guard.shell} material={shell} />
+              </group>
+            )}
+            <mesh geometry={leg}>
+              <meshLambertMaterial ref={skin} vertexColors transparent />
+            </mesh>
+          </group>
         </group>
       </group>
     </group>
   );
 }
 
-export default function LegViewerScene({ fit, paint, orbit, intro }: SceneProps) {
-  const startYaw = useRef(RESTING_YAW);
-
-  const responder = useMemo(
-    () =>
-      PanResponder.create({
-        // Sideways drags turn the leg; anything steeper is the page scrolling.
-        onMoveShouldSetPanResponderCapture: (_, g) => isSidewaysDrag(g.dx, g.dy),
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderGrant: () => {
-          orbit.current.target = null;
-          startYaw.current = orbit.current.yaw;
-        },
-        onPanResponderMove: (_, g) => {
-          orbit.current.yaw = startYaw.current + g.dx * RADIANS_PER_PX;
-          orbit.current.invalidate();
-        },
-      }),
-    [orbit],
+// Lambert, not Standard: expo-gl draws nothing for the physical material.
+function GuardPart({
+  mesh,
+  material,
+}: {
+  mesh: TriangleMesh;
+  material: RefObject<MeshLambertMaterial | null>;
+}) {
+  return (
+    <mesh geometry={useBufferGeometry(mesh)}>
+      <meshLambertMaterial ref={material} />
+    </mesh>
   );
+}
+
+function Legs3D(props: SceneProps) {
+  const { legs, focus, covered, control, still } = props;
+  const shown = SIDES.flatMap((side) => {
+    const fit = legs[side];
+    return fit ? [{ side, fit }] : [];
+  });
+  const pair = shown.length === 2;
+  // One scale for both, so a longer leg is drawn longer.
+  const scale = 1 / Math.max(...shown.map(({ fit }) => fit.legLengthMm));
+  const world = useRef<Group>(null);
+  const invalidate = useThree((s) => s.invalidate);
+  const camera = useThree((s) => s.camera) as PerspectiveCamera;
+  const { width, height } = useThree((s) => s.size);
+  const wants = frameFor(focus, pair, { width, height, ...covered }, FOV);
+  const view = useRef(wants);
+
+  useEffect(() => {
+    control.current.invalidate = () => invalidate();
+    invalidate();
+  }, [control, invalidate, focus, legs, width, height]);
+
+  useFrame((_, delta) => {
+    const c = control.current;
+    const next =
+      still && c.orbit.target ? { ...c.orbit, ...c.orbit.target, target: null } : c.orbit;
+    const stepped = stepOrbit(next, delta);
+    if (stepped !== c.orbit) {
+      c.orbit = stepped;
+      invalidate();
+    }
+    const v = view.current;
+    view.current = still
+      ? wants
+      : {
+          x: glide(v.x, wants.x, delta),
+          y: glide(v.y, wants.y, delta),
+          distance: glide(v.distance, wants.distance, delta),
+        };
+    const { x, y, distance } = view.current;
+    if (x !== wants.x || y !== wants.y || distance !== wants.distance) invalidate();
+
+    const { pitch, zoom } = c.orbit;
+    const d = distance / zoom;
+    camera.position.set(x, y + d * Math.sin(pitch), d * Math.cos(pitch));
+    camera.lookAt(x, y, 0);
+  });
+
+  return (
+    <group ref={world}>
+      <Glow color={colors.neutral[700]} peak={0.55} size={[1.1, 0.9]} lift={-0.002} />
+      {shown.map(({ side, fit }) => (
+        <group key={side} position={[pair ? legSpread(side) : 0, 0, 0]}>
+          <Glow color="#000000" peak={0.8} size={[0.3, 0.36]} lift={0.001} />
+          <Leg {...props} side={side} fit={fit} scale={scale} />
+        </group>
+      ))}
+    </group>
+  );
+}
+
+const TAP_PX = 8;
+const DOUBLE_TAP_MS = 300;
+
+function fingersApart(event: GestureResponderEvent): number | null {
+  const [a, b] = event.nativeEvent.touches ?? [];
+  return a && b ? Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY) : null;
+}
+
+export default function LegViewerScene(props: SceneProps) {
+  const { control, still, onTurned } = props;
+  const turned = useRef(onTurned);
+  turned.current = onTurned;
+
+  const responder = useMemo(() => {
+    let last = { dx: 0, dy: 0 };
+    let apart: number | null = null;
+    let owned = false;
+    let lastTap = 0;
+    const set = (orbit: Orbit) => {
+      control.current.orbit = orbit;
+      control.current.invalidate();
+    };
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      // Sideways drags and pinches are ours; anything steeper scrolls the page.
+      onMoveShouldSetPanResponderCapture: (event, g) =>
+        fingersApart(event) !== null || isSidewaysDrag(g.dx, g.dy),
+      onPanResponderTerminationRequest: () => !owned,
+      onPanResponderGrant: (_, g) => {
+        last = { dx: g.dx, dy: g.dy };
+        apart = null;
+        owned = false;
+        set({ ...control.current.orbit, spin: 0, target: null });
+      },
+      onPanResponderMove: (event, g) => {
+        const now = fingersApart(event);
+        if (now !== null) {
+          owned = true;
+          if (apart !== null) set(pinched(control.current.orbit, now / apart));
+        } else if (owned || isSidewaysDrag(g.dx, g.dy)) {
+          // A finger lifted after a pinch must not jump the legs round.
+          if (owned && apart === null) {
+            set(dragged(control.current.orbit, g.dx - last.dx, g.dy - last.dy));
+          }
+          owned = true;
+          turned.current?.();
+        }
+        apart = now;
+        last = { dx: g.dx, dy: g.dy };
+      },
+      onPanResponderRelease: (event, g) => {
+        if (owned) {
+          if (!still && apart === null) set(flicked(control.current.orbit, g.vx * 1000));
+          return;
+        }
+        if (Math.hypot(g.dx, g.dy) > TAP_PX) return;
+        const at = event.nativeEvent.timestamp;
+        if (at - lastTap < DOUBLE_TAP_MS) set(sentHome(control.current.orbit));
+        lastTap = at;
+      },
+    });
+  }, [control, still]);
 
   return (
     <View style={styles.fill} {...responder.panHandlers}>
-      <Canvas flat frameloop="demand" camera={{ position: [0, 0, 2.25], fov: 32 }}>
+      <Canvas flat frameloop="demand" camera={{ position: [0, 0, 3], fov: FOV }}>
         <color attach="background" args={[colors.surfaceDark]} />
-        <ambientLight intensity={1.2} />
-        <directionalLight position={[-2.2, 1.6, 1.8]} intensity={2.6} />
-        <directionalLight position={[2.6, 0.6, 0.4]} intensity={1.1} />
-        <Leg fit={fit} paint={paint} orbit={orbit} intro={intro} />
+        {/* White lights only, so a picked color looks like itself. */}
+        <hemisphereLight args={['#ffffff', colors.neutral[700], 1.1]} />
+        <directionalLight position={[-2.2, 1.7, 2.4]} intensity={2.3} />
+        <directionalLight position={[2.4, 1.2, -1.6]} intensity={2} />
+        <Legs3D {...props} />
       </Canvas>
     </View>
   );

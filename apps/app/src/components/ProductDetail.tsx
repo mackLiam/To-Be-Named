@@ -63,13 +63,13 @@ export function ProductDetail({
             previews ? <Segmented options={VIEWS} value={view} onChange={setView} /> : undefined
           }
         >
-          <View style={[styles.fill, previews && styles.aboveSwitch]}>
-            {previews && view === 'colors' ? (
-              <ColorPreview product={product} />
-            ) : (
+          {previews && view === 'colors' ? (
+            <ColorPreview product={product} />
+          ) : (
+            <View style={[styles.fill, previews && styles.aboveSwitch]}>
               <ProductImage product={product} />
-            )}
-          </View>
+            </View>
+          )}
         </Stage>
       }
     >
@@ -101,11 +101,13 @@ function ColorPreview({ product }: { product: Product }) {
   const insets = useSafeAreaInsets();
   const picks = usePicks().picks[product.id];
   const paint = guardColors(product.colorOptions, picks);
-  const fit = useMemo(() => sampleGuard(DEFAULT_TEMPLATE), []);
+  const legs = useMemo(() => ({ R: sampleGuard(DEFAULT_TEMPLATE) }), []);
   return (
-    <View style={[styles.fill, { paddingTop: insets.top }]}>
+    <View style={styles.fill}>
       <LegViewer
-        fit={fit}
+        legs={legs}
+        focus="R"
+        covered={{ top: insets.top, bottom: sizing.hitTarget + spacing.lg }}
         paint={paint}
         label="Your colors on a sample leg"
         fallback={
