@@ -12,7 +12,8 @@ the shin. This path makes none of those assumptions:
 2. Axis. The shin's front edge is nearly straight and always in view, while the back of
    the calf is often unseen and pulls fitted section centers sideways. The axis is
    parallel to that edge in the sagittal plane and follows the side edges' midline.
-3. Sections are depth.py's contours, so the unseen back is filled the same way.
+3. Sections follow the points where the leg was seen and a typical leg where it was
+   not (legform.py), or depth.py's contours when too little was seen for that.
 4. Landmarks. The ankle is the narrowest place above the foot, the knee the front
    edge's step onto the kneecap, or its fall over a bent one. Checked against one
    person's approximate tape only, which is why the artifacts say "estimated".
@@ -32,10 +33,11 @@ from scipy.spatial import cKDTree
 
 from forms_pipeline.reconstruct import depth as d
 from forms_pipeline.reconstruct.anterior import to_world
+from forms_pipeline.reconstruct.legform import LEGFORM_VERSION, blend_rings
 from forms_pipeline.reconstruct.segment import meters_to_mm
 
 METHOD_SHIN = "shin_tracking"
-SHIN_VERSION = 2
+SHIN_VERSION = 3
 
 # Tracking cylinder about the shin's middle.
 TRACK_HALF_M = 0.20
@@ -70,6 +72,10 @@ AXIS_DEPTH_M = 0.05  # how far the axis runs behind the front edge
 AXIS_STEPS = 12
 # Widening below a minimum that makes it the ankle and not a ripple.
 ANKLE_WIDENS_M = 0.008
+# Ankle bone height over kneecap height, foot flat. One person's tape gives 0.21 to 0.23;
+# body-segment tables put it a little lower. Used up to this lean of the shin.
+ANKLE_OF_KNEE = 0.20
+FLAT_FOOT_TILT_DEG = 35.0
 # The knee is where the front's step onto the kneecap reaches KNEECAP_FRACTION of its
 # height: the kneecap's top is flat, so the peak itself wanders. Real kneecaps stepped
 # 14 to 36 mm (one person, 2026-12-22), the simulated leg's 7 mm.
@@ -360,6 +366,29 @@ def _bent_knee(s: np.ndarray, front: np.ndarray, knee: np.ndarray) -> float:
     raise d._retake(d._KNEE_OUT)
 
 
+def ankle_from_floor(s_ankle: float, s_knee: float, s_floor: float | None) -> float:
+    """The ankle of a foot flat on the floor sits at a set share of the knee's height.
+
+    Seen from the front a bare ankle hardly narrows before the foot widens, so the
+    narrowest place landed 20 to 60 mm too high there. Never raises the ankle: a higher
+    floor than that means the foot is not flat."""
+    if s_floor is None:
+        return s_ankle
+    return min(s_ankle, s_floor + ANKLE_OF_KNEE * (s_knee - s_floor))
+
+
+def _legform(
+    points: np.ndarray, axis: d._Axis, ant: np.ndarray, ring_s: np.ndarray
+) -> np.ndarray | None:
+    """legform.py's sections in axis's slice plane, counterclockwise like depth.py's."""
+    s, xy = axis.coords(points)
+    # Clockwise from the front is +side here, so (side, ahead) keeps the turn direction.
+    side = np.array([ant[1], -ant[0]])
+    theta = np.arange(d.RING_POINTS) * 2 * np.pi / d.RING_POINTS
+    rings = blend_rings(s, xy @ side, xy @ ant, ring_s, theta)
+    return None if rings is None else rings[..., :1] * side + rings[..., 1:] * ant
+
+
 def reconstruct_shin(
     frames: Sequence[d.DepthFrame],
     floor_y: float | None,
@@ -395,6 +424,10 @@ def reconstruct_shin(
     seed = _seed_axis(points[points[:, 1] > low + SEED_FLOOR_CLEARANCE_M], focus)
     axis, ant, edges = crest_axis(points, seed, tracked.cams)
     s_ankle, s_knee = ankle_and_knee(edges)
+    if floor is not None and axis.direction[1] > np.cos(np.radians(FLAT_FOOT_TILT_DEG)):
+        s_ankle = ankle_from_floor(
+            s_ankle, s_knee, float((floor - axis.origin[1]) / axis.direction[1])
+        )
     leg_length_mm = meters_to_mm(s_knee - s_ankle)
     if not d.LEG_LENGTH_MIN_MM <= leg_length_mm <= d.LEG_LENGTH_MAX_MM:
         raise d._retake(d._KNEE_OUT)
@@ -417,6 +450,9 @@ def reconstruct_shin(
     ring_xy = np.column_stack(
         [np.interp(ring_s, model.s, flat[:, c]) for c in range(flat.shape[1])]
     ).reshape(len(ring_s), d.RING_POINTS, 2)
+    legform = _legform(points, axis, ant, ring_s)
+    if legform is not None:
+        ring_xy = legform
     artifacts: dict[str, Any] = {
         "method": METHOD_SHIN,
         "shin_version": SHIN_VERSION,
@@ -434,6 +470,7 @@ def reconstruct_shin(
         "coverage_median_deg": coverage,
         "residual_median_mm": float(meters_to_mm(residual)),
         "slices": len(ring_s),
+        "legform_version": None if legform is None else LEGFORM_VERSION,
     }
     mesh = d._loft_rings(axis.world(ring_s[:, None], ring_xy))
     return d.DepthResult(mesh=mesh, artifacts=artifacts)

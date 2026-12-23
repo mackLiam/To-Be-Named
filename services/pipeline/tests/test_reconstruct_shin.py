@@ -26,6 +26,7 @@ from forms_pipeline.reconstruct.shin import (
     METHOD_SHIN,
     _Edges,
     ankle_and_knee,
+    ankle_from_floor,
     reconstruct_shin,
 )
 
@@ -103,3 +104,13 @@ def test_a_leg_still_narrowing_at_the_edge_of_the_scan_has_no_ankle() -> None:
     width = {-0.36: 60.0, -0.05: 112.0, 0.26: 120.0}
     with pytest.raises(ReconstructionQualityError, match="ankle"):
         ankle_and_knee(_profile({-0.36: 50, -0.02: 50, 0.06: 75, 0.26: 60}, width))
+
+
+def test_a_flat_foot_puts_the_ankle_at_its_share_of_the_knee_height() -> None:
+    # Barefoot scan of 2026-12-22: narrowest place 138 mm up, knee 441 mm up.
+    assert ankle_from_floor(-0.303, 0.0, -0.441) == pytest.approx(-0.353, abs=0.001)
+
+
+def test_the_floor_never_raises_the_ankle() -> None:
+    assert ankle_from_floor(-0.33, 0.0, -0.36) == -0.33
+    assert ankle_from_floor(-0.33, 0.0, None) == -0.33

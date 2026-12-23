@@ -707,8 +707,27 @@ code-CAD port when volume justifies it.
    to 35 mm lower, so `Leg_Length` is not the same quantity on both paths; to be
    settled with the CAD owner). Two separate scans of the same leg agree over the
    front 120 degrees of the shin to 0.7 mm median, 1.9 mm at the 90th percentile.
-   Known weak: the ankle section under a sock, the unseen back near the knee, and
-   `Leg_Length`, which extraction reads 15 to 65 mm longer than the tracked length.
+   Known weak: the ankle, where the foot moves against the shin, the unseen back,
+   and the calf of a right leg scanned by its owner (10% round too much).
+
+   **A leg that looks like the leg (`reconstruct/legform.py`, 2026-12-22).** The
+   sections follow the points wherever the phone saw the leg and fade to a typical
+   leg over the unseen back, as one smooth surface; closing each section alone left
+   lumps. With the foot flat the ankle is set from the floor, because a bare ankle
+   seen from the front hardly narrows. Extraction (0.4.0) measures along the tracked
+   axis instead of PCA's, which had added 7 to 47 mm of length. The measure step
+   also saves the surface as a `leg_models` row (`shape/scanned.py`) for the 3D view:
+   a picture only, the guard is still made from the measurements. It replaces the
+   estimator as the writer of that table until the estimator ships.
+
+   **Two legs that look like one person's (`shape/pair.py`, 2026-12-22).** Scans of
+   one person's legs differed by up to 27% in girth and 30 mm in length where the tape
+   said 6% and 0. Once both legs are in, the measure step matches them: one shared
+   shape led by the narrower scan (views that do not line up can only widen a leg),
+   plus at most 2% of radius and 4 mm of length of each leg's own, and each leg's own
+   shin line. Typical calf muscles are drawn on the unseen back. The result is a
+   second `leg_models` row per scan (`<extraction>+pair-<version>`), the newest, so
+   the app shows it; the scan's own row stays. View only: measurements are not matched.
 
    **Where the front comes from (depth 2, silhouette 5, 2026-12-08;
    `reconstruct/anterior.py`).** The mean camera direction alone followed the

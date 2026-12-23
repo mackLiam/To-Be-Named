@@ -16,11 +16,12 @@ export interface LegMesh extends TriangleMesh {
   soleMm: number;
 }
 
-const FOOT_HEIGHT = 0.17; // of leg length, like every size below
-const FOOT_LENGTH = 0.64;
-const FOOT_WIDTH = 0.24;
-const FOOT_RINGS = 22;
-const HEEL_MM = 9;
+const FOOT_HEIGHT = 0.24; // of leg length, like every size below
+const FOOT_LENGTH = 0.72;
+const FOOT_WIDTH = 0.27;
+const FOOT_RINGS = 32;
+const HEEL_MM = 13;
+const ANKLE_BONE_MM = 5;
 const SOLE_EDGE_MM = 7;
 const THIGH_HEIGHT = 0.26;
 const THIGH_RINGS = 16;
@@ -52,11 +53,11 @@ function footRings(ankle: Ring3, length: number, side: LegSide): Ring3[] {
   const toe = back + FOOT_LENGTH * length;
   return Array.from({ length: FOOT_RINGS }, (_, k) => {
     const s = (k + 1) / FOOT_RINGS;
-    // The instep: the slice reaches the toes at two thirds of the way down.
-    const out = unit(s / 0.68) ** 1.15;
+    // The instep leaves the shin without a corner and reaches the toes near the floor.
+    const out = unit(s / 0.7) ** 1.8;
     const edge = unit((s - 0.82) / 0.18);
     const inset = SOLE_EDGE_MM * (1 - Math.sqrt(1 - edge ** 2));
-    const yBack = back - HEEL_MM * Math.sin(Math.PI * 0.65 * s) + inset;
+    const yBack = back - HEEL_MM * smooth(s / 0.75) + inset;
     const yFront = mix(front, toe, out) - inset;
     const half = mix(halfX, (FOOT_WIDTH * length) / 2, smooth(out)) - inset;
     const mid = (yBack + yFront) / 2;
@@ -72,8 +73,14 @@ function footRings(ankle: Ring3, length: number, side: LegSide): Ring3[] {
         inward(side) * 0.03 * length * out * Math.max(0, v) ** 2;
       const y = mid + ((yFront - yBack) / 2) * v;
       const [ax, ay] = ankle.points[i]!;
-      const settle = smooth(s / 0.35);
-      return [mix(ax, x, settle), mix(ay, y, settle)];
+      const settle = smooth(s / 0.6);
+      // The inner ankle bone sits higher and further forward than the outer one.
+      const inner = c * inward(side) > 0;
+      const bone =
+        ANKLE_BONE_MM *
+        Math.exp(-(((s - (inner ? 0.2 : 0.27)) / 0.13) ** 2)) *
+        Math.exp(-(((v - (inner ? 0.1 : -0.1)) / 0.4) ** 2));
+      return [mix(ax, x, settle) + Math.sign(c) * bone, mix(ay, y, settle)];
     });
     return { z: ankle.z - height * s, center: [midX, mid], points };
   });

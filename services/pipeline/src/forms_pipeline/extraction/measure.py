@@ -23,6 +23,10 @@ Algorithm:
    "depth" directions of each slice). The permutation used to build this
    frame is a cyclic permutation of the original right-handed PCA triple,
    so it stays a proper rotation (no mirroring introduced).
+2a. Known axis (optional). A reconstruction that found the shin's axis itself
+   passes it as `axis`, and it replaces the PCA axis. The PCA axis follows the
+   calf and leans against flat-cut ends, which added 7 to 47 mm of length on
+   the first real scans (2026-12-22).
 3a. Anatomical frame (optional). When the caller passes `anterior`, a
    direction from the leg axis toward the front of the shin (reconstruction
    artifact "anterior_world"), X and Y do not come from PCA's minor axes,
@@ -88,7 +92,7 @@ logger = logging.getLogger(__name__)
 # output values, independent of the measurement schema version. Stored on
 # every measurements row (docs/DESIGN.md section 8) so re-extractions are
 # comparable rather than silently mixed with older results.
-EXTRACTION_VERSION = "0.3.0"
+EXTRACTION_VERSION = "0.4.0"
 
 SLICE_FRACTIONS: dict[str, float] = {"S1": 0.20, "S2": 0.40, "S3": 0.60, "S4": 0.80}
 
@@ -104,6 +108,9 @@ METERS_TO_MM = 1000.0
 # section to say which way is front. Reconstructions report a direction
 # perpendicular to their own axis, so a valid hint sits near 90 degrees.
 ANTERIOR_MIN_ANGLE_DEG = 30.0
+
+# A shin axis further than this from the mesh's long axis belongs to another mesh.
+AXIS_MAX_ANGLE_DEG = 25.0
 
 
 class MeasurementError(RuntimeError):
@@ -241,8 +248,35 @@ def slice_dims(mesh_rot: trimesh.Trimesh, z: float) -> dict[str, float]:
     }
 
 
+def _axis_rotation(pca: np.ndarray, axis: np.ndarray | Sequence[float]) -> np.ndarray:
+    """pca turned by the smallest rotation that puts its length column on `axis` (step 2a)."""
+    try:
+        along = np.asarray(axis, dtype=np.float64)
+    except (TypeError, ValueError):
+        along = np.empty(0)
+    if along.shape != (3,) or not np.all(np.isfinite(along)) or not np.any(along):
+        logger.warning("Leg axis is not a finite nonzero 3-vector; using the PCA axis.")
+        return pca
+    along = along / np.abs(along).max()
+    along /= np.linalg.norm(along)
+    if along @ pca[:, 2] < 0:
+        along = -along
+    if along @ pca[:, 2] < np.cos(np.radians(AXIS_MAX_ANGLE_DEG)):
+        logger.warning(
+            "Leg axis is over %.0f degrees off the mesh's own; using the PCA axis.",
+            AXIS_MAX_ANGLE_DEG,
+        )
+        return pca
+    width = pca[:, 0] - (pca[:, 0] @ along) * along
+    width /= np.linalg.norm(width)
+    return np.column_stack([width, np.cross(along, width), along])
+
+
 def oriented_leg_mesh(
-    mesh: trimesh.Trimesh, *, anterior: np.ndarray | Sequence[float] | None = None
+    mesh: trimesh.Trimesh,
+    *,
+    anterior: np.ndarray | Sequence[float] | None = None,
+    axis: np.ndarray | Sequence[float] | None = None,
 ) -> tuple[trimesh.Trimesh, float, bool]:
     """The mesh in mm, rotated into the (width, depth, length) frame with the ankle at z = 0.
 
@@ -267,6 +301,8 @@ def oriented_leg_mesh(
     centered = vertices - vertices.mean(axis=0)
 
     rotation = _pca_rotation(centered)
+    if axis is not None:
+        rotation = _axis_rotation(rotation, axis)
     anatomical = None if anterior is None else _anterior_rotation(rotation, anterior)
     if anatomical is not None:
         rotation = anatomical
@@ -278,7 +314,10 @@ def oriented_leg_mesh(
 
 
 def extract_measurements(
-    mesh: trimesh.Trimesh, *, anterior: np.ndarray | Sequence[float] | None = None
+    mesh: trimesh.Trimesh,
+    *,
+    anterior: np.ndarray | Sequence[float] | None = None,
+    axis: np.ndarray | Sequence[float] | None = None,
 ) -> ExtractionResult:
     """Extract the 25-variable measurement set (mm) from an already-validated mesh.
 
@@ -291,8 +330,13 @@ def extract_measurements(
     the mesh's units do not matter) from the leg axis toward the front of the
     shin. It fixes OW/OD to the anatomical frame (step 3a); an unusable hint is
     logged and ignored, giving exactly the PCA-only result.
+
+    axis: optional (3,) direction of the shin in the mesh's own frame (step 2a); an
+    unusable one is logged and ignored too.
     """
-    mesh_rot, leg_length, needs_scale_confirmation = oriented_leg_mesh(mesh, anterior=anterior)
+    mesh_rot, leg_length, needs_scale_confirmation = oriented_leg_mesh(
+        mesh, anterior=anterior, axis=axis
+    )
 
     values: dict[str, float] = {"Leg_Length": leg_length}
     for slice_name, fraction in SLICE_FRACTIONS.items():

@@ -588,6 +588,40 @@ and honest data on what Q1 2027 should be.
 re-scoped by checklist; preset plumbing merged; a written data-backed Q1 2027
 plan; DESIGN.md and this file updated to match what actually happened.
 
+### January 2027 onward: get the app on TestFlight (Liam's to-do)
+
+Added 2026-12-22. Replaces the Week 15 dates, which passed without a TestFlight
+build. No fixed date: start in the new year. The app already builds and runs on
+Liam's iPhone with free 7-day signing; what is missing is the paid account and a
+backend that is reachable outside the home network.
+
+Liam (accounts and decisions, in this order):
+
+- [ ] Enroll in the Apple Developer Program ($99/yr). Do it first: approval can
+  take days, and free signing cannot upload to TestFlight.
+- [ ] Decide whether the bundle ID stays `com.zells.app`. It cannot be changed
+  once a build has been uploaded.
+- [ ] Create the app record in App Store Connect.
+- [ ] Set up hosted Supabase: migrations, plus the auth and email steps in
+  `supabase/README.md`. The app's `.env` points at a local network address today.
+- [ ] Host the pipeline worker somewhere other than the Mac.
+- [ ] Before inviting any youth players: parental consent and the privacy policy
+  settled (Week 14).
+- [ ] Costs, pricing and the Onshape or FreeCAD question: work through the next
+  steps in `docs/COSTS.md`. Do not buy Onshape before the FreeCAD test.
+
+Claude (repo work, when Liam says go):
+
+- [ ] Point the production build at the hosted backend.
+- [ ] 1024px app icon with no transparency (today: 512px with alpha).
+- [ ] Export compliance setting in `app.config.ts`; fill in `submit` in `eas.json`.
+- [ ] First release build, by EAS or an Xcode archive, and fix what breaks.
+
+Then: internal testers first (no Apple review), external testers after (the first
+build goes through beta review).
+
+Done when: a TestFlight build on Liam's phone completes a scan off the home wifi.
+
 ---
 
 ## 9. Workstream Summary (what runs through the whole 6 months)

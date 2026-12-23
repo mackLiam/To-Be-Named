@@ -67,7 +67,7 @@ def test_measure_step_passes_the_artifact_to_extraction(
     seen: list[Any] = []
     real = runner.extract_measurements
 
-    def spy(mesh: trimesh.Trimesh, *, anterior: Any = None) -> measure.ExtractionResult:
+    def spy(mesh: trimesh.Trimesh, *, anterior: Any = None, axis=None) -> measure.ExtractionResult:
         seen.append(anterior)
         return real(mesh, anterior=anterior)
 

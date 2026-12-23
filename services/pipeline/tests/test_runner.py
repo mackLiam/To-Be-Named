@@ -51,6 +51,9 @@ class FakeJobStore:
         # (dispatcher falls back to the env default model).
         self.cad_models: dict[str, dict[str, Any] | None] = {}
         self.measurement_write_count = 0
+        self.leg_models: dict[tuple[str, str], dict[str, Any]] = {}
+        self.leg: str | None = None
+        self.pair: set[str] = set()
         self.advanced: list[tuple[str, str, dict[str, Any] | None]] = []
         self.completed: list[tuple[str, str, dict[str, Any] | None]] = []
         self.failed: list[tuple[str, dict[str, Any], bool]] = []
@@ -67,7 +70,9 @@ class FakeJobStore:
     def get_scan(self, scan_id: str) -> ScanInfo:
         mesh_path = self.scans[scan_id]
         owner = self.scan_owners.get(scan_id, mesh_path.split("/")[0])
-        return ScanInfo(storage_user_id=owner, capture_kind="mesh", mesh_path=mesh_path)
+        return ScanInfo(
+            storage_user_id=owner, capture_kind="mesh", mesh_path=mesh_path, leg=self.leg
+        )
 
     def set_scan_mesh_path(self, scan_id: str, path: str) -> None:
         self.scans[scan_id] = path
@@ -109,6 +114,26 @@ class FakeJobStore:
             if job.scan_id == scan_id and job.artifacts.get("anterior_world") is not None:
                 return job.artifacts["anterior_world"]
         return None
+
+    def get_scan_shin_axis(self, scan_id: str) -> Any | None:
+        for job in reversed(self.history):
+            if job.scan_id == scan_id and job.artifacts.get("method_used") == "shin_tracking":
+                return job.artifacts.get("axis_direction")
+        return None
+
+    def upsert_leg_model(
+        self, scan_id: str, extraction_version: str, model: dict[str, Any]
+    ) -> None:
+        self.leg_models[(scan_id, extraction_version)] = model
+
+    def get_pair_leg_models(
+        self, scan_id: str, extraction_version: str
+    ) -> dict[str, tuple[str, dict[str, Any]]]:
+        return {
+            model["leg"]: (other, model)
+            for (other, version), model in self.leg_models.items()
+            if version == extraction_version and {scan_id, other} <= self.pair | {scan_id}
+        }
 
     def advance(self, job_id: str, next_step: str, artifacts: dict[str, Any] | None = None) -> None:
         self.advanced.append((job_id, next_step, artifacts))
@@ -525,16 +550,16 @@ def test_get_scan_selects_storage_user_id(fake_db) -> None:
     # scans.user_id (a merged member, or null after account deletion) is never
     # read; only storage_user_id decides the prefix.
     store = PostgresJobStore(Settings())
-    db = fake_db(store, [(GUEST, "mesh", f"{GUEST}/scan-1.obj")])
+    db = fake_db(store, [(GUEST, "mesh", f"{GUEST}/scan-1.obj", "L")])
     scan = store.get_scan("scan-1")
     sql = db.executed[0][0]
     assert sql.startswith("select storage_user_id,") and " user_id" not in sql
-    assert scan == ScanInfo(GUEST, "mesh", f"{GUEST}/scan-1.obj")
+    assert scan == ScanInfo(GUEST, "mesh", f"{GUEST}/scan-1.obj", "L")
 
 
 def test_get_scan_null_storage_owner_raises_not_none_prefix(fake_db) -> None:
     store = PostgresJobStore(Settings())
-    fake_db(store, [(None, "mesh", "None/scan-1.obj")])
+    fake_db(store, [(None, "mesh", "None/scan-1.obj", "L")])
     with pytest.raises(ScanPathError):
         store.get_scan("scan-1")
 
