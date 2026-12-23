@@ -63,7 +63,7 @@ export default function CaptureInfoScreen() {
       : 'Even light, no harsh shadows.',
     availability.mode === 'photos'
       ? 'A chair to sit on for five photos on your own, or someone to walk a circle around you.'
-      : 'Room to walk one slow circle around the leg.',
+      : 'Sock off, and some clear floor around the leg.',
   ];
 
   return (

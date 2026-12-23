@@ -731,7 +731,7 @@ final class PhotoCaptureController: UIViewController, ARSessionDelegate {
   }
 
   private func refreshOverlay() {
-    countLabel.text = "\(images.count) photos, \(Int((coverage * 100).rounded()))% around"
+    countLabel.text = "\(Int((coverage * 100).rounded()))% around"
     ringView.frontAzimuth = CGFloat(frontAzimuth)
     ringView.covered = coveredBuckets
     ringView.current = anchor == nil ? nil : currentBucket

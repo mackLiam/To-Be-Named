@@ -1307,3 +1307,53 @@ describe('captureErrorMessage', () => {
     expect(captureErrorMessage(error)).toBe(CAPTURE_ERROR_MESSAGES.ERR_RECONSTRUCTION_FAILED);
   });
 });
+
+describe('LiDAR shin scan', () => {
+  const LIDAR = {
+    method: 'lidar' as const,
+    sessionId: 'lidar-1',
+    bundleDir: '/sandbox/captures/lidar-1',
+    manifestPath: '/sandbox/captures/lidar-1/capture.json',
+    imageCount: 20,
+    coverage: 1,
+    mode: 'solo' as const,
+    finishedEarly: false,
+    floorFound: true,
+  };
+
+  it('replaces ObjectCapture and uploads the bundle without reconstructing on the phone', async () => {
+    const uploadSweepBundle = vi.fn(async () => ({
+      scanId: 'scan-1',
+      bundlePath: 'u/scan-1',
+      imageCount: 20,
+      jobId: 'job-1',
+      fake: false,
+    }));
+    const { deps } = makeDeps({ startLidarCapture: vi.fn(async () => LIDAR), uploadSweepBundle });
+    const { controller, phases } = makeController(deps);
+    await controller.initialize();
+    await controller.start();
+    expect(deps.startCapture).not.toHaveBeenCalled();
+    expect(deps.reconstruct).not.toHaveBeenCalled();
+    expect(uploadSweepBundle).toHaveBeenCalledWith(
+      expect.objectContaining({
+        bundleDir: LIDAR.bundleDir,
+        captureMeta: expect.objectContaining({ captureMethod: 'lidar', photoMode: 'solo' }),
+      }),
+    );
+    expect(phases().at(-1)).toBe('uploaded');
+  });
+
+  it('returns to ready when cancelled', async () => {
+    const cancelled = Object.assign(new Error('x'), { code: 'ERR_CAPTURE_CANCELLED' });
+    const { deps } = makeDeps({
+      startLidarCapture: vi.fn(async () => {
+        throw cancelled;
+      }),
+    });
+    const { controller } = makeController(deps);
+    await controller.initialize();
+    await controller.start();
+    expect(controller.getState().phase).toBe('ready');
+  });
+});

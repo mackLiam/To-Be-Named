@@ -1,3 +1,4 @@
+import AVFoundation
 import ExpoModulesCore
 import RealityKit
 import SwiftUI
@@ -21,6 +22,7 @@ final class CaptureSessionController: NSObject {
   private let sessionId: String
   private let sessionDir: URL
   private let imagesDir: URL
+  private var previousIdleTimerDisabled = false
 
   init(onStateChange: @escaping ([String: Any]) -> Void) {
     self.onStateChange = onStateChange
@@ -38,11 +40,29 @@ final class CaptureSessionController: NSObject {
   /// Create the session and present the guided capture UI.
   func start(promise: Promise) {
     self.promise = promise
+    // Without access the session sits in .initializing with a black camera.
+    Task { @MainActor in
+      guard await AVCaptureDevice.requestAccess(for: .video) else {
+        self.settle { $0.reject(CaptureCameraDeniedException()) }
+        return
+      }
+      // cancel() may have settled the promise while the permission prompt was up.
+      if self.promise != nil { self.startSession() }
+    }
+  }
 
+  private func startSession() {
+    guard let root = Self.topViewController() else {
+      settle { $0.reject(CaptureUnknownException("no view controller available to present capture UI")) }
+      return
+    }
+    let checkpointDir = sessionDir.appendingPathComponent("checkpoint", isDirectory: true)
     do {
       try FileManager.default.createDirectory(at: imagesDir, withIntermediateDirectories: true)
+      try FileManager.default.createDirectory(at: checkpointDir, withIntermediateDirectories: true)
     } catch {
-      promise.reject(CaptureUnknownException("could not create session directory: \(error.localizedDescription)"))
+      let reason = error.localizedDescription
+      settle { $0.reject(CaptureUnknownException("could not create session directory: \(reason)")) }
       return
     }
 
@@ -55,7 +75,7 @@ final class CaptureSessionController: NSObject {
     // set the images output. Confirm whether a checkpointDirectory is required
     // for PhotogrammetrySession to resume, and whether we want it.
     var configuration = ObjectCaptureSession.Configuration()
-    configuration.checkpointDirectory = sessionDir.appendingPathComponent("checkpoint", isDirectory: true)
+    configuration.checkpointDirectory = checkpointDir
     session.start(imagesDirectory: imagesDir, configuration: configuration)
 
     // CaptureState cases mapped 1:1 from the SDK (initializing, ready,
@@ -63,13 +83,14 @@ final class CaptureSessionController: NSObject {
     // string states in modules/forms-capture/src/types.ts.
     observeState(session)
 
-    presentCaptureView(for: session)
+    presentCaptureView(for: session, over: root)
   }
 
   private func observeState(_ session: ObjectCaptureSession) {
     Task { @MainActor [weak self] in
-      guard let self else { return }
       for await state in session.stateUpdates {
+        // A settled promise means cancel() already tore this down.
+        guard let self, self.promise != nil else { return }
         switch state {
         case .initializing:
           self.emit(state: "initializing")
@@ -83,10 +104,12 @@ final class CaptureSessionController: NSObject {
           self.emit(state: "finishing")
         case .completed:
           self.emit(state: "completed")
-          await self.finish(success: true)
+          await self.finish(failure: nil)
+          return
         case .failed(let error):
           self.emit(state: "failed", message: error.localizedDescription)
-          await self.finish(success: false)
+          await self.finish(failure: error)
+          return
         @unknown default:
           break
         }
@@ -94,60 +117,56 @@ final class CaptureSessionController: NSObject {
     }
   }
 
-  private func presentCaptureView(for session: ObjectCaptureSession) {
-    // UNVERIFIED: hosting a SwiftUI ObjectCaptureView from RN. We wrap it in a
-    // UIHostingController and present it modally over the key window's root VC.
-    // Confirm this presents correctly above the React Native view hierarchy and
-    // that we add our own "Done"/"Cancel" affordances (ObjectCaptureView does
-    // not ship navigation chrome).
-    let captureView = ObjectCaptureView(session: session)
-    let hosting = UIHostingController(rootView: captureView)
+  private func presentCaptureView(for session: ObjectCaptureSession, over root: UIViewController) {
+    let screen = ObjectCaptureScreen(session: session, onCancel: { [weak self] in self?.cancel() })
+    let hosting = UIHostingController(rootView: screen)
     hosting.modalPresentationStyle = .fullScreen
     self.hostingController = hosting
-
-    guard let root = Self.topViewController() else {
-      promise?.reject(CaptureUnknownException("no view controller available to present capture UI"))
-      return
-    }
+    // A slow circle has no touches, so the phone would dim and lock mid-scan.
+    previousIdleTimerDisabled = UIApplication.shared.isIdleTimerDisabled
+    UIApplication.shared.isIdleTimerDisabled = true
     root.present(hosting, animated: true)
   }
 
-  /// Resolve or reject the JS promise and tear down the UI.
-  private func finish(success: Bool) async {
-    await dismiss()
-
+  /// Settle the JS promise at most once.
+  private func settle(_ body: (Promise) -> Void) {
     guard let promise else { return }
     self.promise = nil
+    body(promise)
+  }
 
-    if !success {
-      promise.reject(CaptureUnknownException("capture session entered a failed state"))
+  /// Tear down the UI, then resolve or reject the JS promise.
+  private func finish(failure: Error?) async {
+    await dismiss()
+    // Reconstruction runs next and needs the memory the session holds.
+    session = nil
+
+    if let failure {
+      settle { $0.reject(CaptureUnknownException("capture session failed: \(failure.localizedDescription)")) }
       return
     }
 
     let imageCount = (try? FileManager.default.contentsOfDirectory(atPath: imagesDir.path).count) ?? 0
-    // A handful of images is not enough for a usable reconstruction. The exact
-    // floor is a tuning value; PhotogrammetrySession itself wants dozens.
-    // UNVERIFIED: pick a real minimum with the reconstruction step.
-    if imageCount < 10 {
-      promise.reject(CaptureNoImagesException())
+    if imageCount < ObjectCaptureLogic.minimumImages {
+      settle { $0.reject(CaptureNoImagesException()) }
       return
     }
 
-    promise.resolve([
-      "sessionId": sessionId,
-      "imageDir": imagesDir.path,
-      "imageCount": imageCount,
-    ])
+    settle {
+      $0.resolve([
+        "sessionId": sessionId,
+        "imageDir": imagesDir.path,
+        "imageCount": imageCount,
+      ])
+    }
   }
 
   func cancel() {
+    // Settle first: session.cancel() also reports .failed, which must not win.
+    settle { $0.reject(CaptureCancelledException()) }
     session?.cancel()
-    Task { [weak self] in
-      guard let self else { return }
-      await self.dismiss()
-      self.promise?.reject(CaptureCancelledException())
-      self.promise = nil
-    }
+    session = nil
+    Task { await self.dismiss() }
   }
 
   private func dismiss() async {
@@ -156,6 +175,7 @@ final class CaptureSessionController: NSObject {
         continuation.resume()
         return
       }
+      UIApplication.shared.isIdleTimerDisabled = previousIdleTimerDisabled
       hosting.dismiss(animated: true) {
         continuation.resume()
       }

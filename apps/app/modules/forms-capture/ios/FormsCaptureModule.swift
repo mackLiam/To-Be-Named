@@ -40,6 +40,7 @@ public class FormsCaptureModule: Module {
   private var reconstructionController: ReconstructionController?
   private var photoController: PhotoCaptureController?
   private var silhouetteController: SilhouetteCaptureController?
+  private var lidarController: LidarCaptureController?
 
   public func definition() -> ModuleDefinition {
     Name("FormsCapture")
@@ -140,6 +141,20 @@ public class FormsCaptureModule: Module {
       }
     }
 
+    // Present the LiDAR shin scan; resolves with the v3 bundle when it finishes.
+    AsyncFunction("startLidarCapture") { (promise: Promise) in
+      Task { @MainActor [weak self] in
+        guard let self else { return }
+        guard LidarCaptureController.isSupported else {
+          promise.reject(CaptureUnsupportedException())
+          return
+        }
+        let controller = LidarCaptureController()
+        self.lidarController = controller
+        controller.start(promise: promise)
+      }
+    }
+
     // Run photogrammetry and export OBJ.
     AsyncFunction("reconstruct") { (options: ReconstructOptions, promise: Promise) in
       guard #available(iOS 17.0, *) else {
@@ -169,6 +184,8 @@ public class FormsCaptureModule: Module {
         self.photoController = nil
         self.silhouetteController?.cancel()
         self.silhouetteController = nil
+        self.lidarController?.cancel()
+        self.lidarController = nil
       }
     }
   }

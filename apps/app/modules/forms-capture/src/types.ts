@@ -159,6 +159,24 @@ export interface SilhouetteCaptureResult {
   floorFound: boolean;
 }
 
+/**
+ * Result of a completed LiDAR shin scan. The bundle is the "forms.photo-capture"
+ * v3 contract (method "sweep", docs/SCAN-V3-PLAN.md 5.5) with depth maps and no
+ * photos. mode is inferred from how far round the leg the phone went.
+ */
+export interface LidarCaptureResult {
+  method: 'lidar';
+  sessionId: string;
+  bundleDir: string;
+  manifestPath: string;
+  imageCount: number;
+  /** Share of the full front arc covered, 0..1. */
+  coverage: number;
+  mode: 'solo' | 'helper';
+  finishedEarly: boolean;
+  floorFound: boolean;
+}
+
 /** Auto-capture conditions counted in {@link SilhouetteStatsEvent.failures}. */
 export type SilhouetteCondition =
   'tracking' | 'spot' | 'distance' | 'level' | 'still' | 'mask' | 'blur';
@@ -238,6 +256,8 @@ export type CaptureEventName = keyof CaptureEventsMap;
  * wrapper in index.ts is the only place that should touch this directly.
  */
 export interface FormsCaptureNativeModule {
+  /** LiDAR shin scan; rejects with ERR_CAPTURE_UNSUPPORTED_DEVICE without LiDAR. */
+  startLidarCapture(): Promise<LidarCaptureResult>;
   /**
    * Whether ObjectCaptureSession.isSupported on this device (LiDAR + iOS 17+).
    * Async because the SDK property is main-actor isolated, so the Swift side

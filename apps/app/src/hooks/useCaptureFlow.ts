@@ -60,6 +60,7 @@ import {
   reconstruct,
   startCapture,
   startPhotoCapture,
+  startLidarCapture,
   startSilhouetteCapture,
 } from '../../modules/forms-capture';
 import type {
@@ -69,6 +70,7 @@ import type {
   CaptureStateEvent,
   PhotoCaptureMode,
   PhotoCaptureOptions,
+  LidarCaptureResult,
   PhotoCaptureResult,
   PhotoCaptureStatsEvent,
   ReconstructionProgressEvent,
@@ -99,6 +101,7 @@ import {
   uploadPhotoBundle,
   uploadScan,
   uploadSilhouetteBundle,
+  uploadSweepBundle,
 } from '../lib/upload';
 import type {
   Leg,
@@ -156,7 +159,7 @@ export interface CaptureFlowState {
   result: ReconstructResult | null;
   /** Photos mode only: the captured bundle (v1 sweep or v2 silhouette); set
    * from the 'done' phase onward. */
-  photoCapture: PhotoCaptureResult | SilhouetteCaptureResult | null;
+  photoCapture: PhotoCaptureResult | SilhouetteCaptureResult | LidarCaptureResult | null;
   /** Typed capture error; set only in the 'failed' phase. */
   error: CaptureError | null;
   /** Typed upload error; set only in the 'upload_failed' phase. */
@@ -247,6 +250,9 @@ export interface CaptureFlowDeps {
   logCaptureStats?: (stats: PhotoCaptureStatsEvent) => void;
   /** Photos mode, solo: still photos at five stations with on-device masks. */
   startSilhouetteCapture(options: SilhouetteCaptureOptions): Promise<SilhouetteCaptureResult>;
+  /** Object mode: our LiDAR shin scan, used instead of ObjectCapture when present.
+   * One flow whoever holds the phone; the capture infers solo or helper. */
+  startLidarCapture?: () => Promise<LidarCaptureResult>;
   /** Silhouette diagnostics; subscribed only while a silhouette capture runs. */
   addSilhouetteStatsListener?: (
     listener: (event: SilhouetteStatsEvent) => void,
@@ -270,6 +276,8 @@ export interface CaptureFlowDeps {
   uploadPhotoBundle?: (params: UploadPhotoBundleParams) => Promise<UploadPhotoBundleResult>;
   /** Silhouette bundle counterpart of uploadPhotoBundle; same opt-in rule. */
   uploadSilhouetteBundle?: (params: UploadPhotoBundleParams) => Promise<UploadPhotoBundleResult>;
+  /** LiDAR bundle (capture.json v3) counterpart; same opt-in rule. */
+  uploadSweepBundle?: (params: UploadPhotoBundleParams) => Promise<UploadPhotoBundleResult>;
   /** Gather device/OS context for capture_meta. Optional; injected by the
    * screen so this module never imports react-native. */
   captureEnv?: () => CaptureMetaEnv;
@@ -293,6 +301,9 @@ export function defaultCaptureFlowDeps(captureEnv?: () => CaptureMetaEnv): Captu
     addPhotoCaptureStatsListener,
     logCaptureStats: captureStatsLogger(dev),
     startSilhouetteCapture,
+    // Dev only until the pipeline accepts v3 bundles in production.
+    startLidarCapture: SWEEP_CAPTURE ? startLidarCapture : undefined,
+    uploadSweepBundle,
     addSilhouetteStatsListener,
     logSilhouetteStats: silhouetteStatsLogger(dev),
     uploadSilhouetteBundle,
@@ -367,7 +378,8 @@ export class CaptureFlowController {
   /** Reconstruction result of the current attempt, so retryUpload can reuse it. */
   private lastResult: ReconstructResult | null = null;
   /** Photo bundle of the current attempt (photos mode), for retryUpload. */
-  private lastPhotoCapture: PhotoCaptureResult | SilhouetteCaptureResult | null = null;
+  private lastPhotoCapture:
+    PhotoCaptureResult | SilhouetteCaptureResult | LidarCaptureResult | null = null;
   /** Scan id reused across upload retries so a partial failure is idempotent. */
   private uploadScanId: string | null = null;
 
@@ -445,6 +457,10 @@ export class CaptureFlowController {
       await this.runPhotoCapture();
       return;
     }
+    if (this.deps.startLidarCapture) {
+      await this.runBundleCapture(this.deps.startLidarCapture);
+      return;
+    }
 
     let capture: CaptureResult;
     try {
@@ -491,6 +507,23 @@ export class CaptureFlowController {
     this.patch({ photoMode });
   }
 
+  /** LiDAR scan: capturing -> done (bundle on disk) -> upload. */
+  private async runBundleCapture(capture: () => Promise<LidarCaptureResult>): Promise<void> {
+    let bundle: LidarCaptureResult;
+    try {
+      bundle = await capture();
+    } catch (error) {
+      this.settleFailure(error);
+      return;
+    }
+    if (this.disposed) {
+      return;
+    }
+    this.lastPhotoCapture = bundle;
+    this.patch({ phase: 'done', photoCapture: bundle });
+    await this.runPhotoUpload(bundle);
+  }
+
   /** Photos mode: capturing -> done (bundle on disk) -> upload. Solo runs the
    * silhouette capture, helper the 3D sweep. */
   private async runPhotoCapture(): Promise<void> {
@@ -498,7 +531,7 @@ export class CaptureFlowController {
     const stopStats = solo
       ? this.subscribeStats(this.deps.addSilhouetteStatsListener, this.deps.logSilhouetteStats)
       : this.subscribeStats(this.deps.addPhotoCaptureStatsListener, this.deps.logCaptureStats);
-    let photoCapture: PhotoCaptureResult | SilhouetteCaptureResult;
+    let photoCapture: PhotoCaptureResult | SilhouetteCaptureResult | LidarCaptureResult;
     try {
       photoCapture = solo
         ? await this.deps.startSilhouetteCapture(
@@ -610,10 +643,15 @@ export class CaptureFlowController {
   /** Upload the photo bundle: done -> uploading -> uploaded | upload_failed.
    * Each bundle kind is opt-in through its own dep, like uploadScan. */
   private async runPhotoUpload(
-    photoCapture: PhotoCaptureResult | SilhouetteCaptureResult,
+    photoCapture: PhotoCaptureResult | SilhouetteCaptureResult | LidarCaptureResult,
   ): Promise<void> {
     const silhouette = 'method' in photoCapture && photoCapture.method === 'silhouette';
-    const upload = silhouette ? this.deps.uploadSilhouetteBundle : this.deps.uploadPhotoBundle;
+    const lidar = 'method' in photoCapture && photoCapture.method === 'lidar';
+    const upload = lidar
+      ? this.deps.uploadSweepBundle
+      : silhouette
+        ? this.deps.uploadSilhouetteBundle
+        : this.deps.uploadPhotoBundle;
     if (this.disposed || !upload) {
       return;
     }
@@ -627,6 +665,10 @@ export class CaptureFlowController {
     };
     if (silhouette) {
       meta.captureMethod = SWEEP_CAPTURE ? 'sweep' : 'silhouette';
+      meta.floorFound = photoCapture.floorFound;
+    }
+    if (lidar) {
+      meta.captureMethod = 'lidar';
       meta.floorFound = photoCapture.floorFound;
     }
     await this.uploadWith((scanId) =>

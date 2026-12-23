@@ -224,9 +224,12 @@ function ReadySection({
   return (
     <Screen footer={<Button onPress={() => onStart()}>Start</Button>}>
       <LegHeader leg={leg} />
-      <Heading level="h2">Walk one slow circle around the leg</Heading>
+      <Heading level="h2">Move slowly across the shin</Heading>
       <View style={{ height: spacing.md }} />
-      <Body color={colors.textSecondary}>Keep the leg still and fully in frame.</Body>
+      <Body color={colors.textSecondary}>
+        Point the phone at the shin, tap Start, then go from one side to the other. Keep the leg
+        still.
+      </Body>
     </Screen>
   );
 }
