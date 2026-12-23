@@ -9,6 +9,7 @@
 
 import type { MeasurementKey, Measurements, ScanStatus } from '@forms/shared';
 
+import type { ResumePair } from './captureSession';
 import type { Leg } from './upload';
 
 export interface Scan {
@@ -57,9 +58,9 @@ export function sessionKey(scan: Scan): string {
   return scan.pairId ?? scan.id;
 }
 
-/** Group rows into sessions, newest first. Input order does not matter. If a
- * pair somehow holds two rows for one leg (the DB unique index forbids it),
- * the newer row wins. */
+/** Group rows into sessions, newest first. Input order does not matter. After
+ * a one-leg rescan a pair holds the failed row too (migration 0028): a scan that
+ * did not fail wins, then the newer one. */
 export function groupScanSessions(scans: readonly Scan[]): ScanSession[] {
   const byKey = new Map<string, ScanSession>();
   for (const scan of scans) {
@@ -67,7 +68,7 @@ export function groupScanSessions(scans: readonly Scan[]): ScanSession[] {
     const session = byKey.get(key) ?? { key, left: null, right: null, createdAt: scan.createdAt };
     const slot = scan.leg === 'L' ? 'left' : 'right';
     const existing = session[slot];
-    if (!existing || existing.createdAt < scan.createdAt) {
+    if (!existing || supersedes(scan, existing)) {
       session[slot] = scan;
     }
     if (scan.createdAt < session.createdAt) {
@@ -76,6 +77,23 @@ export function groupScanSessions(scans: readonly Scan[]): ScanSession[] {
     byKey.set(key, session);
   }
   return [...byKey.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+function supersedes(scan: Scan, other: Scan): boolean {
+  const failed = scan.status === 'failed';
+  return failed === (other.status === 'failed') ? scan.createdAt > other.createdAt : !failed;
+}
+
+/** What "Scan again" captures: the failed and missing legs of a pair. Null when
+ * there is no pair to add to, which means a new pair. */
+export function legsToRescan(session: ScanSession): ResumePair | null {
+  const pairId = session.left?.pairId ?? session.right?.pairId;
+  const needs = (scan: Scan | null) => !scan || scan.status === 'failed';
+  const legs: Leg[] = [
+    ...(needs(session.left) ? (['L'] as const) : []),
+    ...(needs(session.right) ? (['R'] as const) : []),
+  ];
+  return pairId && legs.length > 0 ? { pairId, legs } : null;
 }
 
 export function sessionLegs(session: ScanSession): Scan[] {

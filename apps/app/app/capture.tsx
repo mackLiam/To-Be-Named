@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { ActivityIndicator, Platform, Share, StyleSheet, View } from 'react-native';
 
@@ -11,7 +11,7 @@ import { StepBar } from '../src/components/StepBar';
 import { UnavailableNotice } from '../src/components/UnavailableNotice';
 import { captureErrorMessage, useCaptureFlow } from '../src/hooks/useCaptureFlow';
 import type { CaptureFlowState, CaptureMetaEnv } from '../src/hooks/useCaptureFlow';
-import { isSessionComplete } from '../src/lib/captureSession';
+import { isSessionComplete, LEG_ORDER, parseResume } from '../src/lib/captureSession';
 import { NEW_SCAN_ID } from '../src/lib/manualSubmit';
 import { hasSupabaseConfig } from '../src/lib/supabase';
 import { uploadErrorMessage } from '../src/lib/upload';
@@ -38,14 +38,16 @@ function readCaptureEnv(): CaptureMetaEnv {
  */
 export default function CaptureScreen() {
   const router = useRouter();
+  const resume = parseResume(useLocalSearchParams());
   const { state, start, retryUpload, nextLeg, choosePhotoMode } = useCaptureFlow({
     pair: true,
+    resume,
     captureEnv: readCaptureEnv,
   });
   const session = state.session;
   const pairComplete = session != null && isSessionComplete(session);
 
-  // Once both legs are saved, open the pair. replace() so the back button does
+  // Once every leg is saved, open the pair. replace() so the back button does
   // not land on a finished capture. Without a backend the uploads are simulated
   // and the files exist only on this phone, so stay here (UploadedSection).
   useEffect(() => {
@@ -114,10 +116,13 @@ export default function CaptureScreen() {
 const LEG_TITLE: Record<Leg, string> = { L: 'Left leg', R: 'Right leg' };
 const LEG_STEP: Record<Leg, number> = { L: 1, R: 2 };
 
-function LegHeader({ leg, title }: { leg: Leg; title?: string }) {
+function LegHeader({ state, title }: { state: CaptureFlowState; title?: string }) {
+  const { leg, session } = state;
+  // Scanning one leg again is a single step, so it has no step bar.
+  const oneLeg = session?.legs.length === 1;
   return (
     <>
-      <StepBar step={LEG_STEP[leg]} total={2} />
+      {!oneLeg && <StepBar step={LEG_STEP[leg]} total={LEG_ORDER.length} />}
       <Heading level="display">{title ?? LEG_TITLE[leg]}</Heading>
       <View style={{ height: spacing.lg }} />
     </>
@@ -159,7 +164,7 @@ function ReadySection({
   onStart: () => void;
   onChoosePhotoMode: (mode: PhotoCaptureMode | null) => void;
 }) {
-  const { mode, leg, photoMode } = state;
+  const { mode, photoMode } = state;
 
   if (mode === 'photos' && photoMode === null) {
     return (
@@ -173,7 +178,7 @@ function ReadySection({
           </>
         }
       >
-        <LegHeader leg={leg} />
+        <LegHeader state={state} />
         <Heading level="h2">Is someone helping you?</Heading>
         <View style={{ height: spacing.md }} />
         <Body color={colors.textSecondary}>
@@ -199,7 +204,7 @@ function ReadySection({
           </>
         }
       >
-        <LegHeader leg={leg} />
+        <LegHeader state={state} />
         <Heading level="h2">{PHOTO_TITLE[photoMode]}</Heading>
         <View style={styles.steps}>
           {PHOTO_STEPS[photoMode].map((step, i) => (
@@ -223,7 +228,7 @@ function ReadySection({
 
   return (
     <Screen footer={<Button onPress={() => onStart()}>Start</Button>}>
-      <LegHeader leg={leg} />
+      <LegHeader state={state} />
       <Heading level="h2">Move slowly across the shin</Heading>
       <View style={{ height: spacing.md }} />
       <Body color={colors.textSecondary}>
@@ -250,7 +255,7 @@ const CAPTURE_STATE_COPY: Record<CaptureState, string> = {
 function CapturingSection({ state }: { state: CaptureFlowState }) {
   return (
     <Screen>
-      <LegHeader leg={state.leg} />
+      <LegHeader state={state} />
       <View accessibilityLiveRegion="polite">
         <Heading level="h2">{CAPTURE_STATE_COPY[state.captureState ?? 'initializing']}</Heading>
       </View>
@@ -262,7 +267,7 @@ function ReconstructingSection({ state }: { state: CaptureFlowState }) {
   const percent = Math.round(state.progress * 100);
   return (
     <Screen>
-      <LegHeader leg={state.leg} title="Building your model" />
+      <LegHeader state={state} title="Building your model" />
       <Heading level="display" color={colors.brick[500]}>
         {percent}%
       </Heading>
@@ -278,7 +283,7 @@ function ReconstructingSection({ state }: { state: CaptureFlowState }) {
 function UploadingSection({ state }: { state: CaptureFlowState }) {
   return (
     <Screen>
-      <LegHeader leg={state.leg} title="Saving" />
+      <LegHeader state={state} title="Saving" />
       <ActivityIndicator size="large" color={colors.textPrimary} style={styles.spinner} />
       <View style={{ height: spacing.lg }} />
       <Body color={colors.textSecondary}>Uploading your scan. Keep the app open.</Body>
@@ -303,7 +308,7 @@ function UploadedSection({
   if (!pairComplete) {
     return (
       <Screen footer={<Button onPress={onNextLeg}>Continue</Button>}>
-        <LegHeader leg={state.leg} title={`${LEG_TITLE[state.leg]} done`} />
+        <LegHeader state={state} title={`${LEG_TITLE[state.leg]} done`} />
         <Heading level="h2">Now the other leg</Heading>
         <OfflineLegNote state={state} />
       </Screen>
@@ -317,9 +322,12 @@ function UploadedSection({
       </Screen>
     );
   }
+  const oneLeg = state.session?.legs.length === 1;
   return (
     <Screen>
-      <Heading level="display">Both legs saved</Heading>
+      <Heading level="display">
+        {oneLeg ? `${LEG_TITLE[state.leg]} saved` : 'Both legs saved'}
+      </Heading>
       <View style={{ height: spacing.lg }} />
       <ActivityIndicator color={colors.textPrimary} accessibilityLabel="Opening your scan" />
     </Screen>

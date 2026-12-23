@@ -87,6 +87,13 @@ def test_the_knee_is_the_kneecap_not_the_wider_thigh_above_it() -> None:
     assert s_knee == pytest.approx(0.055, abs=0.012)
 
 
+def test_a_knee_bent_to_a_right_angle_is_where_the_front_falls_away() -> None:
+    # The first barefoot scan, foot flat (2026-12-22): 3 mm of step, then a drop.
+    front = {-0.36: 100, -0.28: 66, -0.22: 52, 0.0: 50, 0.07: 52, 0.10: 44, 0.13: 26, 0.26: 0}
+    _, s_knee = ankle_and_knee(_profile(front, WIDTH))
+    assert s_knee == pytest.approx(0.07, abs=0.015)
+
+
 def test_a_front_that_never_steps_forward_has_no_knee() -> None:
     with pytest.raises(ReconstructionQualityError, match="knee"):
         ankle_and_knee(_profile({-0.36: 90, -0.28: 50, 0.26: 45}, WIDTH))

@@ -13,6 +13,7 @@ import {
   toFailedStep,
   groupScanSessions,
   latestMeasurements,
+  legsToRescan,
   newestOrderableSessionKey,
   sessionStatus,
   SLICE_DIMS,
@@ -225,5 +226,51 @@ describe('newestOrderableSessionKey', () => {
     expect(
       newestOrderableSessionKey(groupScanSessions([scan({ id: 'a', status: 'processing' })])),
     ).toBeNull();
+  });
+});
+
+describe('scanning one leg again', () => {
+  const left = scan({ id: 'l', pairId: 'p' });
+  const failed = scan({ id: 'r1', leg: 'R', pairId: 'p', status: 'failed' });
+  const redo = scan({
+    id: 'r2',
+    leg: 'R',
+    pairId: 'p',
+    status: 'uploaded',
+    createdAt: '2026-09-02T10:00:00.000Z',
+  });
+
+  it('asks only for the leg that failed', () => {
+    expect(legsToRescan(first(groupScanSessions([left, failed])))).toEqual({
+      pairId: 'p',
+      legs: ['R'],
+    });
+  });
+
+  it('asks for the missing leg, and for both when both failed', () => {
+    expect(legsToRescan(first(groupScanSessions([left])))?.legs).toEqual(['R']);
+    const both = groupScanSessions([{ ...left, status: 'failed' }, failed]);
+    expect(legsToRescan(first(both))?.legs).toEqual(['L', 'R']);
+  });
+
+  it('starts a new pair when the scan was never in one, and asks for nothing when done', () => {
+    expect(legsToRescan(first(groupScanSessions([scan({ id: 'a' })])))).toBeNull();
+    expect(legsToRescan(first(groupScanSessions([left, redo])))).toBeNull();
+  });
+
+  it('shows the new scan in place of the failed one', () => {
+    for (const rows of [
+      [left, failed, redo],
+      [redo, failed, left],
+    ]) {
+      const session = first(groupScanSessions(rows));
+      expect(session.right?.id).toBe('r2');
+      expect(sessionStatus(session)).toBe('processing');
+    }
+  });
+
+  it('never lets a failed row hide one that worked', () => {
+    const late = { ...failed, createdAt: '2026-09-03T10:00:00.000Z' };
+    expect(first(groupScanSessions([redo, late])).right?.id).toBe('r2');
   });
 });

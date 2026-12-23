@@ -87,7 +87,7 @@ import {
   currentLeg,
   markUploaded,
 } from '../lib/captureSession';
-import type { CaptureSession } from '../lib/captureSession';
+import type { CaptureSession, ResumePair } from '../lib/captureSession';
 import { getCaptureAvailability } from '../lib/nativeCapture';
 import { SWEEP_CAPTURE } from '../lib/sweepFlag';
 import type {
@@ -364,6 +364,8 @@ export interface CaptureFlowOptions {
   leg?: Leg;
   /** Capture both legs (L then R) under one pair id; overrides leg. */
   pair?: boolean;
+  /** With pair: add only these legs to an existing pair. Null starts a new one. */
+  resume?: ResumePair | null;
 }
 
 export class CaptureFlowController {
@@ -390,7 +392,7 @@ export class CaptureFlowController {
   ) {
     this.leg = options.leg ?? 'L';
     if (options.pair) {
-      this.session = createCaptureSession(newScanId);
+      this.session = createCaptureSession(newScanId, options.resume);
       this.leg = currentLeg(this.session) ?? 'L';
     }
     this.state = { ...INITIAL_CAPTURE_FLOW_STATE, leg: this.leg, session: this.session };
@@ -840,6 +842,8 @@ export interface UseCaptureFlowOptions {
   leg?: Leg;
   /** Capture both legs under one pair id (see CaptureFlowOptions.pair). */
   pair?: boolean;
+  /** With pair: add only these legs to an existing pair. Null starts a new one. */
+  resume?: ResumePair | null;
   /** Device/OS context for capture_meta (screen-provided; keeps react-native
    * out of this module's import graph). */
   captureEnv?: () => CaptureMetaEnv;
@@ -860,11 +864,11 @@ export function useCaptureFlow(options: UseCaptureFlowOptions = {}): UseCaptureF
   const optionsRef = useRef(options);
 
   useEffect(() => {
-    const { deps, captureEnv, leg, pair } = optionsRef.current;
+    const { deps, captureEnv, leg, pair, resume } = optionsRef.current;
     const controller = new CaptureFlowController(
       deps ?? defaultCaptureFlowDeps(captureEnv),
       setState,
-      { leg, pair },
+      { leg, pair, resume },
     );
     controllerRef.current = controller;
     void controller.initialize();

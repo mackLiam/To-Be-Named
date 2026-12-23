@@ -677,7 +677,8 @@ code-CAD port when volume justifies it.
    path: the leg lay 35 to 50 degrees from vertical and moved up to 80 mm. When it
    refuses, shin tracking now runs before the silhouette fallback. It follows the
    shin from frame to frame, takes the axis from the shin's front edge and places
-   the knee at the kneecap's step forward (the depth path uses the dip below it, up
+   the knee at the kneecap's step forward, or where the front falls away over a knee
+   bent to a right angle (the depth path uses the dip below the kneecap, up
    to 35 mm lower, so `Leg_Length` is not the same quantity on both paths; to be
    settled with the CAD owner). Two separate scans of the same leg agree over the
    front 120 degrees of the shin to 0.7 mm median, 1.9 mm at the 90th percentile.

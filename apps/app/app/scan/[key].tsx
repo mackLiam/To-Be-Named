@@ -19,6 +19,7 @@ import { EmptyState, ErrorState } from '../../src/components/StateView';
 import { usePicks } from '../../src/hooks/usePicks';
 import { useProducts } from '../../src/hooks/useProducts';
 import { useDeleteScanSession, useScanSession } from '../../src/hooks/useScans';
+import { resumeParams } from '../../src/lib/captureSession';
 import { computeFitPreview, DEFAULT_TEMPLATE } from '../../src/lib/fitPreview';
 import { guardColors, pickableParts, type GuardColors } from '../../src/lib/guardColors';
 import { fitGuard, plainLeg } from '../../src/lib/guardGeometry';
@@ -26,6 +27,7 @@ import {
   failedStepGuidance,
   formatSessionDate,
   LEG_LABEL,
+  legsToRescan,
   orderableLegs,
   SCAN_STATUS_LABEL,
   sessionLegs,
@@ -98,7 +100,10 @@ export default function ScanDetailScreen() {
 
   const status = sessionStatus(session);
   const orderable = orderableLegs(session, measurements);
-  const scanAgain = () => router.push('/capture-info');
+  const scanAgain = () => {
+    const resume = legsToRescan(session);
+    router.push({ pathname: '/capture-info', params: resume ? resumeParams(resume) : {} });
+  };
   const order = () => router.navigate(`/order/${session.key}`);
   const orderLabel = orderable.length === 2 ? 'Order your pair' : 'Order one guard';
 
