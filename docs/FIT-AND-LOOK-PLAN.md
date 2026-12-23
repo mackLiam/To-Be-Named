@@ -44,10 +44,11 @@ a measurement.
   resampling noise (worst scan 10 mm). So more photos would not fix the drift.
 - The rim allowance in `caliper.py` is not the cause: changing it does not bring near and
   far photos closer.
-- Left to rule out: socks, stance, time of day, and the tape itself. Next: bare legs, tape
-  each calf twice, then scan the pair twice in a row without moving much. If those two
-  scans agree, the scanner is fine and the drift was real.
-- Do not tune the size to the current tape numbers: they are approximate.
+- Calves measured again 2026-12-23: 346 mm left, 343 mm right, so the legs really are
+  alike and the first right number (371) was off. Against these the newest pair reads 2
+  percent over, the closest pair 0 to 1 percent, and the other three pairs 5 to 8 percent over.
+- So scans err wide, never clearly narrow. Next: find what the three wide sessions share
+  (socks, stance, distance), and scan bare legs twice in a row to see if they agree.
 
 ## 5. The guard on screen is the guard they get
 
