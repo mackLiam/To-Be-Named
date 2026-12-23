@@ -1,23 +1,26 @@
-import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { MAX_CHECKOUT_ITEMS } from '@forms/shared/checkout';
+import { resolvePicks } from '@forms/shared/colors';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useAccount } from '../hooks/useAccount';
+import { useCart } from '../hooks/useCart';
 import { usePicks } from '../hooks/usePicks';
 import { useScanSession, useScanSessions, useSessionLegs } from '../hooks/useScans';
 import { useWornGuard } from '../hooks/useWornGuard';
 import type { Product } from '../lib/api';
-import { canPlaceOrder } from '../lib/auth';
+import { addToCart, cartCount, cartScan } from '../lib/cart';
+import { cartStore } from '../lib/cartStore';
 import { priceLine } from '../lib/checkout';
 import { pickableParts } from '../lib/guardColors';
 import { plainLeg } from '../lib/guardGeometry';
-import { newestOrderableSessionKey } from '../lib/library';
-import { pickColor, rememberProduct } from '../lib/pickStore';
+import { pickColor } from '../lib/pickStore';
 import { colors, sizing, spacing } from '../theme/tokens';
 import { BackButton } from './BackButton';
 import { Body } from './Body';
 import { Button } from './Button';
+import { CartButton } from './CartButton';
 import { ColorPicker } from './ColorPicker';
 import { GuardGlyph } from './GuardGlyph';
 import { Heading } from './Heading';
@@ -57,7 +60,6 @@ export function ProductDetail({
   const leg = { id: 'leg', label: mine.legs ? 'On your legs' : 'Your colors' } as const;
   const photo = { id: 'photo', label: 'Photo' } as const;
   const views = mine.legs ? [leg, photo] : [photo, leg];
-  useEffect(() => rememberProduct(product.id), [product.id]);
   return (
     <Screen
       onRefresh={onRefresh}
@@ -66,7 +68,12 @@ export function ProductDetail({
       stage={
         <Stage
           fraction={sizing.stageHome}
-          header={back ? <BackButton surface="dark" /> : undefined}
+          header={
+            <View style={styles.header}>
+              {back ? <BackButton surface="dark" /> : <View />}
+              <CartButton surface="dark" />
+            </View>
+          }
           footer={
             previews ? <Segmented options={views} value={showing} onChange={setView} /> : undefined
           }
@@ -107,10 +114,11 @@ export function ProductDetail({
   );
 }
 
-/** The customer's own legs from their newest finished scan, or null. */
+/** The customer's own legs, from the scan their cart is made for, or null. */
 function useMyLegs() {
   const { sessions, loading } = useScanSessions();
-  const mine = useScanSession(newestOrderableSessionKey(sessions) ?? '');
+  const { cart } = useCart();
+  const mine = useScanSession(cartScan(sessions, cart.scanKey)?.key ?? '');
   const legs = useSessionLegs(mine);
   return { legs: legs.L || legs.R ? legs : null, loading: loading || mine.loading };
 }
@@ -179,36 +187,51 @@ export function ProductImage({
 
 function NextStep({ product }: { product: Product }) {
   const router = useRouter();
-  const { account } = useAccount();
+  const { cart } = useCart();
   const { sessions, loading } = useScanSessions();
-  const orderFrom = newestOrderableSessionKey(sessions);
+  const picks = resolvePicks(product.colorOptions, usePicks().picks[product.id]);
+  const guard = JSON.stringify([product.id, picks]);
+  // What was just added. Another color is another guard, so it asks again.
+  const [added, setAdded] = useState<string | null>(null);
+  useFocusEffect(useCallback(() => () => setAdded(null), []));
 
   if (!product.purchasable) {
     return <Button disabled>Coming soon</Button>;
   }
-  if (!canPlaceOrder(account)) {
-    return <Button onPress={() => router.navigate('/profile')}>Save your scans to order</Button>;
-  }
-  if (!orderFrom) {
-    // Held while loading, so a returning customer is never told to scan again.
+  const justAdded = added === guard;
+  if (justAdded || cartCount(cart) >= MAX_CHECKOUT_ITEMS) {
+    const scanned = loading || cartScan(sessions, null) !== null;
     return (
-      <Button busy={loading} onPress={() => router.navigate('/')}>
-        {loading ? 'Loading your scans' : 'Scan your legs'}
-      </Button>
+      <>
+        <View accessibilityLiveRegion="polite">
+          <Body variant="bodySmall">
+            {!justAdded
+              ? `Your cart is full. ${MAX_CHECKOUT_ITEMS} is the most per order.`
+              : scanned
+                ? 'Added to your cart.'
+                : 'Added. Scan your legs when you are ready.'}
+          </Body>
+        </View>
+        <Button variant="secondary" onPress={() => router.push('/cart')}>
+          View cart
+        </Button>
+      </>
     );
   }
   return (
     <Button
-      onPress={() =>
-        router.push({ pathname: '/order/[key]', params: { key: orderFrom, product: product.id } })
-      }
+      onPress={() => {
+        setAdded(guard);
+        void cartStore.update((c) => addToCart(c, product.id, picks));
+      }}
     >
-      Order
+      Add to cart
     </Button>
   );
 }
 
 const styles = StyleSheet.create({
+  header: { flexDirection: 'row', justifyContent: 'space-between' },
   text: { gap: spacing.sm },
   price: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
   picker: { marginVertical: spacing.md },

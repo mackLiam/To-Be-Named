@@ -14,6 +14,10 @@ interface ScreenProps extends PropsWithChildren {
   stage?: ReactNode;
   /** Large left-aligned screen title, no trailing period. */
   title?: string;
+  /** Level with the title, on the right. */
+  titleAction?: ReactNode;
+  /** Above the title, for a back control. */
+  head?: ReactNode;
   /** A browsing screen: uses the width of a big window instead of one column. */
   wide?: boolean;
   /** Pinned below the scroll area: the one primary action on flow screens. */
@@ -38,6 +42,8 @@ export function Screen({
   children,
   stage,
   title,
+  titleAction,
+  head,
   wide = false,
   footer,
   onRefresh,
@@ -86,10 +92,12 @@ export function Screen({
         <ScrollLockContext value={setLocked}>{stage}</ScrollLockContext>
         <View style={[styles.content, wide && styles.wide]}>
           {back && <BackBar {...back} />}
+          {head}
           {title && (
-            <Heading level="h1" style={styles.title}>
-              {title}
-            </Heading>
+            <View style={styles.title}>
+              <Heading level="h1">{title}</Heading>
+              {titleAction}
+            </View>
           )}
           {children}
         </View>
@@ -133,6 +141,9 @@ const styles = StyleSheet.create({
   },
   wide: { maxWidth: sizing.wideColumn },
   title: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     marginBottom: spacing.lg,
   },
   // The rule marks the pinned action as separate from the scrolling content.

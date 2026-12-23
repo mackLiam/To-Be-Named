@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Body } from '../../src/components/Body';
+import { CartButton } from '../../src/components/CartButton';
 import { Heading } from '../../src/components/Heading';
 import { ProductDetail, ProductImage } from '../../src/components/ProductDetail';
 import { Screen } from '../../src/components/Screen';
@@ -26,7 +27,7 @@ export default function ShopScreen() {
 
   if (!lead) {
     return (
-      <Screen title="Shop" onRefresh={reload} refreshing={false}>
+      <Screen title="Shop" titleAction={<CartButton />} onRefresh={reload} refreshing={false}>
         {view === 'loading' && <LoadingState label="Loading guards" />}
         {view === 'error' && (
           <ErrorState
@@ -47,7 +48,13 @@ export default function ShopScreen() {
   const beside = wide ? rest.slice(0, 4) : rest;
   const below = wide ? rest.slice(4) : [];
   return (
-    <Screen title="Shop" wide onRefresh={reload} refreshing={refreshing}>
+    <Screen
+      title="Shop"
+      titleAction={<CartButton />}
+      wide
+      onRefresh={reload}
+      refreshing={refreshing}
+    >
       <View style={[styles.sections, wide && styles.sideBySide]}>
         <View style={wide && styles.half}>
           <Tile product={lead} lead />

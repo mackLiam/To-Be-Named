@@ -7,7 +7,7 @@ import {
   startCheckout,
   type CheckoutDeps,
   type CheckoutErrorCode,
-  type CheckoutInput,
+  type CheckoutItem,
 } from '../lib/checkout';
 import { getSupabaseClient, hasSupabaseConfig } from '../lib/supabase';
 
@@ -30,22 +30,27 @@ export function useCheckout() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<CheckoutErrorCode | null>(null);
 
-  const start = useCallback(async (input: CheckoutInput) => {
-    setBusy(true);
-    setError(null);
-    try {
-      const { url } = await startCheckout(input, defaultDeps());
-      if (Platform.OS === 'web') {
-        window.location.assign(url);
-      } else {
-        await Linking.openURL(url);
+  /** `opening` runs with the order id before the app is left. */
+  const start = useCallback(
+    async (items: readonly CheckoutItem[], opening: (orderId: string) => Promise<void>) => {
+      setBusy(true);
+      setError(null);
+      try {
+        const { url, orderId } = await startCheckout(items, defaultDeps());
+        await opening(orderId);
+        if (Platform.OS === 'web') {
+          window.location.assign(url);
+        } else {
+          await Linking.openURL(url);
+        }
+      } catch (err) {
+        setError(err instanceof CheckoutError ? err.code : 'network');
+      } finally {
+        setBusy(false);
       }
-    } catch (err) {
-      setError(err instanceof CheckoutError ? err.code : 'network');
-    } finally {
-      setBusy(false);
-    }
-  }, []);
+    },
+    [],
+  );
 
   return { start, busy, error };
 }

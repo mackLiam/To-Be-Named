@@ -2,16 +2,14 @@ import type { ColorPicks } from '@forms/shared/colors';
 
 /**
  * Color picks, per product, for as long as the app is open: chosen on the guard's
- * page, shown on the leg and carried to the order. Picks are ids and may go
+ * page, shown on the leg and copied into the cart. Picks are ids and may go
  * stale; every reader passes them through resolvePicks.
  */
 interface PickState {
   picks: Readonly<Record<string, ColorPicks>>;
-  /** The guard looked at last, which is the one the scan result wears. */
-  lastProductId: string | null;
 }
 
-let state: PickState = { picks: {}, lastProductId: null };
+let state: PickState = { picks: {} };
 const listeners = new Set<() => void>();
 
 function set(next: PickState) {
@@ -33,10 +31,4 @@ export function pickColor(productId: string, partId: string, colorId: string): v
     ...state,
     picks: { ...state.picks, [productId]: { ...state.picks[productId], [partId]: colorId } },
   });
-}
-
-export function rememberProduct(productId: string): void {
-  if (state.lastProductId !== productId) {
-    set({ ...state, lastProductId: productId });
-  }
 }

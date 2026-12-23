@@ -38,7 +38,8 @@ export class CheckoutError extends Error {
   }
 }
 
-export interface CheckoutInput {
+/** One guard or pair. */
+export interface CheckoutItem {
   productId: string;
   /** The legs to make, from orderableLegs. */
   legs: readonly Scan[];
@@ -61,17 +62,19 @@ export interface CheckoutSession {
 }
 
 /** The pinned request body: the left slot only takes a leg 'L' scan, the right only 'R'. */
-export function checkoutRequestBody(input: CheckoutInput) {
+export function checkoutRequestBody(items: readonly CheckoutItem[]) {
   return {
-    product_id: input.productId,
-    scan_id_left: input.legs.find((scan) => scan.leg === 'L')?.id ?? null,
-    scan_id_right: input.legs.find((scan) => scan.leg === 'R')?.id ?? null,
-    colors: input.colors ?? {},
+    items: items.map((item) => ({
+      product_id: item.productId,
+      scan_id_left: item.legs.find((scan) => scan.leg === 'L')?.id ?? null,
+      scan_id_right: item.legs.find((scan) => scan.leg === 'R')?.id ?? null,
+      colors: item.colors ?? {},
+    })),
   };
 }
 
 export async function startCheckout(
-  input: CheckoutInput,
+  items: readonly CheckoutItem[],
   deps: CheckoutDeps,
 ): Promise<CheckoutSession> {
   if (!deps.configured || !deps.apiUrl) {
@@ -87,7 +90,7 @@ export async function startCheckout(
     response = await deps.fetch(`${deps.apiUrl.replace(/\/+$/, '')}/api/checkout`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(checkoutRequestBody(input)),
+      body: JSON.stringify(checkoutRequestBody(items)),
     });
   } catch {
     throw new CheckoutError('network');
@@ -110,14 +113,14 @@ export async function startCheckout(
 
 /** One sentence per code telling the user what to do. Raw error text never reaches the UI. */
 export const CHECKOUT_ERROR_MESSAGES: Record<CheckoutErrorCode, string> = {
-  invalid_request: 'Something in this order did not add up. Go back to your scan and start again.',
+  invalid_request: 'Something in your cart did not add up. Check it and try again.',
   unauthorized: 'Your session has expired. Sign in again, then retry.',
   account_required: 'Orders need a saved account. Save your scans to an account in Profile first.',
   account_deleting: 'Your account is being deleted, so it cannot place orders.',
-  product_unavailable: 'That guard is no longer on sale. Pick another one.',
+  product_unavailable: 'A guard in your cart is no longer on sale. Remove it to go on.',
   color_unavailable: 'A color you picked is no longer available. Check your colors.',
   scan_not_orderable:
-    'This scan can no longer be ordered from. Pull down on the scan to refresh it, or rescan.',
+    'Guards can no longer be made from this scan. Choose another one, or scan again.',
   too_many_pending:
     'You have several unpaid orders open. Finish or let one expire before starting another.',
   payments_not_configured: 'Payments are not switched on yet. Try again later.',

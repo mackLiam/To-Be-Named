@@ -28,7 +28,7 @@ function scan(id: string, leg: Scan['leg']): Scan {
 
 const LEFT = scan('scan-l', 'L');
 const RIGHT = scan('scan-r', 'R');
-const INPUT = { productId: 'prod-1', legs: [RIGHT, LEFT] };
+const INPUT = [{ productId: 'prod-1', legs: [RIGHT, LEFT] }];
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -75,10 +75,9 @@ describe('startCheckout', () => {
       'Content-Type': 'application/json',
     });
     expect(JSON.parse(String(init?.body))).toEqual({
-      product_id: 'prod-1',
-      scan_id_left: 'scan-l',
-      scan_id_right: 'scan-r',
-      colors: {},
+      items: [
+        { product_id: 'prod-1', scan_id_left: 'scan-l', scan_id_right: 'scan-r', colors: {} },
+      ],
     });
   });
 
@@ -151,28 +150,19 @@ describe('startCheckout', () => {
 });
 
 describe('checkoutRequestBody', () => {
-  it('fills only the slot matching each leg', () => {
-    expect(checkoutRequestBody({ productId: 'p', legs: [LEFT] })).toEqual({
-      product_id: 'p',
-      scan_id_left: 'scan-l',
-      scan_id_right: null,
-      colors: {},
+  it('fills only the slot matching each leg, one item per guard', () => {
+    const colors = { shell: 'black', liner: 'red' };
+    expect(
+      checkoutRequestBody([
+        { productId: 'p', legs: [LEFT] },
+        { productId: 'q', legs: [RIGHT], colors },
+      ]),
+    ).toEqual({
+      items: [
+        { product_id: 'p', scan_id_left: 'scan-l', scan_id_right: null, colors: {} },
+        { product_id: 'q', scan_id_left: null, scan_id_right: 'scan-r', colors },
+      ],
     });
-    expect(checkoutRequestBody({ productId: 'p', legs: [RIGHT] })).toEqual({
-      product_id: 'p',
-      scan_id_left: null,
-      scan_id_right: 'scan-r',
-      colors: {},
-    });
-  });
-});
-
-describe('checkout colors', () => {
-  it('sends the picked color of every part', () => {
-    const picks = { shell: 'black', liner: 'red' };
-    expect(checkoutRequestBody({ productId: 'p', legs: [LEFT], colors: picks }).colors).toEqual(
-      picks,
-    );
   });
 });
 

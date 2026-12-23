@@ -52,8 +52,8 @@ interface ListRowProps {
   disabled?: boolean;
   accessibilityLabel?: string;
   accessibilityHint?: string;
-  accessibilityRole?: 'button' | 'link';
-  accessibilityState?: { expanded?: boolean };
+  accessibilityRole?: 'button' | 'link' | 'radio';
+  accessibilityState?: { expanded?: boolean; checked?: boolean };
   /** Extra content under the row (e.g. an inline confirm). */
   children?: ReactNode;
 }
@@ -104,6 +104,9 @@ export function ListRow({
           accessibilityLabel={accessibilityLabel}
           accessibilityHint={accessibilityHint}
           accessibilityState={{ disabled, ...accessibilityState }}
+          // react-native-web does not read accessibilityState.
+          aria-checked={accessibilityState?.checked}
+          aria-expanded={accessibilityState?.expanded}
           style={({ pressed }) => [styles.row, pressed && styles.pressed, disabled && styles.dim]}
         >
           {content}

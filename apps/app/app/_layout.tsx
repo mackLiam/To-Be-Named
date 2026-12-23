@@ -7,6 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
 import { AccountProvider, useAccount } from '../src/hooks/useAccount';
+import { useSettleCart } from '../src/hooks/useCart';
 import { stackHeader } from '../src/theme/navigation';
 import { colors } from '../src/theme/tokens';
 
@@ -42,6 +43,7 @@ export default function RootLayout() {
 function RootStack({ fontsReady }: { fontsReady: boolean }) {
   const { loading, account } = useAccount();
   const ready = fontsReady && !loading;
+  useSettleCart(ready && account !== null);
 
   useEffect(() => {
     if (ready) {
@@ -74,7 +76,7 @@ function RootStack({ fontsReady }: { fontsReady: boolean }) {
           <Stack.Screen name="measure/[scanId]" />
           <Stack.Screen name="scan/[key]" />
           <Stack.Screen name="product/[id]" />
-          <Stack.Screen name="order/[key]" />
+          <Stack.Screen name="cart" />
           <Stack.Screen
             name="capture-info"
             options={{ ...stackHeader, headerTitle: 'New scan', presentation: 'modal' }}

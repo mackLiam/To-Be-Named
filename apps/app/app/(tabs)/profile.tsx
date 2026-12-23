@@ -1,4 +1,5 @@
 import * as Linking from 'expo-linking';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -10,6 +11,7 @@ import { ListGroup, ListRow } from '../../src/components/List';
 import { Screen } from '../../src/components/Screen';
 import { TextField } from '../../src/components/TextField';
 import { useAccount } from '../../src/hooks/useAccount';
+import { useCart } from '../../src/hooks/useCart';
 import { useAuthAction, useEmailCodeFlow } from '../../src/hooks/useEmailCodeFlow';
 import type { AuthBackend } from '../../src/lib/auth';
 import { dataExportFile } from '../../src/lib/dataExport';
@@ -42,6 +44,8 @@ const SUPPORT_LINKS = [
 export default function ProfileScreen() {
   const { account, justSaved } = useAccount();
   const member = account?.kind === 'member';
+  const router = useRouter();
+  const { cart } = useCart();
 
   return (
     <Screen title="Profile">
@@ -51,6 +55,11 @@ export default function ProfileScreen() {
             <Body variant="bodyStrong" color={colors.action} style={styles.saved}>
               Saved. Your scans are on this account now.
             </Body>
+          )}
+          {justSaved && cart.lines.length > 0 && (
+            <Button style={styles.toCart} onPress={() => router.push('/cart')}>
+              Back to your cart
+            </Button>
           )}
           <MemberAccount email={account.email} />
         </>
@@ -290,4 +299,5 @@ const styles = StyleSheet.create({
   },
   form: { gap: spacing.md },
   confirm: { gap: spacing.sm },
+  toCart: { marginBottom: spacing.lg },
 });
