@@ -111,7 +111,7 @@ export async function listPipelineJobs(opts: {
 // orders carries no name or currency; both come from the product join.
 const ORDER_COLUMNS =
   'id, user_id, status, amount_cents, product_id, scan_id_left, scan_id_right, ' +
-  'tracking_carrier, tracking_number, remake_of, remake_reason, colors, created_at, updated_at, ' +
+  'tracking_carrier, tracking_number, remake_of, remake_reason, colors, placement, created_at, updated_at, ' +
   'products(name, currency)';
 
 type OrderQueryRow = Omit<OrderRow, 'product_name' | 'currency'> & {
@@ -241,7 +241,7 @@ export async function listPrintQueue(opts: {
   const { data, error } = await client
     .from('orders')
     .select(
-      'id, status, scan_id_left, scan_id_right, remake_of, remake_reason, colors, paid_at, created_at, products(name)',
+      'id, status, scan_id_left, scan_id_right, remake_of, remake_reason, colors, placement, paid_at, created_at, products(name)',
     )
     .in('status', [...PRINT_QUEUE_STATUSES])
     .order('paid_at', { ascending: true, nullsFirst: false })

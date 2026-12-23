@@ -6,6 +6,7 @@
  */
 
 import type { ColorPicks } from '@forms/shared/colors';
+import { orderPlacement, type Placement } from '@forms/shared/placement';
 
 import type { Scan } from './library';
 
@@ -45,6 +46,8 @@ export interface CheckoutItem {
   legs: readonly Scan[];
   /** One color per part the product has, from resolvePicks. */
   colors?: ColorPicks;
+  /** Where the customer put it on their legs. */
+  placement?: Placement;
 }
 
 export interface CheckoutDeps {
@@ -69,6 +72,7 @@ export function checkoutRequestBody(items: readonly CheckoutItem[]) {
       scan_id_left: item.legs.find((scan) => scan.leg === 'L')?.id ?? null,
       scan_id_right: item.legs.find((scan) => scan.leg === 'R')?.id ?? null,
       colors: item.colors ?? {},
+      placement: orderPlacement(item.placement) ?? null,
     })),
   };
 }

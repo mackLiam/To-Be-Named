@@ -76,7 +76,13 @@ describe('startCheckout', () => {
     });
     expect(JSON.parse(String(init?.body))).toEqual({
       items: [
-        { product_id: 'prod-1', scan_id_left: 'scan-l', scan_id_right: 'scan-r', colors: {} },
+        {
+          product_id: 'prod-1',
+          scan_id_left: 'scan-l',
+          scan_id_right: 'scan-r',
+          colors: {},
+          placement: null,
+        },
       ],
     });
   });
@@ -155,12 +161,24 @@ describe('checkoutRequestBody', () => {
     expect(
       checkoutRequestBody([
         { productId: 'p', legs: [LEFT] },
-        { productId: 'q', legs: [RIGHT], colors },
+        { productId: 'q', legs: [RIGHT], colors, placement: { size: 0.8, up: 0.05, around: 0 } },
       ]),
     ).toEqual({
       items: [
-        { product_id: 'p', scan_id_left: 'scan-l', scan_id_right: null, colors: {} },
-        { product_id: 'q', scan_id_left: null, scan_id_right: 'scan-r', colors },
+        {
+          product_id: 'p',
+          scan_id_left: 'scan-l',
+          scan_id_right: null,
+          colors: {},
+          placement: null,
+        },
+        {
+          product_id: 'q',
+          scan_id_left: null,
+          scan_id_right: 'scan-r',
+          colors,
+          placement: { size: 0.8, up: 0.05, around: 0 },
+        },
       ],
     });
   });

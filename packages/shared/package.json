@@ -39,6 +39,10 @@
       "types": "./dist/legModel.d.ts",
       "default": "./dist/legModel.js"
     },
+    "./placement": {
+      "types": "./dist/placement.d.ts",
+      "default": "./dist/placement.js"
+    },
     "./quality": {
       "types": "./dist/quality.d.ts",
       "default": "./dist/quality.js"

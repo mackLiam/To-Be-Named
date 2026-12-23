@@ -66,15 +66,46 @@ a measurement.
   Not true of the original document as it is now (SCAN-V3-PLAN.md 6a.5).
 - Real contour points instead of the ellipse of `crest_spline_v1` helped little on these
   legs (0.9 against 1.0 mm typical, seated freely). Worth having so both sides share one
-  recipe. All of this is simulated; Onshape's own curves are still to be compared.
+  recipe. All of this is simulated.
+- **Compared with Onshape, 2026-12-23** (private workbench copy, made-up legs only):
+  - Heights match. The curve does not: the model's four sketch curves keep the end
+    directions they were first drawn with, whatever the leg. Between the outer edge and the
+    shin the guard then dips away from the leg, and is up to 5 mm from what the app draws.
+  - The exact rule is known. A cubic through the four points, spaced by the square root of
+    the distance between them, with the stored end directions, gives Onshape's own curve to
+    0.04 mm typical and 0.2 mm worst, over 9 guards at two heights each.
+  - Changing the stored end directions through the API does nothing: same file, byte for byte.
+  - Wide guards often fail to build, nearly always at the rounded edges:
+
+    | Reach (inner / outer) | Full | Big | Turned | Moved in | Small |
+    |---|---|---|---|---|---|
+    | 0.80 / 0.92 (as on screen) | fails | fails | fails | fails | builds |
+    | 0.76 / 0.88 | builds | fails | fails | builds | fails |
+    | 0.72 / 0.83 | builds | builds | fails | builds | fails |
+    | 0.60 / 0.70 | builds | builds | fails | builds | fails |
+
+    So no reach tried works at every size and place.
+- **Fixed on the way** (`onshape/client.py`): the real STL download failed with a 401,
+  because Onshape redirects to a regional host and the keys were dropped. The file also held
+  the model's hidden zero-thickness surface along with the guard; only solids are asked for
+  now. That second fix is tested with fakes only, not yet against Onshape.
+- **Onshape's API allowance ran out** during this (429, wait of about 24 hours). Its size on
+  our plan is not known. It has to be known before launch: each guard takes several calls,
+  and a job that meets the limit fails after its retries.
 - **Left:**
-  1. Decide how far round guards reach. On screen 45 mm inside and 55 mm outside at the
-     middle; `DEFAULT_WRAP` makes 31 and 36. The MVP document reaches 25 to 40 and 30 to 50.
-  2. Build one synthetic leg's guard in the Onshape workbench copy and compare it with the
-     preview in mm. Real scans are never sent there.
-  3. A second CAD profile with the same recipe in Python, tested against the same example
-     legs as the app.
-  4. Carry the size and place on the order (migration, server-side limits) into the CAD job.
+  1. Liam said yes on 2026-12-23 to printing guards as wide as on screen (45 mm inside,
+     55 mm outside). The model cannot build that yet, so `DEFAULT_WRAP` is unchanged.
+  2. In the workbench only: give the loft free curves through the four points in place of
+     the sketch curves, then rebuild the table above. The workbench is half way through this:
+     curves may have been added, the loft was not switched. A version named "before free slice
+     curves" was asked for first; check that it exists. If it works, the template needs the
+     same change, which is Liam's and Zane's step.
+  3. If edges still fail to round, make that step sturdier or reach less far.
+  4. Make the app draw the same curve as the model, whichever is kept.
+  5. A second CAD profile with the same recipe in Python (`modelValues` is the app's side),
+     tested against the same example legs as the app.
+  6. Have the CAD job follow `orders.placement`. The order keeps it since 0032; the job
+     needs the leg's contour at those heights, which the 25 stored values do not hold and the stored leg model (`leg_models`) does.
 - Done when: preview and exported guard agree within a tolerance agreed with Zane.
 
 ## Later, not started

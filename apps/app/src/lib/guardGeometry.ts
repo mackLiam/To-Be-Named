@@ -195,17 +195,20 @@ function loftWeights(v: number) {
   );
 }
 
-/**
- * The inside of the guard as a grid: how far round (u, -1 at the inner edge to 1 at the
- * outer), how far up (v, 0 to 1), to the surface there and the way out of it.
- *
- * Built the way the CAD model builds it (SCAN-V3-PLAN.md 6a.2), not shrunk onto the skin:
- * at four heights a curve through four points of the leg, one surface through the four
- * curves, and a dead straight front. So it is stiff, and shows the small gaps a made guard
- * has. The CAD system's own curves may differ from these by fractions of a mm.
- */
-function insideOf(skin: Skin, cover: Coverage, side: LegSide): Grid {
-  const grid = new Float32Array((ROWS + 1) * (COLUMNS + 1) * 4);
+interface Slices {
+  /** mm above the ankle. */
+  heights: number[];
+  /** The leg's front point at each height. */
+  fronts: Point[];
+  /** Across the front toward the outside, and straight into the leg: one pair for all four. */
+  across: Point;
+  back: Point;
+  /** Inner edge, inner shin, front, outer edge at each height, as [across, back] mm. */
+  points: Point[][];
+}
+
+/** The four points at four heights that the CAD model is given (SCAN-V3-PLAN.md 6a.2). */
+function slicesOf(skin: Skin, cover: Coverage, side: LegSide): Slices {
   // +x is the inner side on a left leg and the outer side on a right one.
   const outward = -inward(side);
   const { spread = 1, around = 0, wrap } = cover;
@@ -220,7 +223,6 @@ function insideOf(skin: Skin, cover: Coverage, side: LegSide): Grid {
   const turned = outward * around;
   const fronts = heights.map((z) => on(z, turned));
 
-  // One direction for all four slices, as in the model: across the front, outward.
   let [ax, ay] = [0, 0];
   for (const z of heights) {
     const [p, q] = [on(z, turned - outward * 0.12), on(z, turned + outward * 0.12)];
@@ -229,9 +231,9 @@ function insideOf(skin: Skin, cover: Coverage, side: LegSide): Grid {
   }
   const long = Math.hypot(ax, ay);
   [ax, ay] = [ax / long, ay / long];
-  const [bx, by] = [outward * ay, -outward * ax]; // into the leg
+  const [bx, by] = [outward * ay, -outward * ax];
 
-  const curves = heights.map((z, i) => {
+  const points = heights.map((z, i) => {
     const [fx, fy] = fronts[i]!;
     const wide = (skin.radius(z, Math.PI / 2) + skin.radius(z, -Math.PI / 2)) / 2;
     const front = skin.radius(z, 0);
@@ -242,13 +244,51 @@ function insideOf(skin: Skin, cover: Coverage, side: LegSide): Grid {
       const [x, y] = on(z, turned + way * outward * part * Math.min(edge * spread, FARTHEST));
       return [(x - fx) * ax + (y - fy) * ay, (x - fx) * bx + (y - fy) * by];
     };
-    return through([
-      reach(wrap.inner, -1),
-      reach(wrap.inner, -1, INNER_SHIN),
-      [0, 0],
-      reach(wrap.outer, 1),
-    ]);
+    const inner = reach(wrap.inner, -1);
+    return [inner, reach(wrap.inner, -1, INNER_SHIN), [0, 0] as Point, reach(wrap.outer, 1)];
   });
+  return { heights, fronts, across: [ax, ay], back: [bx, by], points };
+}
+
+/** What the CAD model is sent for a guard here, mm. `Leg_Length` is not the leg's: the
+ * model puts its slices at 0.2 to 0.8 of it, so it says how far apart they are. */
+export function modelValues(
+  { rings, side }: Pick<FittedLeg, 'rings' | 'side'>,
+  cover: Coverage = DEFAULT_TEMPLATE,
+): Measurements {
+  const { heights, points } = slicesOf(skinOf(rings), cover, side);
+  const values = { Leg_Length: (heights[3]! - heights[0]!) / 0.6 } as Measurements;
+  SLICES.forEach((slice, i) => {
+    const [calf, shin, , outer] = points[i]!;
+    values[sliceKey(slice, 'ICW')] = -calf![0];
+    values[sliceKey(slice, 'ICD')] = calf![1];
+    values[sliceKey(slice, 'ISW')] = -shin![0];
+    values[sliceKey(slice, 'ISD')] = shin![1];
+    values[sliceKey(slice, 'OW')] = outer![0];
+    values[sliceKey(slice, 'OD')] = outer![1];
+  });
+  return values;
+}
+
+/**
+ * The inside of the guard as a grid: how far round (u, -1 at the inner edge to 1 at the
+ * outer), how far up (v, 0 to 1), to the surface there and the way out of it.
+ *
+ * Built the way the CAD model builds it, not shrunk onto the skin: at four heights a curve
+ * through four points of the leg, one surface through the four curves, and a dead straight
+ * front. So it is stiff, and shows the small gaps a made guard has.
+ */
+function insideOf(skin: Skin, cover: Coverage, side: LegSide): Grid {
+  const grid = new Float32Array((ROWS + 1) * (COLUMNS + 1) * 4);
+  const outward = -inward(side);
+  const {
+    heights,
+    fronts,
+    across: [ax, ay],
+    back: [bx, by],
+    points,
+  } = slicesOf(skin, cover, side);
+  const curves = points.map(through);
 
   // The straight front line that lies closest to the leg's own.
   const line = ([0, 1] as const).map((k) => {

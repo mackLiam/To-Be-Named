@@ -5,6 +5,7 @@ export * from './cad.js';
 export * from './brand.js';
 export * from './colors.js';
 export * from './checkout.js';
+export * from './placement.js';
 export {
   LEG_MODEL_FORMAT,
   LEG_MODEL_VERSION,

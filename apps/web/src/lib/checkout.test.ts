@@ -161,16 +161,24 @@ describe('parseCheckoutBody', () => {
   const ok = { product_id: PRODUCT, scan_id_left: LEFT, scan_id_right: null };
 
   it('accepts one or two distinct scans', () => {
-    expect(parseCheckoutBody(JSON.stringify(ok))).toEqual([{ ...ok, colors: {} }]);
+    expect(parseCheckoutBody(JSON.stringify(ok))).toEqual([{ ...ok, colors: {}, placement: null }]);
     expect(
       parseCheckoutBody(JSON.stringify({ product_id: PRODUCT, scan_id_right: RIGHT })),
-    ).toEqual([{ product_id: PRODUCT, scan_id_left: null, scan_id_right: RIGHT, colors: {} }]);
+    ).toEqual([
+      {
+        product_id: PRODUCT,
+        scan_id_left: null,
+        scan_id_right: RIGHT,
+        colors: {},
+        placement: null,
+      },
+    ]);
   });
 
   it('accepts a cart, repeats included', () => {
     const items = [ok, ok, { ...ok, scan_id_right: RIGHT }];
     expect(parseCheckoutBody(JSON.stringify({ items }))).toEqual(
-      items.map((item) => ({ ...item, colors: {} })),
+      items.map((item) => ({ ...item, colors: {}, placement: null })),
     );
     const full = Array.from({ length: MAX_CHECKOUT_ITEMS }, () => ok);
     expect(parseCheckoutBody(JSON.stringify({ items: full }))).toHaveLength(MAX_CHECKOUT_ITEMS);
@@ -490,6 +498,7 @@ describe('handleCheckout', () => {
         scan_id_left: LEFT,
         scan_id_right: RIGHT,
         colors: null,
+        placement: null,
         status: 'pending_payment',
         amount_cents: 17800,
       },
@@ -816,5 +825,29 @@ describe('checkout colors', () => {
     ['a nested value', { shell: { id: 'x' } }],
   ])('rejects %s as picks', (_label, colors) => {
     expect(parseCheckoutBody(body(colors))).toBeNull();
+  });
+});
+
+describe('checkout placement', () => {
+  const body = (placement?: unknown) =>
+    JSON.stringify({ product_id: PRODUCT, scan_id_left: LEFT, scan_id_right: null, placement });
+
+  it('keeps where the customer put the guard', async () => {
+    const { deps, log } = setup();
+    const placement = { size: 0.8, up: 0.05, around: -0.1 };
+    expect((await handleCheckout(deps({ rawBody: body(placement) }))).status).toBe(200);
+    expect(log.inserted[0]!.placement).toEqual(placement);
+  });
+
+  it.each([
+    ['over the knee', { size: 1.15, up: 0.3, around: 0 }],
+    ['too big', { size: 3, up: 0, around: 0 }],
+    ['half a placement', { size: 1 }],
+    ['text', 'left a bit'],
+  ])('refuses one %s before any order or charge', async (_label, placement) => {
+    const { deps, log } = setup();
+    expect((await handleCheckout(deps({ rawBody: body(placement) }))).status).toBe(400);
+    expect(log.inserted).toEqual([]);
+    expect(log.stripeCalls).toEqual([]);
   });
 });

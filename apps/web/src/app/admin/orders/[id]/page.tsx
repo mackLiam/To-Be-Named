@@ -10,6 +10,7 @@ import { addOrderNote, saveTracking, setOrderStatus } from '../../actions';
 import styles from '../../admin.module.css';
 import { AdminShell } from '../../AdminShell';
 import { OrderColors } from '../../OrderColors';
+import { OrderPlacement } from '../../OrderPlacement';
 import { Pager } from '../../Pager';
 import { StatusBadge } from '../../StatusBadge';
 import { SubmitButton } from '../../SubmitButton';
@@ -108,6 +109,14 @@ export default async function OrderDetailPage({
             <div className={styles.factTerm}>Colors</div>
             <div className={styles.factValue}>
               <OrderColors colors={order.colors} />
+            </div>
+          </div>
+        ) : null}
+        {order.placement ? (
+          <div className={styles.fact}>
+            <div className={styles.factTerm}>Size and place</div>
+            <div className={styles.factValue}>
+              <OrderPlacement placement={order.placement} />
             </div>
           </div>
         ) : null}

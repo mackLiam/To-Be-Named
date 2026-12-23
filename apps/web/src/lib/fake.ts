@@ -232,6 +232,7 @@ function fakeOrder(
     tracking_number: tracking,
     remake_of: remake?.of ?? null,
     remake_reason: remake?.reason ?? null,
+    placement: null,
     colors: orderColors(product.color_options, resolvePicks(product.color_options)),
     created_at: t(created),
     updated_at: t(created),

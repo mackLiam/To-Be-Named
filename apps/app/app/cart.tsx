@@ -36,6 +36,7 @@ import {
 } from '../src/lib/cart';
 import { cartStore } from '../src/lib/cartStore';
 import { checkoutErrorMessage, formatMoney } from '../src/lib/checkout';
+import { placementStore } from '../src/lib/placementStore';
 import {
   formatSessionDate,
   isOldScan,
@@ -159,7 +160,12 @@ export default function CartScreen() {
     }));
     void checkout.start(
       items.flatMap(({ quantity, ...item }) =>
-        Array.from({ length: quantity }, () => ({ ...item, legs })),
+        Array.from({ length: quantity }, () => ({
+          ...item,
+          legs,
+          // As it sits on their legs now, which is what the product page shows.
+          placement: placementStore.get()[item.productId],
+        })),
       ),
       (orderId) => cartStore.update((c) => ({ ...c, paying: { orderId, items } })),
     );

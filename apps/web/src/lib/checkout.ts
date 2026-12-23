@@ -10,6 +10,7 @@ import {
   type ColorPicks,
   type OrderColor,
 } from '@forms/shared/colors';
+import { orderPlacement, type Placement } from '@forms/shared/placement';
 import type Stripe from 'stripe';
 
 import { hasDeletionRequest } from './account-deletion';
@@ -88,6 +89,8 @@ export interface CheckoutItem {
   scan_id_right: string | null;
   /** Part id to color id; {} when the product offers no colors. */
   colors: ColorPicks;
+  /** Where the customer put the guard; null as designed. */
+  placement: Placement | null;
 }
 
 function parsePicks(value: unknown): ColorPicks | null {
@@ -133,13 +136,20 @@ function parseItem(value: unknown): CheckoutItem | null {
   const left = optionalUuid(body.scan_id_left);
   const right = optionalUuid(body.scan_id_right);
   const colors = parsePicks(body.colors);
-  if (!productId || left === undefined || right === undefined || !colors) {
+  const placement = orderPlacement(body.placement);
+  if (
+    !productId ||
+    left === undefined ||
+    right === undefined ||
+    !colors ||
+    placement === undefined
+  ) {
     return null;
   }
   if ((left === null && right === null) || left === right) {
     return null;
   }
-  return { product_id: productId, scan_id_left: left, scan_id_right: right, colors };
+  return { product_id: productId, scan_id_left: left, scan_id_right: right, colors, placement };
 }
 
 export interface OrderPrice {
@@ -265,6 +275,8 @@ export interface NewOrder {
   amount_cents: number;
   /** Snapshot of the picks (0027); null when the product offers no colors. */
   colors: OrderColor[] | null;
+  /** Size and place on the legs (0032); null as designed. */
+  placement: Placement | null;
   /** Orders in this payment, this one included (0030). */
   checkout_size: number;
 }
@@ -432,6 +444,7 @@ export async function handleCheckout(deps: CheckoutDeps): Promise<CheckoutResult
       status: PENDING,
       amount_cents: line.price.amount_cents,
       colors: line.colors.length > 0 ? line.colors : null,
+      placement: items[i]!.placement,
       checkout_size: lines.length,
     })),
   );

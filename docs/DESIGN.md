@@ -410,8 +410,8 @@ from the crest, how far up, how many mm off the skin), so one design wraps any l
 
 - **A drawing aid only.** The printed guard always comes from `cad_model`. The
   preview lays a design on an inside surface built like the CAD model's (four points at
-  four heights, straight front), so it is stiff and shows real gaps. It is not yet checked
-  against an exported guard, and reaches farther round (docs/FIT-AND-LOOK-PLAN.md 5).
+  four heights, straight front), so it is stiff and shows real gaps. Exported guards still
+  differ from it by up to 5 mm, and it reaches farther round (docs/FIT-AND-LOOK-PLAN.md 5).
 - **Part ids match `color_options`**, so a picked color lands on its part. A guard
   that is one part in CAD is one color.
 - **Adding one:** export a left guard from Onshape as binary STL, one file per part,
@@ -422,10 +422,12 @@ from the crest, how far up, how many mm off the skin), so one design wraps any l
 - A guard with a design can be tried on even while it is coming soon.
 - **Move or resize** (2026-12-23): the view holds still, a drag moves the guard and a
   pinch sizes it (60 to 115 percent), the same on both legs, mirrored. Kept per product
-  on the device (`apps/app/src/lib/placement.ts`). **The order does not carry it and the
-  made guard does not follow it yet.** The template copy can make any length and
-  place when fed the right slices (FIT-AND-LOOK-PLAN.md 5), but the order must carry the
-  placement, as a frozen contract, before real orders open. Until then a customer would be shown a guard they do not get.
+  on the device (`apps/app/src/lib/placement.ts`). At payment the order keeps it as
+  `orders.placement` `{size, up, around}` (0032), null when as designed; the limits are in
+  `packages/shared/src/placement.ts` and again in SQL, and checkout refuses anything
+  outside them. A remake copies it. **The CAD job does not read it yet**, so the admin pages
+  say not to print a moved guard. It must follow before real orders open: until then a
+  customer would be shown a guard they do not get (FIT-AND-LOOK-PLAN.md 5).
 - Five designs from the Onshape "MVP" document live in
   `packages/shared/guard-designs/` for local seeding and sample mode. They are
   derived, 120 to 230 KB of JSON each, and are the one exception to "no meshes in
@@ -490,7 +492,8 @@ orders         id, user_id (null after account deletion), product_id, scan_id_le
                (both shared by orders bought together), checkout_size (0030; §7a.7),
                amount, address(json), paid_at, refunded_at, created_at,
                remake_of, remake_reason (0024: zero-cost remake, created paid,
-               never Stripe), colors (jsonb snapshot of the picks, 0027), stripe_refunded_cents (0025: Stripe's cumulative
+               never Stripe), colors (jsonb snapshot of the picks, 0027),
+               placement (jsonb size and place on the legs, 0032; §7a.6), stripe_refunded_cents (0025: Stripe's cumulative
                refunded total, a high-water mark)
 order_refunds  id, order_id, seq, kind (full|partial), amount_cents, stripe_refund_id,
                stripe_status, actor, created_at

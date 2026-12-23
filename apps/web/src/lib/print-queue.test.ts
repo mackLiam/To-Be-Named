@@ -31,6 +31,7 @@ function order(over: Partial<QueueOrder> = {}): QueueOrder {
     remake_of: null,
     remake_reason: null,
     colors: null,
+    placement: null,
     paid_at: '2026-07-10T08:48:00Z',
     created_at: '2026-07-10T08:40:00Z',
     status: 'paid',
@@ -212,6 +213,16 @@ describe('packing slip', () => {
 
   it('ignores non-string address values', () => {
     expect(slipAddressLines({ line1: { nested: true }, country: 'US' })).toEqual(['US']);
+  });
+});
+
+describe('ordered placement', () => {
+  it('reaches whoever prints', () => {
+    const placement = { size: 0.8, up: 0.05, around: 0 };
+    expect(shapeQueueRow({ order: order({ placement }), jobs: [] }, 0).placement).toEqual(
+      placement,
+    );
+    expect(shapeQueueRow({ order: order(), jobs: [] }, 0).placement).toBeNull();
   });
 });
 

@@ -1,4 +1,5 @@
 import type { OrderColor } from '@forms/shared/colors';
+import type { Placement } from '@forms/shared/placement';
 
 import { formatAddress } from './shop';
 import { jobStatusMeta, shortId } from './view';
@@ -46,6 +47,7 @@ export interface QueueOrder {
   remake_of: string | null;
   remake_reason: string | null;
   colors: OrderColor[] | null;
+  placement: Placement | null;
   paid_at: string | null;
   created_at: string;
   status: string;
@@ -89,6 +91,7 @@ export interface QueueRow {
   age: string;
   paidAt: string | null;
   colors: OrderColor[];
+  placement: Placement | null;
   isRemake: boolean;
   remakeReason: string | null;
 }
@@ -190,6 +193,7 @@ export function shapeQueueRow({ order, jobs }: PrintQueueOrder, nowMs: number): 
     age: formatAge(paidAt, nowMs),
     paidAt,
     colors: order.colors ?? [],
+    placement: order.placement ?? null,
     isRemake: order.remake_of !== null,
     remakeReason: order.remake_reason,
   };
