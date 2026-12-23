@@ -147,39 +147,183 @@ function skinOf(rings: readonly Ring3[]): Skin {
 /** x, y and the way out of the skin (nx, ny) at each point of the grid. */
 type Grid = Float32Array;
 
+/** The model's point between the front and the inner edge, as a share of the way. */
+const INNER_SHIN = 0.58;
+/** No edge goes farther round than this: past it a stiff guard could not be put on. */
+const FARTHEST = 1.45;
+const SLICES_MADE = [0, 1 / 3, 2 / 3, 1] as const;
+/** How far off the skin the closest spot of a guard rests, on top of the design's own. */
+const REST_MM = -0.4;
+
+type Point = [number, number];
+
+/** A cubic through four points, by distance between them, straight at the ends. */
+function through(points: readonly Point[]): (s: number) => Point {
+  const at = [0];
+  for (let i = 1; i < 4; i++) {
+    const [p, q] = [points[i - 1]!, points[i]!];
+    at.push(at[i - 1]! + Math.max(1e-3, Math.hypot(q[0] - p[0], q[1] - p[1])));
+  }
+  const h = [at[1]!, at[2]! - at[1]!, at[3]! - at[2]!] as const;
+  const bends = ([0, 1] as const).map((k) => {
+    const rise = (i: number) => (points[i + 1]![k] - points[i]![k]) / h[i]!;
+    const [r1, r2] = [6 * (rise(1) - rise(0)), 6 * (rise(2) - rise(1))];
+    const [d1, d2] = [2 * (h[0] + h[1]), 2 * (h[1] + h[2])];
+    const det = d1 * d2 - h[1] ** 2;
+    return [0, (r1 * d2 - r2 * h[1]) / det, (r2 * d1 - r1 * h[1]) / det, 0];
+  });
+  return (s) => {
+    // s: 0 at the first point, 1 at the third (the front), 2 at the last.
+    const x = s <= 1 ? s * at[2]! : at[2]! + (s - 1) * h[2];
+    const i = x < at[1]! ? 0 : x < at[2]! ? 1 : 2;
+    const [w, v] = [at[i + 1]! - x, x - at[i]!];
+    return ([0, 1] as const).map((k) => {
+      const [m, n] = [bends[k]![i]!, bends[k]![i + 1]!];
+      return (
+        (m * w ** 3 + n * v ** 3) / (6 * h[i]!) +
+        (points[i]![k] / h[i]! - (m * h[i]!) / 6) * w +
+        (points[i + 1]![k] / h[i]! - (n * h[i]!) / 6) * v
+      );
+    }) as Point;
+  };
+}
+
+/** The one cubic through values at SLICES_MADE. */
+function loftWeights(v: number) {
+  return SLICES_MADE.map((own, i) =>
+    SLICES_MADE.reduce((w, other, j) => (i === j ? w : (w * (v - other)) / (own - other)), 1),
+  );
+}
+
 /**
- * The leg under the guard as a grid: how far round (u, -1 at the inner edge to 1
- * at the outer), how far up (v, 0 to 1), to the skin there and the way out of it.
- * Sampled once, because a design has thousands of vertices to place.
+ * The inside of the guard as a grid: how far round (u, -1 at the inner edge to 1 at the
+ * outer), how far up (v, 0 to 1), to the surface there and the way out of it.
+ *
+ * Built the way the CAD model builds it (SCAN-V3-PLAN.md 6a.2), not shrunk onto the skin:
+ * at four heights a curve through four points of the leg, one surface through the four
+ * curves, and a dead straight front. So it is stiff, and shows the small gaps a made guard
+ * has. The CAD system's own curves may differ from these by fractions of a mm.
  */
-function skinUnder(skin: Skin, cover: Coverage, side: LegSide): Grid {
+function insideOf(skin: Skin, cover: Coverage, side: LegSide): Grid {
   const grid = new Float32Array((ROWS + 1) * (COLUMNS + 1) * 4);
   // +x is the inner side on a left leg and the outer side on a right one.
   const outward = -inward(side);
-  const { spread = 1, around = 0 } = cover;
-  let at = 0;
-  for (let row = 0; row <= ROWS; row++) {
-    const z = (cover.bottom + ((cover.top - cover.bottom) * row) / ROWS) * skin.length;
+  const { spread = 1, around = 0, wrap } = cover;
+  const heights = SLICES_MADE.map(
+    (v) => (cover.bottom + (cover.top - cover.bottom) * v) * skin.length,
+  );
+  const on = (z: number, phi: number): Point => {
     const [cx, cy] = skin.center(z);
-    const wide = skin.radius(z, Math.PI / 2);
+    const r = skin.radius(z, phi);
+    return [cx + r * Math.sin(phi), cy + r * Math.cos(phi)];
+  };
+  const turned = outward * around;
+  const fronts = heights.map((z) => on(z, turned));
+
+  // One direction for all four slices, as in the model: across the front, outward.
+  let [ax, ay] = [0, 0];
+  for (const z of heights) {
+    const [p, q] = [on(z, turned - outward * 0.12), on(z, turned + outward * 0.12)];
+    ax += q[0] - p[0];
+    ay += q[1] - p[1];
+  }
+  const long = Math.hypot(ax, ay);
+  [ax, ay] = [ax / long, ay / long];
+  const [bx, by] = [outward * ay, -outward * ax]; // into the leg
+
+  const curves = heights.map((z, i) => {
+    const [fx, fy] = fronts[i]!;
+    const wide = (skin.radius(z, Math.PI / 2) + skin.radius(z, -Math.PI / 2)) / 2;
     const front = skin.radius(z, 0);
-    const edge = (wrap: number) => Math.atan2(wrap * wide, front * Math.sqrt(1 - wrap ** 2));
-    const [inner, outer] = [edge(cover.wrap.inner), edge(cover.wrap.outer)];
-    const x = (phi: number, r: number) => cx + r * Math.sin(phi);
-    const y = (phi: number, r: number) => cy + r * Math.cos(phi);
-    for (let column = 0; column <= COLUMNS; column++) {
-      const u = (2 * column) / COLUMNS - 1;
-      const phi = outward * (u * spread * (u < 0 ? inner : outer) + around);
-      const r = skin.radius(z, phi);
-      const [ra, rb] = [skin.radius(z, phi - 0.05), skin.radius(z, phi + 0.05)];
-      const dx = x(phi + 0.05, rb) - x(phi - 0.05, ra);
-      const dy = y(phi + 0.05, rb) - y(phi - 0.05, ra);
-      const d = Math.hypot(dx, dy);
-      grid[at++] = x(phi, r);
-      grid[at++] = y(phi, r);
-      grid[at++] = -dy / d;
-      grid[at++] = dx / d;
+    /** The leg's surface at a share of the way to an edge, seen from the front point. By
+     * angle, not by width: where the leg turns back, a hair of width is a lot of depth. */
+    const reach = (share: number, way: 1 | -1, part = 1): Point => {
+      const edge = Math.atan2(share * wide, front * Math.sqrt(1 - share ** 2));
+      const [x, y] = on(z, turned + way * outward * part * Math.min(edge * spread, FARTHEST));
+      return [(x - fx) * ax + (y - fy) * ay, (x - fx) * bx + (y - fy) * by];
+    };
+    return through([
+      reach(wrap.inner, -1),
+      reach(wrap.inner, -1, INNER_SHIN),
+      [0, 0],
+      reach(wrap.outer, 1),
+    ]);
+  });
+
+  // The straight front line that lies closest to the leg's own.
+  const line = ([0, 1] as const).map((k) => {
+    const mean = fronts.reduce((sum, p) => sum + p[k], 0) / 4;
+    const slope =
+      SLICES_MADE.reduce((sum, v, i) => sum + (v - 0.5) * fronts[i]![k], 0) /
+      SLICES_MADE.reduce((sum, v) => sum + (v - 0.5) ** 2, 0);
+    return (v: number) => mean + slope * (v - 0.5);
+  });
+
+  const wide = COLUMNS + 1;
+  const normals = () => {
+    for (let at = 0; at < grid.length; at += 4) {
+      const column = (at / 4) % wide;
+      const [p, q] = [at - (column > 0 ? 4 : 0), at + (column < COLUMNS ? 4 : 0)];
+      const [dx, dy] = [grid[q]! - grid[p]!, grid[q + 1]! - grid[p + 1]!];
+      const d = outward * (Math.hypot(dx, dy) || 1);
+      grid[at + 2] = -dy / d;
+      grid[at + 3] = dx / d;
     }
+  };
+  const heightOf = (row: number) => heights[0]! + ((heights[3]! - heights[0]!) * row) / ROWS;
+  /** How far it stands off the skin there; negative is into it. */
+  const clear = (at: number) => {
+    const z = heightOf(Math.floor(at / 4 / wide));
+    const [cx, cy] = skin.center(z);
+    const [x, y] = [grid[at]! - cx, grid[at + 1]! - cy];
+    return Math.hypot(x, y) - skin.radius(z, Math.atan2(x, y));
+  };
+
+  for (let row = 0; row <= ROWS; row++) {
+    const v = row / ROWS;
+    const weights = loftWeights(v);
+    for (let column = 0; column <= COLUMNS; column++) {
+      let [across, back] = [0, 0];
+      curves.forEach((curve, i) => {
+        const [c, d] = curve((2 * column) / COLUMNS);
+        across += weights[i]! * c;
+        back += weights[i]! * d;
+      });
+      const at = (row * wide + column) * 4;
+      grid[at] = line[0]!(v) + across * ax + back * bx;
+      grid[at + 1] = line[1]!(v) + across * ay + back * by;
+    }
+  }
+  normals();
+
+  // Pressed on: slid and tilted, never bent, to where it lies closest all over.
+  const a = [0, 0, 0, 0].map(() => [0, 0, 0, 0, 0]);
+  for (let at = 0; at < grid.length; at += 4 * 3) {
+    const v = Math.floor(at / 4 / wide) / ROWS - 0.5;
+    const [nx, ny] = [grid[at + 2]!, grid[at + 3]!];
+    const row = [nx, ny, nx * v, ny * v, -clear(at)];
+    for (let i = 0; i < 4; i++) for (let k = 0; k < 5; k++) a[i]![k]! += row[i]! * row[k]!;
+  }
+  for (let i = 0; i < 4; i++) {
+    a[i]![i]! += 1e-3 * grid.length; // keeps a nearly flat guard from sliding off sideways
+    for (let j = 0; j < 4; j++) {
+      if (j === i) continue;
+      const f = a[j]![i]! / a[i]![i]!;
+      for (let k = i; k < 5; k++) a[j]![k]! -= f * a[i]![k]!;
+    }
+  }
+  const [sx, sy, tx, ty] = a.map((row, i) => row[4]! / row[i]!) as [number, number, number, number];
+  for (let at = 0; at < grid.length; at += 4) {
+    const v = Math.floor(at / 4 / wide) / ROWS - 0.5;
+    grid[at]! += sx + tx * v;
+    grid[at + 1]! += sy + ty * v;
+  }
+  let lift = 0;
+  for (let at = 0; at < grid.length; at += 4) lift = Math.max(lift, REST_MM - clear(at));
+  // It rests on the leg where the leg stands out most, instead of sinking in there.
+  for (let at = 0; at < grid.length; at += 4) {
+    grid[at] = grid[at]! + grid[at + 2]! * lift;
+    grid[at + 1] = grid[at + 1]! + grid[at + 3]! * lift;
   }
   return grid;
 }
@@ -365,7 +509,7 @@ export function wearGuard(
     if (!(to.bottom >= 0 && to.top <= 1 && to.bottom < to.top)) {
       throw new RangeError('guard coverage must satisfy 0 <= bottom < top <= 1');
     }
-    const grid = skinUnder(skin, to, side);
+    const grid = insideOf(skin, to, side);
     for (const { uvh, corners, points, part } of worn) {
       place(uvh, grid, to.bottom * skin.length, to.top * skin.length, points);
       const { positions } = part;

@@ -409,8 +409,9 @@ slimmed to about 5000 triangles each and stored relative to the shin (how far ro
 from the crest, how far up, how many mm off the skin), so one design wraps any leg.
 
 - **A drawing aid only.** The printed guard always comes from `cad_model`. The
-  preview stretches a design to the covered part of the leg; the CAD model has its
-  own rules for that, so the two agree in look, not to the millimeter.
+  preview lays a design on an inside surface built like the CAD model's (four points at
+  four heights, straight front), so it is stiff and shows real gaps. It is not yet checked
+  against an exported guard, and reaches farther round (docs/FIT-AND-LOOK-PLAN.md 5).
 - **Part ids match `color_options`**, so a picked color lands on its part. A guard
   that is one part in CAD is one color.
 - **Adding one:** export a left guard from Onshape as binary STL, one file per part,
@@ -422,9 +423,9 @@ from the crest, how far up, how many mm off the skin), so one design wraps any l
 - **Move or resize** (2026-12-23): the view holds still, a drag moves the guard and a
   pinch sizes it (60 to 115 percent), the same on both legs, mirrored. Kept per product
   on the device (`apps/app/src/lib/placement.ts`). **The order does not carry it and the
-  made guard does not follow it yet.** The CAD model has a fixed length and place on the
-  shin; both must become inputs, and the placement a frozen contract, before real orders
-  open. Until then a customer would be shown a guard they do not get.
+  made guard does not follow it yet.** The template copy can make any length and
+  place when fed the right slices (FIT-AND-LOOK-PLAN.md 5), but the order must carry the
+  placement, as a frozen contract, before real orders open. Until then a customer would be shown a guard they do not get.
 - Five designs from the Onshape "MVP" document live in
   `packages/shared/guard-designs/` for local seeding and sample mode. They are
   derived, 120 to 230 KB of JSON each, and are the one exception to "no meshes in

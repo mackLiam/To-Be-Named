@@ -22,7 +22,7 @@ import {
   type GuardPart,
 } from './guardGeometry';
 import { SLICE_DIMS, SLICES, sliceKey } from './library';
-import { coverFor } from './placement';
+import { AS_DESIGNED, coverFor } from './placement';
 
 const values = { Leg_Length: 390 } as Measurements;
 SLICES.forEach((slice, i) => {
@@ -298,5 +298,68 @@ describe('bendable', () => {
       };
       expect(open(indices)).toBe(open(part.indices));
     }
+  });
+});
+
+describe('the inside of a guard', () => {
+  // A bare surface lying on the inside, so its corners are the inside itself. Fine enough
+  // that bendable() leaves it as it is.
+  const [rows, columns] = [48, 30];
+  const sheet = {
+    id: 'sheet',
+    name: 'Sheet',
+    uvh: new Float32Array(
+      Array.from({ length: (rows + 1) * (columns + 1) }, (_, i) => [
+        (2 * (i % (columns + 1))) / columns - 1,
+        Math.floor(i / (columns + 1)) / rows,
+        0,
+      ]).flat(),
+    ),
+    indices: new Uint16Array(
+      Array.from({ length: rows * columns }, (_, i) => {
+        const a = i + Math.floor(i / columns);
+        return [a, a + 1, a + columns + 2, a, a + columns + 2, a + columns + 1];
+      }).flat(),
+    ),
+  };
+  /** Of the front line, by row. */
+  const front = (p: Float32Array, row: number) => {
+    const last = row === rows;
+    const at = ((last ? row - 1 : row) * columns + columns / 2) * 18 + (last ? 15 : 0);
+    return [p[at]!, p[at + 1]!, p[at + 2]!] as const;
+  };
+  const leg = legFromMeasurements(values, 'L')!;
+  const places = [
+    AS_DESIGNED,
+    { size: 0.6, up: -0.2, around: 0.35 },
+    { size: 1.15, up: 0.1, around: -0.35 },
+  ];
+
+  it.each(places)('is stiff: its front is a straight line at %o', (place) => {
+    const p = dressLeg(leg, [sheet], coverFor(place))[0]!.positions;
+    const [lo, mid, hi] = [front(p, 0), front(p, rows / 2), front(p, rows)];
+    for (const axis of [0, 1, 2] as const) {
+      // Lifted off the leg a little, not quite the same way all along.
+      expect(Math.abs((lo[axis] + hi[axis]) / 2 - mid[axis])).toBeLessThan(0.6);
+    }
+  });
+
+  it.each(places)('lies close to the leg and not in it at %o', (place) => {
+    const p = dressLeg(leg, [sheet], coverFor(place))[0]!.positions;
+    let sum = 0;
+    for (let i = 0; i < p.length; i += 3) {
+      const k = leg.rings.findIndex((r) => r.z >= p[i + 2]! - 1e-3);
+      const { center, points } = leg.rings[k]!;
+      const [x, y] = [p[i]! - center[0], p[i + 1]! - center[1]];
+      const off = (q: readonly number[]) =>
+        Math.abs(
+          Math.sin((Math.atan2(q[1]! - center[1], q[0]! - center[0]) - Math.atan2(y, x)) / 2),
+        );
+      const under = points.reduce((best, q) => (off(q) < off(best) ? q : best));
+      const gap = Math.hypot(x, y) - Math.hypot(under[0] - center[0], under[1] - center[1]);
+      expect(gap).toBeGreaterThan(-2.5); // nearest ring and point only
+      sum += gap;
+    }
+    expect(sum / (p.length / 3)).toBeLessThan(7);
   });
 });

@@ -47,28 +47,38 @@ a measurement.
 - Calves measured again 2026-12-23: 346 mm left, 343 mm right, so the legs really are
   alike and the first right number (371) was off. Against these the newest pair reads 2
   percent over, the closest pair 0 to 1 percent, and the other three pairs 5 to 8 percent over.
+- A later pair the same day (11:27) reads 4 to 5 percent over, 336 and 337 mm long.
 - So scans err wide, never clearly narrow. Next: find what the three wide sessions share
   (socks, stance, distance), and scan bare legs twice in a row to see if they agree.
 
 ## 5. The guard on screen is the guard they get
 
-- Status: to do (asked by Liam 2026-12-23).
-- While placing it, the customer must see their real guard, following the contour of
-  their own leg at the size and place they chose.
-- Today the two differ. The screen bends a stored design round the whole scanned contour.
-  The made guard comes from the CAD model, which only gets the width and depth of the leg
-  at four heights and has a fixed length and place.
-- First step: work out the shape the CAD model would make for a saved leg, draw it over
-  the preview, and measure how far apart they are in mm.
-- Then close the gap: give the CAD model more of the contour plus the size and place
-  (Zane), and draw the preview from those same numbers.
-- Done when: for every saved leg, preview and exported guard agree within a tolerance
-  agreed with Zane.
+- Status: in progress. The screen side is done 2026-12-23; the order and CAD side is not.
+- **Done, the screen:** the preview is built the way the CAD model builds a guard: at four
+  heights a curve through four points of the customer's real contour, one surface through
+  the four curves, a straight front (`insideOf` in `apps/app/src/lib/guardGeometry.ts`). It
+  is stiff and rests on the leg, so it shows the gaps a made guard has. On 12 scans the
+  middle gap is about 4 mm at full size and 1 mm at the smallest.
+- **Found:** the pipeline's template copy can already make any size and place, with no
+  change to the model. Its slices sit at 0.2 to 0.8 of `Leg_Length`, and a guard does not
+  care where on a leg it is. For a guard from height `b` to `t` in mm, send
+  `Leg_Length = (t - b) / 0.6` and take the four slices at `b`, `t` and the two between.
+  Not true of the original document as it is now (SCAN-V3-PLAN.md 6a.5).
+- Real contour points instead of the ellipse of `crest_spline_v1` helped little on these
+  legs (0.9 against 1.0 mm typical, seated freely). Worth having so both sides share one
+  recipe. All of this is simulated; Onshape's own curves are still to be compared.
+- **Left:**
+  1. Decide how far round guards reach. On screen 45 mm inside and 55 mm outside at the
+     middle; `DEFAULT_WRAP` makes 31 and 36. The MVP document reaches 25 to 40 and 30 to 50.
+  2. Build one synthetic leg's guard in the Onshape workbench copy and compare it with the
+     preview in mm. Real scans are never sent there.
+  3. A second CAD profile with the same recipe in Python, tested against the same example
+     legs as the app.
+  4. Carry the size and place on the order (migration, server-side limits) into the CAD job.
+- Done when: preview and exported guard agree within a tolerance agreed with Zane.
 
 ## Later, not started
 
-- The made guard follows the customer's size and place. Needs the CAD model to take
-  them (Zane) and an order field; must close before real orders (DESIGN.md 7a.6).
 - The customer picks how thick the foam backing is. Needs the thicknesses on offer, and
   the fit must leave that much room (`cad/profile.py`).
 - Real product photos in the shop once guards have been made and photographed.
