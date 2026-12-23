@@ -7,7 +7,7 @@ import {
   glide,
   INTRO_MS,
   introAt,
-  isSidewaysDrag,
+  isDrag,
   legSpread,
   pinched,
   PITCH_RANGE,
@@ -139,11 +139,16 @@ describe('swapAt', () => {
   });
 });
 
-describe('isSidewaysDrag', () => {
-  it('leaves vertical and tiny drags to the page', () => {
-    expect(isSidewaysDrag(30, 5)).toBe(true);
-    expect(isSidewaysDrag(-30, 5)).toBe(true);
-    expect(isSidewaysDrag(10, 30)).toBe(false);
-    expect(isSidewaysDrag(3, 0)).toBe(false);
+describe('isDrag', () => {
+  it('turns the legs in any direction, but not on a tap', () => {
+    for (const [dx, dy] of [
+      [30, 5],
+      [-30, 5],
+      [2, 30],
+      [5, -5],
+    ] as const) {
+      expect(isDrag(dx, dy)).toBe(true);
+    }
+    expect(isDrag(3, -2)).toBe(false);
   });
 });

@@ -114,9 +114,14 @@ export function stepOrbit(o: Orbit, seconds: number): Orbit {
   return { ...o, yaw: o.yaw + spin * seconds, spin: Math.abs(spin) < SPIN_STOPS_AT ? 0 : spin };
 }
 
-export function isSidewaysDrag(dx: number, dy: number): boolean {
-  return Math.abs(dx) > 6 && Math.abs(dx) > 1.2 * Math.abs(dy);
+/** More than a tap. Any direction turns the legs: the page does not scroll under
+ * them (useScrollLock). */
+export function isDrag(dx: number, dy: number): boolean {
+  return Math.hypot(dx, dy) > 6;
 }
+
+/** TODO: LegViewerScene still asks by this name; rename there, then drop it. */
+export const isSidewaysDrag = isDrag;
 
 export type Focus = LegSide | 'both';
 

@@ -1,10 +1,11 @@
 import { Feather } from '@expo/vector-icons';
 import { useFocusEffect, useSegments } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
-import { useCallback, type PropsWithChildren, type ReactNode } from 'react';
+import { useCallback, useState, type PropsWithChildren, type ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ScrollLockContext } from '../hooks/useScrollLock';
 import { colors, maxFontScale, sizing, spacing, typography } from '../theme/tokens';
 import { Heading } from './Heading';
 
@@ -44,6 +45,7 @@ export function Screen({
   back,
 }: ScreenProps) {
   const onStage = Boolean(stage);
+  const [locked, setLocked] = useState(false);
   // The scan sheet leaves the status bar over the darkened screen behind it.
   const inSheet = useSegments()[0] === 'capture-info';
   const lightBar = onStage || inSheet;
@@ -65,6 +67,7 @@ export function Screen({
     >
       <ScrollView
         style={styles.container}
+        scrollEnabled={!locked}
         automaticallyAdjustKeyboardInsets
         // A tap on a button while the keyboard is up should press it, not
         // only dismiss the keyboard (sign-in and profile forms).
@@ -80,7 +83,7 @@ export function Screen({
           )
         }
       >
-        {stage}
+        <ScrollLockContext value={setLocked}>{stage}</ScrollLockContext>
         <View style={[styles.content, wide && styles.wide]}>
           {back && <BackBar {...back} />}
           {title && (

@@ -62,6 +62,9 @@ function RootStack({ fontsReady }: { fontsReady: boolean }) {
         key={account?.userId ?? 'signed-out'}
         screenOptions={{
           headerShown: false,
+          // iOS 26 swipes back from anywhere, which fights turning the legs. The
+          // swipe from the screen's edge still works.
+          fullScreenGestureEnabled: false,
           contentStyle: { backgroundColor: colors.background },
         }}
       >
