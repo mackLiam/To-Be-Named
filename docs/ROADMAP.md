@@ -607,6 +607,8 @@ Liam (accounts and decisions, in this order):
 - [ ] Host the pipeline worker somewhere other than the Mac.
 - [ ] Before inviting any youth players: parental consent and the privacy policy
   settled (Week 14).
+- [ ] Costs, pricing and the Onshape or FreeCAD question: work through the next
+  steps in `docs/COSTS.md`. Do not buy Onshape before the FreeCAD test.
 
 Claude (repo work, when Liam says go):
 
