@@ -111,6 +111,10 @@ carrier, rate model (flat, free over a threshold, by weight), countries,
 handling time. Code can add `shipping_options` fed by env once a model is chosen.
 
 ### FAQ and policies (rank 3)
+Update 2026-12-23: FAQ, sizing and returns pages exist on the site and in the app (one
+text, `packages/shared/src/documents.ts`), and the app records whose legs are scanned.
+Still Liam's: the bracketed legal placeholders, the returns window, a lawyer's review.
+
 Privacy and terms are drafts with explicit placeholders for entity, liability,
 governing law and record retention (KNOWN-ISSUES, lawyer review is roadmap week
 14). The terms cover cancellation until production starts and a case-by-case

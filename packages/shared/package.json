@@ -22,6 +22,10 @@
       "types": "./dist/checkout.d.ts",
       "default": "./dist/checkout.js"
     },
+    "./documents": {
+      "types": "./dist/documents.d.ts",
+      "default": "./dist/documents.js"
+    },
     "./guardDesign": {
       "types": "./dist/guardDesign.d.ts",
       "default": "./dist/guardDesign.js"

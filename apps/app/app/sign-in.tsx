@@ -10,7 +10,6 @@ import { CodeStep, FakeModeCaption } from '../src/components/EmailCodeSteps';
 import { TextField } from '../src/components/TextField';
 import { TextLink } from '../src/components/TextLink';
 import { Wordmark } from '../src/components/Wordmark';
-import { PRIVACY_URL, TERMS_URL } from '../src/lib/links';
 import { useAuthAction, useEmailCodeFlow } from '../src/hooks/useEmailCodeFlow';
 import { colors, sizing, spacing } from '../src/theme/tokens';
 
@@ -89,8 +88,8 @@ export default function SignInScreen() {
           <FakeModeCaption />
           <Body variant="caption" color={colors.textSecondary}>
             We email you a code. No password. By continuing you agree to the{' '}
-            <TextLink href={TERMS_URL}>Terms</TextLink> and{' '}
-            <TextLink href={PRIVACY_URL}>Privacy policy</TextLink>.
+            <TextLink document="terms">Terms</TextLink> and{' '}
+            <TextLink document="privacy">Privacy policy</TextLink>.
           </Body>
         </View>
       ) : (

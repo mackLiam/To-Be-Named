@@ -16,13 +16,7 @@ import { useAuthAction, useEmailCodeFlow } from '../../src/hooks/useEmailCodeFlo
 import type { AuthBackend } from '../../src/lib/auth';
 import { CLEAT_CREDIT } from '../../src/lib/cleatCredit';
 import { dataExportFile } from '../../src/lib/dataExport';
-import {
-  PRIVACY_URL,
-  SUPPORT_EMAIL,
-  SUPPORT_MAILTO,
-  SUPPORT_URL,
-  TERMS_URL,
-} from '../../src/lib/links';
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from '../../src/lib/links';
 import { shareFile } from '../../src/lib/shareFile';
 import { colors, sizing, spacing } from '../../src/theme/tokens';
 
@@ -34,13 +28,6 @@ const exportData = async (backend: AuthBackend) =>
 
 const DELETION_LINE =
   'Deleting hides your scans and signs you out everywhere at once. Erasure finishes within a few days.';
-
-const SUPPORT_LINKS = [
-  { label: 'Email us', value: SUPPORT_EMAIL, href: SUPPORT_MAILTO },
-  { label: 'Help pages', href: SUPPORT_URL },
-  { label: 'Privacy policy', href: PRIVACY_URL },
-  { label: 'Terms', href: TERMS_URL },
-];
 
 export default function ProfileScreen() {
   const { account, justSaved } = useAccount();
@@ -72,17 +59,23 @@ export default function ProfileScreen() {
       )}
 
       <ListGroup title="Support">
-        {SUPPORT_LINKS.map((link) => (
-          <ListRow
-            key={link.label}
-            label={link.label}
-            value={link.value}
-            icon="external-link"
-            accessibilityRole="link"
-            accessibilityHint="Opens outside the app"
-            onPress={() => void Linking.openURL(link.href)}
-          />
-        ))}
+        <ListRow label="Help" onPress={() => router.push('/help')} />
+        <ListRow
+          label="Email us"
+          value={SUPPORT_EMAIL}
+          icon="external-link"
+          accessibilityRole="link"
+          accessibilityHint="Opens outside the app"
+          onPress={() => void Linking.openURL(SUPPORT_MAILTO)}
+        />
+        <ListRow
+          label="Privacy policy"
+          onPress={() => router.push({ pathname: '/document/[id]', params: { id: 'privacy' } })}
+        />
+        <ListRow
+          label="Terms"
+          onPress={() => router.push({ pathname: '/document/[id]', params: { id: 'terms' } })}
+        />
       </ListGroup>
 
       <DataGroup member={member} />
