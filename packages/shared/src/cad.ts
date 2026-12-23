@@ -32,7 +32,7 @@ export type CadVariableKind = (typeof CAD_VARIABLE_KINDS)[number];
 // variables are crest-relative points on the guard's inner curve. The pipeline
 // converts once, in services/pipeline/src/forms_pipeline/cad/profile.py; this
 // file only validates the descriptor.
-export const CAD_PROFILE_KINDS = ['identity', 'crest_spline_v1'] as const;
+export const CAD_PROFILE_KINDS = ['identity', 'crest_spline_v1', 'leg_contour_v1'] as const;
 
 export type CadProfileKind = (typeof CAD_PROFILE_KINDS)[number];
 
@@ -42,7 +42,17 @@ export interface CadWrap {
   outer: number;
 }
 
-export type CadProfile = { kind: 'identity' } | { kind: 'crest_spline_v1'; wrap: CadWrap };
+/** For leg_contour_v1, whose points are read off the scanned leg where the customer put
+ * the guard. Must be the wrap the app draws (GUARD_TEMPLATES in apps/app fitPreview.ts). */
+export interface CadContourWrap {
+  inner: number;
+  outer: number;
+}
+
+export type CadProfile =
+  | { kind: 'identity' }
+  | { kind: 'crest_spline_v1'; wrap: CadWrap }
+  | { kind: 'leg_contour_v1'; wrap: CadContourWrap };
 
 export type CadModelDescriptor = {
   provider: CadProvider;
@@ -142,14 +152,15 @@ function validateProfile(profile: unknown): string[] {
 
   if (!isRecord(wrap)) {
     errors.push(
-      `profile.wrap: required object for kind "crest_spline_v1", got ${JSON.stringify(wrap)}`,
+      `profile.wrap: required object for kind "${String(kind)}", got ${JSON.stringify(wrap)}`,
     );
     return errors;
   }
 
-  const wrapKeys = ['inner_shin', 'inner_calf', 'outer'] as const;
+  const contour = kind === 'leg_contour_v1';
+  const wrapKeys = contour ? ['inner', 'outer'] : ['inner_shin', 'inner_calf', 'outer'];
   for (const key of Object.keys(wrap)) {
-    if (!(wrapKeys as readonly string[]).includes(key)) {
+    if (!wrapKeys.includes(key)) {
       errors.push(`profile.wrap.${key}: unknown key`);
     }
   }
@@ -162,6 +173,16 @@ function validateProfile(profile: unknown): string[] {
     }
   }
   if (!allFinite) return errors;
+
+  if (contour) {
+    for (const key of wrapKeys) {
+      const v = wrap[key] as number;
+      if (!(v > 0 && v < 1)) {
+        errors.push(`profile.wrap.${key}: must be between 0 and 1 exclusive, got ${v}`);
+      }
+    }
+    return errors;
+  }
 
   const { inner_shin, inner_calf, outer } = wrap as unknown as CadWrap;
   if (!(inner_shin > 0)) {

@@ -18,9 +18,18 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
+from typing import Any
 
-from forms_pipeline.cad.model import CrestSplineV1Profile, IdentityProfile, Profile, Wrap
+from forms_pipeline.cad.contour import ContourError, Placement, contour_values
+from forms_pipeline.cad.model import (
+    CrestSplineV1Profile,
+    IdentityProfile,
+    LegContourV1Profile,
+    Profile,
+    Wrap,
+)
 from forms_pipeline.contract import MEASUREMENT_KEYS, ContractError
+from forms_pipeline.shape.contract import LegModelError, parse_leg_model
 
 # Provisional, chosen 2026-11-10 from a regeneration sweep on a private
 # workbench copy (child, adult and large-adult legs all built cleanly). To be
@@ -109,8 +118,44 @@ def _crest_spline_v1(values_mm: Mapping[str, float], wrap: Wrap) -> dict[str, fl
     return {key: round(out[key], _DECIMALS) for key in MEASUREMENT_KEYS}
 
 
-def apply_profile(values_mm: Mapping[str, float], profile: Profile) -> dict[str, float]:
-    """Convert leg measurements (mm) to the model's variable values (mm) per `profile`."""
+def _leg_contour_v1(
+    leg_model: Mapping[str, Any] | None,
+    placement: Mapping[str, Any] | None,
+    profile: LegContourV1Profile,
+) -> dict[str, float]:
+    if leg_model is None:
+        raise ProfileError("cannot apply CAD profile: the scan has no leg model to follow")
+    try:
+        out = contour_values(
+            parse_leg_model(dict(leg_model)),
+            profile.wrap,
+            Placement() if placement is None else Placement.parse(placement),
+        )
+    except (ContourError, LegModelError) as exc:
+        raise ProfileError(f"cannot apply CAD profile: {exc}") from exc
+    return {key: round(out[key], _DECIMALS) for key in MEASUREMENT_KEYS}
+
+
+def apply_profile(
+    values_mm: Mapping[str, float],
+    profile: Profile,
+    *,
+    leg_model: Mapping[str, Any] | None = None,
+    placement: Mapping[str, Any] | None = None,
+) -> dict[str, float]:
+    """Convert leg measurements (mm) to the model's variable values (mm) per `profile`.
+
+    `leg_model` is the scan's forms.leg-model and `placement` the order's; only
+    leg_contour_v1 can follow them. A guard the customer moved is refused under any other
+    profile: it would come out as designed, and they saw something else.
+    """
+    if isinstance(profile, LegContourV1Profile):
+        return _leg_contour_v1(leg_model, placement, profile)
+    if placement is not None:
+        raise ProfileError(
+            f"the customer moved or resized this guard, and CAD profile {profile.kind} "
+            "cannot follow that; the product needs leg_contour_v1"
+        )
     if isinstance(profile, IdentityProfile):
         return dict(values_mm)
     if isinstance(profile, CrestSplineV1Profile):

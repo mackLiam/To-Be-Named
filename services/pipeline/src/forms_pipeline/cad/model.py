@@ -27,7 +27,8 @@ itself lives in cad/profile.py; only its parameters are validated here. Rules,
 mirrored in packages/shared: kind is "identity" (no other keys) or
 "crest_spline_v1" with a wrap object of exactly inner_shin, inner_calf and
 outer, each a finite non-bool number with 0 < inner_shin < inner_calf < 1 and
-0 < outer < 1.
+0 < outer < 1, or "leg_contour_v1" with a wrap object of exactly inner and outer,
+each a finite non-bool number strictly between 0 and 1.
 
 variable_kind (Onshape only) says where the model keeps its variables:
 Part Studio Variable features in a template copied per job (default), or a
@@ -111,7 +112,27 @@ class CrestSplineV1Profile(BaseModel):
     wrap: Wrap
 
 
-Profile = Annotated[IdentityProfile | CrestSplineV1Profile, Field(discriminator="kind")]
+class ContourWrap(BaseModel):
+    """How far round each side the guard reaches as designed, as a share of the half-width."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    inner: Annotated[WrapFraction, Field(gt=0, lt=1)]
+    outer: Annotated[WrapFraction, Field(gt=0, lt=1)]
+
+
+class LegContourV1Profile(BaseModel):
+    """Points read off the scanned leg where the customer put the guard (cad/contour.py)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    kind: Literal["leg_contour_v1"]
+    wrap: ContourWrap
+
+
+Profile = Annotated[
+    IdentityProfile | CrestSplineV1Profile | LegContourV1Profile, Field(discriminator="kind")
+]
 
 
 @dataclass(frozen=True)

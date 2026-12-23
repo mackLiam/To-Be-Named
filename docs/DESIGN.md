@@ -339,7 +339,14 @@ Each row in `products` carries a `cad_model` JSONB descriptor (contract shape in
 "inner_calf", "outer"}}` builds the crest-relative points the FORMS
   Onshape model reads (section 12.2), with the wrap fractions saying how far
   round each side the guard reaches. Wrap is per product, which is how one
-  model serves a narrow Pro and a wide Junior Max.
+  model serves a narrow Pro and a wide Junior Max. `{"kind": "leg_contour_v1",
+  "wrap": {"inner", "outer"}}` (2026-12-23) reads those points off the scan's
+  leg model instead, at the size and place the customer chose (7a.6). It is the
+  recipe the app draws, and `guard-values-v1.json` holds both to the same numbers.
+  Its wrap must be the one the app draws. Like the preview, it
+  goes by the scan alone: measurements typed in later do not change the guard. No product uses it yet.
+- **Left and right:** every model draws a left guard. The pipeline mirrors the STL
+  for a right leg (`cad/dispatch.py`), whatever the provider or profile.
 
 The Onshape client resolves the descriptor per job from the ordered product.
 Nothing about a specific document is hardcoded in the worker. Adding a model =
@@ -425,9 +432,10 @@ from the crest, how far up, how many mm off the skin), so one design wraps any l
   on the device (`apps/app/src/lib/placement.ts`). At payment the order keeps it as
   `orders.placement` `{size, up, around}` (0032), null when as designed; the limits are in
   `packages/shared/src/placement.ts` and again in SQL, and checkout refuses anything
-  outside them. A remake copies it. **The CAD job does not read it yet**, so the admin pages
-  say not to print a moved guard. It must follow before real orders open: until then a
-  customer would be shown a guard they do not get (FIT-AND-LOOK-PLAN.md 5).
+  outside them. A remake copies it. The CAD job follows it for a product whose profile
+  is `leg_contour_v1`; under any other profile a moved guard fails its job rather than
+  come out as designed. No product may open for sale without that profile
+  (FIT-AND-LOOK-PLAN.md 5 says what is still in the way).
 - Five designs from the Onshape "MVP" document live in
   `packages/shared/guard-designs/` for local seeding and sample mode. They are
   derived, 120 to 230 KB of JSON each, and are the one exception to "no meshes in

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import type { Measurements } from '@forms/shared';
+import type { Placement } from '@forms/shared/placement';
 
 import { readGuardDesign } from '@forms/shared/guardDesign';
 
@@ -11,6 +12,7 @@ import { DEFAULT_TEMPLATE } from './fitPreview';
 import {
   customerLeg,
   bendable,
+  modelValues,
   dressLeg,
   standing,
   wearGuard,
@@ -362,4 +364,27 @@ describe('the inside of a guard', () => {
     }
     expect(sum / (p.length / 3)).toBeLessThan(7);
   });
+});
+
+describe('modelValues', () => {
+  interface Case {
+    leg_model: string;
+    wrap: { inner: number; outer: number };
+    placement: Placement | null;
+    values: Measurements;
+  }
+  const { cases } = json('tests/fixtures/guard-values-v1.json') as { cases: Case[] };
+
+  // Worked out by the pipeline (services/pipeline/tests/test_contour.py).
+  it.each(cases.map((c, i) => [i, c] as const))(
+    'orders the guard that is on screen, case %i',
+    (_i, { leg_model: name, wrap, placement, values: ordered }) => {
+      const leg = legFromModel(json(`tests/fixtures/leg-model-v1/${name}.json`))!;
+      const shown = modelValues(leg, { ...coverFor(placement ?? AS_DESIGNED), wrap });
+      expect(Object.keys(shown).sort()).toEqual(Object.keys(ordered).sort());
+      for (const [key, value] of Object.entries(ordered)) {
+        expect(Math.abs(shown[key as keyof Measurements] - value), key).toBeLessThan(0.1);
+      }
+    },
+  );
 });

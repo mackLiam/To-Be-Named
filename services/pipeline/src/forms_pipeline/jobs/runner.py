@@ -37,6 +37,7 @@ from forms_pipeline.cad.dispatch import CadDispatcher
 from forms_pipeline.cad.model import DescriptorError
 from forms_pipeline.cad.profile import ProfileError
 from forms_pipeline.cad.providers import ProviderNotFoundError
+from forms_pipeline.cad.stl import StlError
 from forms_pipeline.config import Settings, get_settings
 from forms_pipeline.contract import MEASUREMENT_KEYS, SCHEMA_VERSION, validate_measurements
 from forms_pipeline.extraction.measure import EXTRACTION_VERSION, extract_measurements
@@ -152,6 +153,8 @@ class JobStore(Protocol):
     ) -> None: ...
     def get_measurements(self, scan_id: str) -> dict[str, float]: ...
     def get_cad_model(self, job: Job) -> dict[str, Any] | None: ...
+    def get_placement(self, job: Job) -> dict[str, Any] | None: ...
+    def get_leg_model(self, scan_id: str) -> dict[str, Any] | None: ...
     def get_scan_anterior_world(self, scan_id: str) -> Any | None: ...
     def get_scan_shin_axis(self, scan_id: str) -> Any | None: ...
     def upsert_leg_model(
@@ -382,7 +385,14 @@ def handle_generating_cad(job: Job, ctx: JobContext) -> None:
     values = ctx.store.get_measurements(job.scan_id)
     cad_model = ctx.store.get_cad_model(job)
 
-    result = ctx.cad.generate(job.id, values, cad_model)
+    result = ctx.cad.generate(
+        job.id,
+        values,
+        cad_model,
+        leg=ctx.store.get_scan(job.scan_id).leg,
+        leg_model=ctx.store.get_leg_model(job.scan_id),
+        placement=ctx.store.get_placement(job),
+    )
 
     stl_path = f"{job.scan_id}/{job.id}.stl"
     ctx.storage.upload("stls", stl_path, result.stl_bytes, content_type="model/stl")
@@ -412,6 +422,8 @@ _NON_RETRIABLE_ERRORS: tuple[type[Exception], ...] = (
     # Measurements the descriptor's profile cannot convert to model values
     # (missing or non-positive input): the same values fail the same way.
     ProfileError,
+    # A CAD backend answered with something that is not a printable file.
+    StlError,
     # Onshape 4xx, a template missing variables, or values that break
     # regeneration: the same input fails the same way every time.
     OnshapeRejectedError,
@@ -641,6 +653,26 @@ class PostgresJobStore:
         if row is None or row[0] is None:
             return None
         return dict(row[0])
+
+    def get_placement(self, job: Job) -> dict[str, Any] | None:
+        """Where the customer put the guard (orders.placement); None as designed."""
+        if job.order_id is None:
+            return None
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute("select placement from public.orders where id = %s", (job.order_id,))
+            row = cur.fetchone()
+        return None if row is None or row[0] is None else dict(row[0])
+
+    def get_leg_model(self, scan_id: str) -> dict[str, Any] | None:
+        """The newest one, as the app shows (listLegModels in apps/app/src/lib/api.ts)."""
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "select model from public.leg_models where scan_id = %s "
+                "order by created_at desc limit 1",
+                (scan_id,),
+            )
+            row = cur.fetchone()
+        return None if row is None else dict(row[0])
 
     def get_scan_anterior_world(self, scan_id: str) -> Any | None:
         """The "anterior_world" artifact of the scan's most recent job that has one."""

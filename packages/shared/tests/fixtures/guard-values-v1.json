@@ -1,0 +1,386 @@
+{
+  "cases": [
+    {
+      "leg_model": "valid-python-output",
+      "wrap": {
+        "inner": 0.8,
+        "outer": 0.92
+      },
+      "placement": null,
+      "values": {
+        "Leg_Length": 380.0,
+        "S1_ISW": 22.8,
+        "S1_ISD": 5.15,
+        "S1_ICW": 37.27,
+        "S1_ICD": 16.01,
+        "S1_OW": 42.82,
+        "S1_OD": 24.34,
+        "S2_ISW": 27.07,
+        "S2_ISD": 6.33,
+        "S2_ICW": 43.75,
+        "S2_ICD": 19.41,
+        "S2_OW": 50.31,
+        "S2_OD": 29.5,
+        "S3_ISW": 27.51,
+        "S3_ISD": 6.6,
+        "S3_ICW": 44.35,
+        "S3_ICD": 19.91,
+        "S3_OW": 51.07,
+        "S3_OD": 30.22,
+        "S4_ISW": 26.01,
+        "S4_ISD": 6.35,
+        "S4_ICW": 41.74,
+        "S4_ICD": 19.01,
+        "S4_OW": 48.01,
+        "S4_OD": 28.89
+      }
+    },
+    {
+      "leg_model": "valid-python-output",
+      "wrap": {
+        "inner": 0.8,
+        "outer": 0.92
+      },
+      "placement": {
+        "size": 1.15,
+        "up": 0.0,
+        "around": 0.0
+      },
+      "values": {
+        "Leg_Length": 437.0,
+        "S1_ISW": 24.68,
+        "S1_ISD": 6.4,
+        "S1_ICW": 39.16,
+        "S1_ICD": 20.23,
+        "S1_OW": 43.34,
+        "S1_OD": 30.44,
+        "S2_ISW": 30.62,
+        "S2_ISD": 8.35,
+        "S2_ICW": 48.02,
+        "S2_ICD": 25.56,
+        "S2_OW": 53.18,
+        "S2_OD": 38.44,
+        "S3_ISW": 31.28,
+        "S3_ISD": 8.71,
+        "S3_ICW": 48.85,
+        "S3_ICD": 26.31,
+        "S3_OW": 54.17,
+        "S3_OD": 39.53,
+        "S4_ISW": 29.09,
+        "S4_ISD": 8.23,
+        "S4_ICW": 45.11,
+        "S4_ICD": 24.65,
+        "S4_OW": 50.04,
+        "S4_OD": 37.06
+      }
+    },
+    {
+      "leg_model": "valid-python-output",
+      "wrap": {
+        "inner": 0.8,
+        "outer": 0.92
+      },
+      "placement": {
+        "size": 0.6,
+        "up": 0.26,
+        "around": 0.0
+      },
+      "values": {
+        "Leg_Length": 228.0,
+        "S1_ISW": 16.85,
+        "S1_ISD": 2.33,
+        "S1_ICW": 28.49,
+        "S1_ICD": 7.07,
+        "S1_OW": 34.53,
+        "S1_OD": 10.75,
+        "S2_ISW": 16.42,
+        "S2_ISD": 2.33,
+        "S2_ICW": 27.76,
+        "S2_ICD": 6.95,
+        "S2_OW": 33.65,
+        "S2_OD": 10.62,
+        "S3_ISW": 15.79,
+        "S3_ISD": 2.23,
+        "S3_ICW": 26.65,
+        "S3_ICD": 6.74,
+        "S3_OW": 32.35,
+        "S3_OD": 10.31,
+        "S4_ISW": 14.76,
+        "S4_ISD": 2.17,
+        "S4_ICW": 24.86,
+        "S4_ICD": 6.4,
+        "S4_OW": 30.17,
+        "S4_OD": 9.91
+      }
+    },
+    {
+      "leg_model": "valid-python-output",
+      "wrap": {
+        "inner": 0.8,
+        "outer": 0.92
+      },
+      "placement": {
+        "size": 0.6,
+        "up": -0.23,
+        "around": 0.35
+      },
+      "values": {
+        "Leg_Length": 228.0,
+        "S1_ISW": 11.95,
+        "S1_ISD": 1.75,
+        "S1_ICW": 20.11,
+        "S1_ICD": 4.87,
+        "S1_OW": 25.5,
+        "S1_OD": 8.12,
+        "S2_ISW": 13.98,
+        "S2_ISD": 1.96,
+        "S2_ICW": 23.49,
+        "S2_ICD": 5.65,
+        "S2_OW": 29.66,
+        "S2_OD": 9.64,
+        "S3_ISW": 15.75,
+        "S3_ISD": 2.15,
+        "S3_ICW": 26.5,
+        "S3_ICD": 6.25,
+        "S3_OW": 33.06,
+        "S3_OD": 11.3,
+        "S4_ISW": 16.84,
+        "S4_ISD": 2.19,
+        "S4_ICW": 28.3,
+        "S4_ICD": 6.59,
+        "S4_OW": 35.04,
+        "S4_OD": 12.38
+      }
+    },
+    {
+      "leg_model": "valid-python-output",
+      "wrap": {
+        "inner": 0.8,
+        "outer": 0.92
+      },
+      "placement": {
+        "size": 0.85,
+        "up": 0.03,
+        "around": -0.35
+      },
+      "values": {
+        "Leg_Length": 323.0,
+        "S1_ISW": 21.85,
+        "S1_ISD": 4.27,
+        "S1_ICW": 35.92,
+        "S1_ICD": 13.98,
+        "S1_OW": 40.8,
+        "S1_OD": 18.15,
+        "S2_ISW": 24.22,
+        "S2_ISD": 5.11,
+        "S2_ICW": 39.5,
+        "S2_ICD": 16.07,
+        "S2_OW": 45.67,
+        "S2_OD": 20.45,
+        "S3_ISW": 24.06,
+        "S3_ISD": 5.27,
+        "S3_ICW": 39.26,
+        "S3_ICD": 16.12,
+        "S3_OW": 45.53,
+        "S3_OD": 20.48,
+        "S4_ISW": 22.85,
+        "S4_ISD": 5.21,
+        "S4_ICW": 37.1,
+        "S4_ICD": 15.64,
+        "S4_OW": 43.51,
+        "S4_OD": 19.64
+      }
+    },
+    {
+      "leg_model": "valid-none-right",
+      "wrap": {
+        "inner": 0.8,
+        "outer": 0.92
+      },
+      "placement": null,
+      "values": {
+        "Leg_Length": 412.5,
+        "S1_ISW": 16.32,
+        "S1_ISD": 2.97,
+        "S1_ICW": 28.1,
+        "S1_ICD": 10.39,
+        "S1_OW": 32.36,
+        "S1_OD": 15.76,
+        "S2_ISW": 17.19,
+        "S2_ISD": 3.08,
+        "S2_ICW": 29.92,
+        "S2_ICD": 10.8,
+        "S2_OW": 34.44,
+        "S2_OD": 16.41,
+        "S3_ISW": 18.1,
+        "S3_ISD": 3.13,
+        "S3_ICW": 31.67,
+        "S3_ICD": 11.25,
+        "S3_OW": 36.42,
+        "S3_OD": 17.09,
+        "S4_ISW": 18.97,
+        "S4_ISD": 3.25,
+        "S4_ICW": 33.42,
+        "S4_ICD": 11.69,
+        "S4_OW": 38.46,
+        "S4_OD": 17.76
+      }
+    },
+    {
+      "leg_model": "valid-none-right",
+      "wrap": {
+        "inner": 0.8,
+        "outer": 0.92
+      },
+      "placement": {
+        "size": 1.15,
+        "up": 0.0,
+        "around": 0.0
+      },
+      "values": {
+        "Leg_Length": 474.37,
+        "S1_ISW": 18.59,
+        "S1_ISD": 4.04,
+        "S1_ICW": 31.19,
+        "S1_ICD": 14.41,
+        "S1_OW": 34.28,
+        "S1_OD": 21.47,
+        "S2_ISW": 19.8,
+        "S2_ISD": 4.18,
+        "S2_ICW": 33.54,
+        "S2_ICD": 15.22,
+        "S2_OW": 36.72,
+        "S2_OD": 22.46,
+        "S3_ISW": 21.04,
+        "S3_ISD": 4.28,
+        "S3_ICW": 35.89,
+        "S3_ICD": 16.04,
+        "S3_OW": 39.24,
+        "S3_OD": 23.4,
+        "S4_ISW": 22.28,
+        "S4_ISD": 4.36,
+        "S4_ICW": 38.28,
+        "S4_ICD": 16.86,
+        "S4_OW": 41.66,
+        "S4_OD": 24.32
+      }
+    },
+    {
+      "leg_model": "valid-none-right",
+      "wrap": {
+        "inner": 0.8,
+        "outer": 0.92
+      },
+      "placement": {
+        "size": 0.6,
+        "up": 0.26,
+        "around": 0.0
+      },
+      "values": {
+        "Leg_Length": 247.5,
+        "S1_ISW": 10.62,
+        "S1_ISD": 1.1,
+        "S1_ICW": 18.68,
+        "S1_ICD": 3.36,
+        "S1_OW": 22.23,
+        "S1_OD": 4.88,
+        "S2_ISW": 10.92,
+        "S2_ISD": 1.08,
+        "S2_ICW": 19.23,
+        "S2_ICD": 3.38,
+        "S2_OW": 22.89,
+        "S2_OD": 4.89,
+        "S3_ISW": 11.24,
+        "S3_ISD": 1.07,
+        "S3_ICW": 19.78,
+        "S3_ICD": 3.46,
+        "S3_OW": 23.48,
+        "S3_OD": 5.04,
+        "S4_ISW": 11.55,
+        "S4_ISD": 1.06,
+        "S4_ICW": 20.35,
+        "S4_ICD": 3.5,
+        "S4_OW": 24.18,
+        "S4_OD": 5.05
+      }
+    },
+    {
+      "leg_model": "valid-none-right",
+      "wrap": {
+        "inner": 0.8,
+        "outer": 0.92
+      },
+      "placement": {
+        "size": 0.6,
+        "up": -0.23,
+        "around": 0.35
+      },
+      "values": {
+        "Leg_Length": 247.5,
+        "S1_ISW": 9.38,
+        "S1_ISD": 0.89,
+        "S1_ICW": 15.94,
+        "S1_ICD": 2.76,
+        "S1_OW": 20.94,
+        "S1_OD": 6.43,
+        "S2_ISW": 9.69,
+        "S2_ISD": 0.96,
+        "S2_ICW": 16.45,
+        "S2_ICD": 2.9,
+        "S2_OW": 21.73,
+        "S2_OD": 6.55,
+        "S3_ISW": 9.99,
+        "S3_ISD": 1.04,
+        "S3_ICW": 16.97,
+        "S3_ICD": 3.01,
+        "S3_OW": 22.54,
+        "S3_OD": 6.63,
+        "S4_ISW": 10.28,
+        "S4_ISD": 1.1,
+        "S4_ICW": 17.48,
+        "S4_ICD": 3.1,
+        "S4_OW": 23.42,
+        "S4_OD": 6.65
+      }
+    },
+    {
+      "leg_model": "valid-none-right",
+      "wrap": {
+        "inner": 0.8,
+        "outer": 0.92
+      },
+      "placement": {
+        "size": 0.85,
+        "up": 0.03,
+        "around": -0.35
+      },
+      "values": {
+        "Leg_Length": 350.62,
+        "S1_ISW": 15.31,
+        "S1_ISD": 2.88,
+        "S1_ICW": 25.99,
+        "S1_ICD": 10.24,
+        "S1_OW": 27.85,
+        "S1_OD": 8.56,
+        "S2_ISW": 16.1,
+        "S2_ISD": 2.9,
+        "S2_ICW": 27.52,
+        "S2_ICD": 10.55,
+        "S2_OW": 29.07,
+        "S2_OD": 8.88,
+        "S3_ISW": 16.85,
+        "S3_ISD": 2.91,
+        "S3_ICW": 28.93,
+        "S3_ICD": 10.88,
+        "S3_OW": 30.25,
+        "S3_OD": 9.21,
+        "S4_ISW": 17.6,
+        "S4_ISD": 2.96,
+        "S4_ICW": 30.4,
+        "S4_ICD": 11.21,
+        "S4_OW": 31.4,
+        "S4_OD": 9.58
+      }
+    }
+  ]
+}

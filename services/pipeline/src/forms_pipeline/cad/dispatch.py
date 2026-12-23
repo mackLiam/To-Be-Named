@@ -20,6 +20,7 @@ from typing import Any
 from forms_pipeline.cad.model import CadModelDescriptor, CadResult
 from forms_pipeline.cad.profile import DEFAULT_PROFILE, apply_profile
 from forms_pipeline.cad.providers import CadProvider, get_provider
+from forms_pipeline.cad.stl import mirrored
 from forms_pipeline.config import Settings
 from forms_pipeline.contract import SCHEMA_VERSION
 
@@ -67,7 +68,14 @@ class CadDispatcher:
     provider_factory: Callable[[str], CadProvider] | None = None
 
     def generate(
-        self, job_id: str, values_mm: dict[str, float], cad_model: dict[str, Any] | None
+        self,
+        job_id: str,
+        values_mm: dict[str, float],
+        cad_model: dict[str, Any] | None,
+        *,
+        leg: str | None = None,
+        leg_model: dict[str, Any] | None = None,
+        placement: dict[str, Any] | None = None,
     ) -> CadResult:
         descriptor = resolve_descriptor(cad_model, self.settings)
         provider = (
@@ -78,7 +86,9 @@ class CadDispatcher:
 
         # Leg measurements in, model values out (mm both sides). Raises
         # ProfileError (non-retriable) before any provider call.
-        values_model = apply_profile(values_mm, descriptor.profile)
+        values_model = apply_profile(
+            values_mm, descriptor.profile, leg_model=leg_model, placement=placement
+        )
 
         start = time.monotonic()
         result = provider.generate_stl(job_id, values_model, descriptor)
@@ -89,11 +99,15 @@ class CadDispatcher:
             descriptor.provider,
             elapsed,
         )
+        # Every model draws a left guard: its values say inner and outer, and inner is
+        # always at -x. Without this a right leg would be sent a guard for the left.
+        right = leg == "R"
         return CadResult(
-            result.stl_bytes,
+            mirrored(result.stl_bytes) if right else result.stl_bytes,
             {
                 **result.artifacts,
                 "profile_kind": descriptor.profile.kind,
                 "model_values_mm": values_model,
+                "mirrored": right,
             },
         )

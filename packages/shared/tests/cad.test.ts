@@ -44,6 +44,16 @@ describe('profile', () => {
     expect(validateCadModelDescriptor(crest(goodWrap))).toEqual([]);
   });
 
+  it('takes a guard that follows the scanned leg, with its own wrap', () => {
+    const contour = (wrap: unknown) => withProfile({ kind: 'leg_contour_v1', wrap });
+    expect(validateCadModelDescriptor(contour({ inner: 0.8, outer: 0.92 }))).toEqual([]);
+    expect(hasErr(contour(undefined), 'profile.wrap')).toBe(true);
+    expect(hasErr(contour({ inner: 0.8 }), 'profile.wrap.outer')).toBe(true);
+    expect(hasErr(contour({ inner: 0.8, outer: 1 }), 'profile.wrap.outer')).toBe(true);
+    expect(hasErr(contour({ inner: 0, outer: 0.9 }), 'profile.wrap.inner')).toBe(true);
+    expect(hasErr(contour(goodWrap), 'profile.wrap.inner_shin')).toBe(true);
+  });
+
   it('rejects a missing or non-object profile', () => {
     const d = validDryRunDescriptor() as Record<string, unknown>;
     delete d.profile;

@@ -8,6 +8,7 @@ import pytest
 import trimesh
 
 from forms_pipeline.cad.dispatch import CadDispatcher
+from forms_pipeline.cad.model import CadResult
 from forms_pipeline.cad.profile import DEFAULT_WRAP
 from forms_pipeline.config import Settings
 from forms_pipeline.contract import MEASUREMENT_KEYS
@@ -52,6 +53,7 @@ class FakeJobStore:
         self.cad_models: dict[str, dict[str, Any] | None] = {}
         self.measurement_write_count = 0
         self.leg_models: dict[tuple[str, str], dict[str, Any]] = {}
+        self.placements: dict[str, dict[str, Any]] = {}
         self.leg: str | None = None
         self.pair: set[str] = set()
         self.advanced: list[tuple[str, str, dict[str, Any] | None]] = []
@@ -107,6 +109,14 @@ class FakeJobStore:
 
     def get_cad_model(self, job: Job) -> dict[str, Any] | None:
         return self.cad_models.get(job.id)
+
+    def get_placement(self, job: Job) -> dict[str, Any] | None:
+        return self.placements.get(job.order_id or "")
+
+    def get_leg_model(self, scan_id: str) -> dict[str, Any] | None:
+        # Mirrors the Postgres query: the scan's newest row, whatever its version.
+        rows = [model for (scan, _), model in self.leg_models.items() if scan == scan_id]
+        return rows[-1] if rows else None
 
     def get_scan_anterior_world(self, scan_id: str) -> Any | None:
         # Mirrors the Postgres query: newest job of the scan with a non-null hint.
@@ -261,6 +271,7 @@ def _seed_measurements(store: FakeJobStore, scan_id: str) -> None:
     from forms_pipeline.contract import MEASUREMENT_KEYS
     from forms_pipeline.extraction.measure import EXTRACTION_VERSION
 
+    store.scans.setdefault(scan_id, f"user-1/{scan_id}/mesh.obj")
     store.upsert_measurements(
         scan_id, "1.0.0", EXTRACTION_VERSION, {key: 100.0 for key in MEASUREMENT_KEYS}, True, "scan"
     )
@@ -331,6 +342,50 @@ def test_generating_cad_bad_descriptor_fails_non_retriable() -> None:
     assert not store.completed
 
 
+class _RecordingCad:
+    def __init__(self) -> None:
+        self.calls: list[dict[str, Any]] = []
+
+    def generate(self, job_id: str, values: Any, model: Any, **wearer: Any) -> CadResult:
+        self.calls.append(wearer)
+        return CadResult(b"x")
+
+
+def test_generating_cad_follows_the_order_and_the_newest_leg() -> None:
+    store = FakeJobStore()
+    _seed_measurements(store, "scan-1")
+    store.leg = "R"
+    store.placements["order-1"] = {"size": 0.8, "up": 0.05, "around": 0.0}
+    store.leg_models[("scan-1", "0.4.0")] = {"which": "alone"}
+    store.leg_models[("scan-1", "0.4.0+pair-1.0.0")] = {"which": "pair"}
+    cad = _RecordingCad()
+    ctx = JobContext(store=store, storage=FakeStorageClient(), cad=cad)
+
+    handle_generating_cad(_cad_job("job-1", "scan-1", order_id="order-1"), ctx)
+    handle_generating_cad(_cad_job("job-2", "scan-1", order_id=None), ctx)
+
+    assert cad.calls[0] == {
+        "leg": "R",
+        "leg_model": {"which": "pair"},
+        "placement": {"size": 0.8, "up": 0.05, "around": 0.0},
+    }
+    assert cad.calls[1]["placement"] is None
+
+
+def test_a_moved_guard_no_model_can_follow_fails_for_good() -> None:
+    store = FakeJobStore()
+    storage = FakeStorageClient()
+    _seed_measurements(store, "scan-1")
+    store.placements["order-1"] = {"size": 0.8, "up": 0.05, "around": 0.0}
+    store.jobs = [_cad_job("job-1", "scan-1", order_id="order-1")]
+
+    run_once("w", JobContext(store=store, storage=storage, cad=_dry_run_cad()), ALL_STEPS, limit=1)
+
+    [(_job, _error, retriable)] = store.failed
+    assert retriable is False
+    assert storage.uploaded == {}
+
+
 def test_generating_cad_records_profile_artifacts() -> None:
     store = FakeJobStore()
     storage = FakeStorageClient()
@@ -359,6 +414,7 @@ def test_generating_cad_profile_error_dead_letters_without_retry(bad_value: Any)
         del values["S2_OD"]
     else:
         values["S2_OD"] = bad_value
+    store.scans["scan-1"] = "user-1/scan-1/mesh.obj"
     store.upsert_measurements("scan-1", "1.1.0", EXTRACTION_VERSION, values, True, "scan")
     job = _cad_job("job-1", "scan-1", order_id=None)
     store.jobs = [job]
@@ -631,7 +687,7 @@ def test_generating_cad_onshape_rejection_fails_non_retriable() -> None:
     job = _cad_job("job-1", "scan-1", order_id="order-1")
 
     class RejectingCad:
-        def generate(self, *_args: Any) -> Any:
+        def generate(self, *_args: Any, **_wearer: Any) -> Any:
             raise OnshapeRejectedError("template is missing variables")
 
     ctx = JobContext(store=store, storage=storage, cad=RejectingCad())  # type: ignore[arg-type]
@@ -792,7 +848,7 @@ class RecordingCad:
     def __init__(self) -> None:
         self.values: dict[str, float] | None = None
 
-    def generate(self, job_id: str, values: dict[str, float], model: Any) -> Any:
+    def generate(self, job_id: str, values: dict[str, float], model: Any, **_wearer: Any) -> Any:
         self.values = values
         return _dry_run_cad().generate(job_id, values, model)
 

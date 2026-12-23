@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import io
 import json
+from typing import Any
 
 import httpx
 import pytest
+import trimesh
 
 from forms_pipeline.cad.dispatch import CadDispatcher, default_descriptor, resolve_descriptor
 from forms_pipeline.cad.model import (
@@ -475,6 +478,7 @@ def test_dispatcher_sends_model_values_not_leg_values() -> None:
         "job_document_id": "jd",
         "profile_kind": "crest_spline_v1",
         "model_values_mm": expected,
+        "mirrored": False,
     }
 
 
@@ -503,3 +507,42 @@ def test_dispatcher_profile_error_raised_before_provider_call() -> None:
     with pytest.raises(ProfileError, match="S3_OD"):
         _dispatcher_with(provider).generate("job-1", leg, _good_descriptor_dict())
     assert provider.calls == []
+
+
+def test_a_right_guard_is_the_left_one_mirrored() -> None:
+    left = trimesh.creation.box((2, 4, 6))
+    left.apply_translation((5, 0, 0))
+    stl = left.export(file_type="stl")
+
+    class Box(_RecordingProvider):
+        def generate_stl(self, *args: Any) -> CadResult:
+            return CadResult(stl)
+
+    dispatcher = _dispatcher_with(Box())
+    made = {
+        leg: dispatcher.generate("job-1", _values(), _good_descriptor_dict(), leg=leg)
+        for leg in ("L", "R")
+    }
+    assert made["L"].stl_bytes == stl
+    assert [made[leg].artifacts["mirrored"] for leg in "LR"] == [False, True]
+    right = trimesh.load(io.BytesIO(made["R"].stl_bytes), file_type="stl")
+    assert right.bounds[:, 0].tolist() == [-6, -4]
+
+
+@pytest.mark.parametrize(
+    "wrap",
+    [
+        None,
+        {},
+        {"inner": 0.8},
+        {"inner": 0.8, "outer": 1.0},
+        {"inner": 0, "outer": 0.9},
+        {"inner": "0.8", "outer": 0.9},
+        {"inner": 0.8, "outer": 0.9, "inner_shin": 0.3},
+    ],
+)
+def test_parse_rejects_bad_leg_contour_wrap(wrap: Any) -> None:
+    good = {"kind": "leg_contour_v1", "wrap": {"inner": 0.8, "outer": 0.92}}
+    CadModelDescriptor.parse({**_good_descriptor_dict(), "profile": good})
+    with pytest.raises(DescriptorError):
+        CadModelDescriptor.parse({**_good_descriptor_dict(), "profile": {**good, "wrap": wrap}})

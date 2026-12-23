@@ -102,10 +102,13 @@ a measurement.
      same change, which is Liam's and Zane's step.
   3. If edges still fail to round, make that step sturdier or reach less far.
   4. Make the app draw the same curve as the model, whichever is kept.
-  5. A second CAD profile with the same recipe in Python (`modelValues` is the app's side),
-     tested against the same example legs as the app.
-  6. Have the CAD job follow `orders.placement`. The order keeps it since 0032; the job
-     needs the leg's contour at those heights, which the 25 stored values do not hold and the stored leg model (`leg_models`) does.
+  5. Give the products the `leg_contour_v1` profile, with the reach settled in 2 and 3.
+- **Done, the print step:** `leg_contour_v1` (`cad/contour.py`) reads the guard off the
+  scanned leg at the size and place on the order. App and pipeline work out the same
+  shared examples within 0.1 mm. A moved guard on a product without that profile fails its
+  job instead of printing as designed.
+- **Fixed on the way:** right-leg guards would have been printed as left ones. The model
+  only draws a left guard and nothing mirrored it.
 - Done when: preview and exported guard agree within a tolerance agreed with Zane.
 
 ## Later, not started
