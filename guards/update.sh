@@ -13,5 +13,5 @@ for stl in my-designs/*.stl; do
   node "$repo/packages/shared/scripts/guard-design.mjs" "tools/work/$name.json" "shell:Shell=$PWD/$stl"
 done
 "$repo/services/pipeline/.venv/bin/python" tools/on_leg.py
-FORMS_DESIGNS=$PWD "$freecad" "$PWD/tools/to_freecad.py" >tools/work/freecad.log 2>&1 || true
+FORMS_GUARDS=$PWD "$freecad" "$PWD/tools/to_freecad.py" >tools/work/freecad.log 2>&1 || true
 cat tools/work/made.txt

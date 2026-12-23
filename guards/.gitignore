@@ -1,0 +1,9 @@
+# Made by update.sh on this Mac. fitted-to-scan and print-files follow real scans: never commit them.
+/shop-guards/
+/fitted-to-scan/
+/print-files/
+/starter-guard.FCStd
+/tools/work/
+__pycache__/
+*.FCBak
+*.FCStd1

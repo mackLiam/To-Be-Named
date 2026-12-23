@@ -9,7 +9,7 @@ import FreeCADGui as Gui
 import Mesh
 import Part
 
-ROOT = os.environ["FORMS_DESIGNS"]
+ROOT = os.environ["FORMS_GUARDS"]
 WORK = os.path.join(ROOT, "tools", "work")
 SKIN = (0.78, 0.76, 0.74)
 COLORS = {"foam": (0.23, 0.18, 0.15), "liner": (0.23, 0.18, 0.15), "base": (0.23, 0.18, 0.15)}
@@ -157,20 +157,20 @@ def starter(plan):
     MeshPart.meshFromShape(Shape=rounded.Shape, LinearDeflection=0.05, AngularDeflection=0.2).write(
         os.path.join(WORK, "starter-check.stl")
     )
-    save(doc, os.path.join(ROOT, "start-here.FCStd"), "start-here")
+    save(doc, os.path.join(ROOT, "starter-guard.FCStd"), "starter-guard")
 
 
 try:
     with open(os.path.join(WORK, "plan.json")) as f:
         the_plan = json.load(f)
     # Never over one that has been worked on.
-    if not os.path.exists(os.path.join(ROOT, "start-here.FCStd")):
+    if not os.path.exists(os.path.join(ROOT, "starter-guard.FCStd")):
         starter(the_plan)
-    guard_files(the_plan, "shop", ["sample"])
+    guard_files(the_plan, "shop-guards", ["sample"])
     # The way you see someone standing in front of you.
     real = [leg for leg in ("right", "left") if leg in the_plan["legs"]]
     if real:
-        guard_files(the_plan, "on-my-legs", real)
+        guard_files(the_plan, "fitted-to-scan", real)
 except Exception:
     notes.append(traceback.format_exc())
 with open(os.path.join(WORK, "made.txt"), "w") as f:

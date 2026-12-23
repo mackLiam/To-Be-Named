@@ -12,7 +12,7 @@ apps/app/          Expo Router universal product app - ships iOS + Android + web
 apps/web/          Next.js - marketing site (zells.com) + internal admin panel
 services/pipeline/ Python (FastAPI) worker - measurement extraction, Onshape, STL export
 packages/shared/   Shared TypeScript types + the frozen 25-variable measurement JSON Schema
-designs/           Guard designs to open in FreeCAD, and the shop's guards on scanned legs (local only)
+guards/            Guard designs to open in FreeCAD, and the shop's guards on scanned legs (local only)
 docs/              Design docs (DESIGN.md is the source of truth)
 ```
 

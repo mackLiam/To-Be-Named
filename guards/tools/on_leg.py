@@ -18,7 +18,7 @@ from scipy.interpolate import CubicSpline
 HERE = Path(__file__).parent
 REPO = HERE.parents[1]
 WORK = HERE / "work"
-PRINT = HERE.parent / "print"
+PRINT = HERE.parent / "print-files"
 SCANS = REPO / "services/pipeline/recordings/real/2026-12-22-lidar/models/latest.json"
 SAMPLE = REPO / "packages/shared/tests/fixtures/leg-model-v1/valid-python-output.json"
 # As far round the leg as the app's preview (DEFAULT_TEMPLATE in fitPreview.ts).

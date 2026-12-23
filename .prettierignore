@@ -15,7 +15,7 @@ supabase/
 apps/app/eas.json
 # Local-only, gitignored in nested .gitignore files Prettier does not read.
 .array/
-designs/tools/work/
+guards/tools/work/
 apps/app/ios/
 apps/app/android/
 # SwiftPM build output (gitignored).
