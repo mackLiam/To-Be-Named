@@ -21,8 +21,8 @@ const config: ExpoConfig = {
   // there is no newArchEnabled toggle left in the config schema to set.
   // Mirrors colors.textPrimary / colors.background in src/theme/tokens.ts;
   // app.config cannot import app source, so keep these in lockstep by hand.
-  primaryColor: '#3A2E26',
-  backgroundColor: '#EDD27A',
+  primaryColor: '#1C1816',
+  backgroundColor: '#FAFAF9',
   icon: './assets/brand/icon-brick-512.png',
   ios: {
     bundleIdentifier: 'com.zells.app', // Bound to the store/EAS accounts; renamed deliberately, not with the brand.

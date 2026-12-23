@@ -106,7 +106,7 @@ export const fakeProducts: ProductRow[] = [
     id: C1,
     name: 'FAKE Custom Shin Guard',
     slug: 'custom-guard',
-    description: 'Printed to your scan. One piece, vented shell.',
+    description: 'Custom shell and liner, printed to your scan.',
     base_price_cents: 8900,
     currency: 'usd',
     image_url: null,

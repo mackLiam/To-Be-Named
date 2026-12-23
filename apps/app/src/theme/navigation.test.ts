@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import { AA_NORMAL_TEXT, contrastRatio } from './contrast';
-import { stackHeader, TAB_BAR_CONTENT_HEIGHT, tabBarLabelStyle, tabBarStyle } from './navigation';
+import {
+  stackHeader,
+  TAB_BAR_CONTENT_HEIGHT,
+  TAB_ICON_SIZE,
+  tabBarLabelStyle,
+  tabBarStyle,
+} from './navigation';
 import { colors, sizing } from './tokens';
 
 describe('stackHeader', () => {
@@ -10,7 +16,7 @@ describe('stackHeader', () => {
     expect(stackHeader.headerBackTitleStyle.fontFamily).toContain('Manrope');
   });
 
-  it('sits on the yellow field with primary-text tint', () => {
+  it('sits on the field with primary-text tint', () => {
     expect(stackHeader.headerStyle.backgroundColor).toBe(colors.background);
     expect(contrastRatio(stackHeader.headerTintColor, colors.background)).toBeGreaterThanOrEqual(
       AA_NORMAL_TEXT,
@@ -28,11 +34,11 @@ describe('tabBarStyle', () => {
     expect(TAB_BAR_CONTENT_HEIGHT).toBeGreaterThanOrEqual(sizing.hitTarget);
   });
 
-  it('leaves room for a 24 pt icon and a full label line inside the padding', () => {
+  it('leaves room for the icon and a full label line inside the padding', () => {
     for (const inset of [0, 34]) {
       const style = tabBarStyle(inset);
       const itemBox = style.height - style.paddingTop - style.paddingBottom;
-      expect(itemBox).toBeGreaterThanOrEqual(24 + tabBarLabelStyle.lineHeight + 8);
+      expect(itemBox).toBeGreaterThanOrEqual(TAB_ICON_SIZE + tabBarLabelStyle.lineHeight + 8);
     }
   });
 
@@ -48,9 +54,11 @@ describe('tabBarStyle', () => {
 });
 
 describe('tab bar colors', () => {
-  it('keeps active and inactive tab labels readable on the brown bar', () => {
-    expect(contrastRatio(colors.onDark, colors.surfaceDark)).toBeGreaterThanOrEqual(AA_NORMAL_TEXT);
-    expect(contrastRatio(colors.onDarkMuted, colors.surfaceDark)).toBeGreaterThanOrEqual(
+  it('keeps active and inactive tab labels readable on the bar', () => {
+    expect(contrastRatio(colors.textPrimary, colors.background)).toBeGreaterThanOrEqual(
+      AA_NORMAL_TEXT,
+    );
+    expect(contrastRatio(colors.textTertiary, colors.background)).toBeGreaterThanOrEqual(
       AA_NORMAL_TEXT,
     );
   });

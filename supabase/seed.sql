@@ -10,7 +10,7 @@
 insert into public.products (name, slug, description, base_price_cents, currency, active, availability, cad_model)
 values (
   'FORMS Custom Shin Guard', 'custom-guard',
-  'Printed to your scan. One piece, vented shell, no strap gap at the ankle.',
+  'Custom shell and liner, printed to your scan.',
   8900, 'usd', true, 'available',
   jsonb_build_object(
     'provider', 'dry_run',
@@ -24,4 +24,4 @@ values (
   )
 )
 on conflict (slug) do update
-  set cad_model = excluded.cad_model, availability = excluded.availability;
+  set description = excluded.description, cad_model = excluded.cad_model, availability = excluded.availability;

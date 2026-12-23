@@ -1,5 +1,7 @@
 import { Feather } from '@expo/vector-icons';
-import type { PropsWithChildren, ReactNode } from 'react';
+import { useFocusEffect, useSegments } from 'expo-router';
+import { setStatusBarStyle } from 'expo-status-bar';
+import { useCallback, type PropsWithChildren, type ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -7,6 +9,8 @@ import { colors, maxFontScale, sizing, spacing, typography } from '../theme/toke
 import { Heading } from './Heading';
 
 interface ScreenProps extends PropsWithChildren {
+  /** A <Stage>, drawn full-bleed above the content and under the status bar. */
+  stage?: ReactNode;
   /** Large left-aligned screen title, no trailing period. */
   title?: string;
   /** Pinned below the scroll area: the one primary action on flow screens. */
@@ -23,26 +27,42 @@ interface ScreenProps extends PropsWithChildren {
 }
 
 /**
- * Base page frame on the card yellow field. Content is left-aligned and capped
+ * Base page frame on the light field. Content is left-aligned and capped
  * so buttons stay thumb-width on a wide web window; tab screens get their
  * bottom inset from the tab bar, footer screens take it here.
  */
 export function Screen({
   children,
+  stage,
   title,
   footer,
   onRefresh,
   refreshing = false,
   back,
 }: ScreenProps) {
+  const onStage = Boolean(stage);
+  // The scan sheet leaves the status bar over the darkened screen behind it.
+  const inSheet = useSegments()[0] === 'capture-info';
+  const lightBar = onStage || inSheet;
+  // On focus, not on mount: tab screens stay mounted behind each other.
+  useFocusEffect(
+    useCallback(() => {
+      setStatusBarStyle(lightBar ? 'light' : 'dark');
+    }, [lightBar]),
+  );
   return (
     <SafeAreaView
       style={styles.safeArea}
-      edges={footer ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']}
+      edges={[
+        ...(onStage ? [] : (['top'] as const)),
+        'left',
+        'right',
+        ...(footer ? (['bottom'] as const) : []),
+      ]}
     >
       <ScrollView
         style={styles.container}
-        contentContainerStyle={styles.content}
+        automaticallyAdjustKeyboardInsets
         // A tap on a button while the keyboard is up should press it, not
         // only dismiss the keyboard (sign-in and profile forms).
         keyboardShouldPersistTaps="handled"
@@ -51,19 +71,22 @@ export function Screen({
             <RefreshControl
               refreshing={refreshing}
               onRefresh={onRefresh}
-              tintColor={colors.textPrimary}
+              tintColor={onStage ? colors.onDark : colors.textPrimary}
               colors={[colors.action]}
             />
           )
         }
       >
-        {back && <BackBar {...back} />}
-        {title && (
-          <Heading level="h1" style={styles.title}>
-            {title}
-          </Heading>
-        )}
-        {children}
+        {stage}
+        <View style={styles.content}>
+          {back && <BackBar {...back} />}
+          {title && (
+            <Heading level="h1" style={styles.title}>
+              {title}
+            </Heading>
+          )}
+          {children}
+        </View>
       </ScrollView>
       {footer && <View style={styles.footer}>{footer}</View>}
     </SafeAreaView>
@@ -112,7 +135,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: sizing.gutter,
     paddingTop: spacing.md,
     paddingBottom: spacing.md,
-    gap: spacing.xs,
+    gap: spacing.sm,
     borderTopWidth: 1,
     borderTopColor: colors.border,
   },

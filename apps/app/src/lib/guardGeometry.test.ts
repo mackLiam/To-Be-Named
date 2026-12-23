@@ -1,0 +1,139 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import type { Measurements } from '@forms/shared';
+
+import { GUARD_TEMPLATES } from './fitPreview';
+import {
+  fitGuard,
+  fitGuardToModel,
+  guardMeshes,
+  plainLeg,
+  ringsFromMeasurements,
+} from './guardGeometry';
+import type { TriangleMesh } from './legGeometry';
+import { SLICE_DIMS, SLICES, sliceKey } from './library';
+
+const values = { Leg_Length: 390 } as Measurements;
+SLICES.forEach((slice, i) => {
+  for (const dim of SLICE_DIMS) values[sliceKey(slice, dim)] = 68 + i * 12;
+});
+const club = GUARD_TEMPLATES.club;
+
+function range(mesh: TriangleMesh, axis: number): [number, number] {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = axis; i < mesh.positions.length; i += 3) {
+    lo = Math.min(lo, mesh.positions[i]!);
+    hi = Math.max(hi, mesh.positions[i]!);
+  }
+  return [lo, hi];
+}
+
+/** Six times the enclosed volume; positive only when faces point outward. */
+function signedVolume({ positions: p, indices }: TriangleMesh): number {
+  let sum = 0;
+  for (let i = 0; i < indices.length; i += 3) {
+    const [a, b, c] = [indices[i]! * 3, indices[i + 1]! * 3, indices[i + 2]! * 3];
+    sum +=
+      p[a]! * (p[b + 1]! * p[c + 2]! - p[b + 2]! * p[c + 1]!) +
+      p[a + 1]! * (p[b + 2]! * p[c]! - p[b]! * p[c + 2]!) +
+      p[a + 2]! * (p[b]! * p[c + 1]! - p[b + 1]! * p[c]!);
+  }
+  return sum;
+}
+
+describe('fitGuard', () => {
+  const fitted = fitGuard(values, club)!;
+  const { shell: shellMesh, liner } = fitted.guard!;
+
+  it('draws finite, outward-facing solids', () => {
+    for (const mesh of [fitted.leg, shellMesh, liner]) {
+      expect([...mesh.positions, ...mesh.normals].every(Number.isFinite)).toBe(true);
+      expect(Math.max(...mesh.indices)).toBeLessThan(mesh.positions.length / 3);
+      expect(signedVolume(mesh)).toBeGreaterThan(0);
+    }
+  });
+
+  it('covers the template band of the leg, give or take the bowed edge', () => {
+    const [lo, hi] = range(shellMesh, 2);
+    expect(Math.abs(lo - club.bottom * 390)).toBeLessThan(6);
+    expect(Math.abs(hi - club.top * 390)).toBeLessThan(6);
+  });
+
+  it('sits in front of the leg and never wraps to the back', () => {
+    const shell = range(shellMesh, 1);
+    const leg = range(fitted.leg, 1);
+    expect(shell[1]).toBeGreaterThan(leg[1]);
+    expect(shell[0]).toBeGreaterThan(leg[0] + 20);
+  });
+
+  it('keeps every shell point outside the leg', () => {
+    const rings = ringsFromMeasurements(values);
+    const p = shellMesh.positions;
+    for (let i = 0; i < p.length; i += 3) {
+      const ring = rings.reduce((best, r) =>
+        Math.abs(r.z - p[i + 2]!) < Math.abs(best.z - p[i + 2]!) ? r : best,
+      );
+      const half = Math.max(...ring.points.map(([x]) => x));
+      expect(Math.hypot(p[i]!, p[i + 1]! - ring.center[1])).toBeGreaterThan(half);
+    }
+  });
+
+  it('shows the liner past the shell on both sides', () => {
+    expect(range(liner, 0)[1]).toBeGreaterThan(range(shellMesh, 0)[1] - 5);
+    expect(range(liner, 2)[1]).toBeGreaterThan(range(shellMesh, 2)[1]);
+  });
+
+  it('draws nothing for missing or unusable measurements', () => {
+    expect(fitGuard(undefined, club)).toBeNull();
+    expect(fitGuard({ Leg_Length: 390 }, club)).toBeNull();
+    expect(fitGuard({ ...values, S2_OW: Number.NaN }, club)).toBeNull();
+  });
+});
+
+describe('guardMeshes', () => {
+  it('rejects a band outside the leg', () => {
+    const rings = ringsFromMeasurements(values);
+    for (const [bottom, top] of [
+      [0.5, 0.5],
+      [-0.1, 0.5],
+      [0.2, 1.1],
+      [Number.NaN, 0.5],
+    ] as const) {
+      expect(() => guardMeshes(rings, { ...club, bottom, top })).toThrow(RangeError);
+    }
+  });
+});
+
+describe('fitGuardToModel', () => {
+  const model = JSON.parse(
+    readFileSync(
+      join(
+        __dirname,
+        '../../../../packages/shared/tests/fixtures/leg-model-v1/valid-python-output.json',
+      ),
+      'utf8',
+    ),
+  ) as Record<string, unknown>;
+
+  it('fits a scanned leg model', () => {
+    const fitted = fitGuardToModel(model, club)!;
+    expect(fitted.legLengthMm).toBeCloseTo(model.leg_length_mm as number, 3);
+    expect(signedVolume(fitted.guard!.shell)).toBeGreaterThan(0);
+    expect([...fitted.guard!.shell.positions].every(Number.isFinite)).toBe(true);
+  });
+
+  it('draws nothing for an invalid model', () => {
+    expect(fitGuardToModel({ ...model, rings: [] }, club)).toBeNull();
+  });
+});
+
+describe('plainLeg', () => {
+  it('is a leg with no guard on it', () => {
+    expect(plainLeg().guard).toBeNull();
+    expect(signedVolume(plainLeg().leg)).toBeGreaterThan(0);
+  });
+});

@@ -3,9 +3,11 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { BackButton } from '../../src/components/BackButton';
 import { Body } from '../../src/components/Body';
 import { Button } from '../../src/components/Button';
 import { Heading } from '../../src/components/Heading';
+import { ProductImage } from '../../src/components/ProductDetail';
 import { Screen } from '../../src/components/Screen';
 import { EmptyState, ErrorState, LoadingState } from '../../src/components/StateView';
 import { useAccount } from '../../src/hooks/useAccount';
@@ -34,6 +36,7 @@ export default function OrderScreen() {
   if (!scan.session || (legs.length === 0 && scan.loading)) {
     return (
       <Screen onRefresh={scan.reload} refreshing={false}>
+        <Top />
         {scan.loading ? (
           <LoadingState label="Loading this scan" />
         ) : scan.error ? (
@@ -63,11 +66,13 @@ export default function OrderScreen() {
           </Button>
         }
       >
-        <EmptyState title="Nothing to order yet" line="This scan is still being measured." />
+        <Top />
+        <EmptyState title="Nothing to order yet" line="Your legs are still being measured." />
       </Screen>
     );
   }
 
+  const legLine = legs.length === 1 && legs[0] ? LEG_LABEL[legs[0].leg] : 'Left and right';
   // The server refuses unpurchasable products; the picker never offers them.
   const options = products.data.filter((candidate) => candidate.purchasable);
   const product: Product | undefined =
@@ -81,9 +86,22 @@ export default function OrderScreen() {
   });
   const footer = product ? (
     member ? (
-      <Button busy={checkout.busy} onPress={() => checkout.start({ productId: product.id, legs })}>
-        {checkout.busy ? 'Opening payment' : 'Continue to payment'}
-      </Button>
+      <>
+        {checkout.error && (
+          <View accessibilityLiveRegion="polite" role="alert">
+            <Body color={colors.danger}>{checkoutErrorMessage(checkout.error)}</Body>
+          </View>
+        )}
+        <Body variant="caption" color={colors.textSecondary} style={styles.secure}>
+          Secure payment with Stripe.
+        </Body>
+        <Button
+          busy={checkout.busy}
+          onPress={() => checkout.start({ productId: product.id, legs })}
+        >
+          {checkout.busy ? 'Opening payment' : 'Continue to payment'}
+        </Button>
+      </>
     ) : (
       <Button onPress={() => router.navigate('/profile')}>Save your scans to order</Button>
     )
@@ -91,12 +109,23 @@ export default function OrderScreen() {
 
   return (
     <Screen onRefresh={products.reload} refreshing={products.loading} footer={footer}>
-      <Heading level="display">{legs.length === 1 ? 'Your guard' : 'Your pair'}</Heading>
-      <View style={{ height: spacing.sm }} />
-      <Body color={colors.textSecondary}>
-        {legs.length === 1 && legs[0] ? LEG_LABEL[legs[0].leg] : 'Both legs'}, printed to this scan.
-      </Body>
-      <View style={{ height: spacing.xl }} />
+      <Top />
+      <Heading level="h1" style={styles.title}>
+        {legs.length === 1 ? 'Your guard' : 'Your pair'}
+      </Heading>
+      {product && (
+        <View style={styles.summary}>
+          <View style={styles.tile}>
+            <ProductImage product={product} inset={false} />
+          </View>
+          <View style={styles.summaryText}>
+            <Heading level="h3">{product.name}</Heading>
+            <Body variant="bodySmall" color={colors.textSecondary}>
+              {legLine}, made from your scan
+            </Body>
+          </View>
+        </View>
+      )}
 
       {productsView === 'loading' && <LoadingState label="Loading guards" />}
       {productsView === 'error' && (
@@ -107,75 +136,98 @@ export default function OrderScreen() {
         />
       )}
       {productsView === 'empty' && <EmptyState title="Nothing on sale right now" />}
-      <View accessibilityRole="radiogroup" style={styles.options}>
-        {options.map((option) => {
-          const selected = option.id === product?.id;
-          return (
-            <Pressable
-              key={option.id}
-              onPress={() => setPickedId(option.id)}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: selected }}
-              style={({ pressed }) => [
-                styles.option,
-                selected && styles.optionSelected,
-                pressed && !selected && styles.optionPressed,
-              ]}
-            >
-              <View style={styles.optionHeader}>
-                {/* Shape, not only border color, marks the pick. */}
-                <Feather
-                  name={selected ? 'check-square' : 'square'}
-                  size={22}
-                  color={colors.textPrimary}
-                  accessibilityElementsHidden
-                  importantForAccessibility="no"
-                />
-                <Text
-                  maxFontSizeMultiplier={maxFontScale.h3}
-                  style={[typography.h3, styles.optionName]}
-                >
-                  {option.name}
-                </Text>
-                <Body variant="bodyStrong">{formatMoney(option.priceCents, option.currency)}</Body>
-              </View>
-              <Body variant="bodySmall" color={colors.textSecondary}>
-                {option.description}
-              </Body>
-            </Pressable>
-          );
-        })}
-      </View>
+      {/* Coming from a product, the choice is already made. */}
+      {!productParam && options.length > 1 && (
+        <View accessibilityRole="radiogroup" style={styles.options}>
+          {options.map((option) => {
+            const selected = option.id === product?.id;
+            return (
+              <Pressable
+                key={option.id}
+                onPress={() => setPickedId(option.id)}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: selected }}
+                style={({ pressed }) => [
+                  styles.option,
+                  selected && styles.optionSelected,
+                  pressed && !selected && styles.optionPressed,
+                ]}
+              >
+                <View style={styles.optionHeader}>
+                  {/* Shape, not only border color, marks the pick. */}
+                  <Feather
+                    name={selected ? 'check-circle' : 'circle'}
+                    size={22}
+                    color={colors.textPrimary}
+                    accessibilityElementsHidden
+                    importantForAccessibility="no"
+                  />
+                  <Text
+                    maxFontSizeMultiplier={maxFontScale.h3}
+                    style={[typography.h3, styles.optionName]}
+                  >
+                    {option.name}
+                  </Text>
+                  <Body variant="bodyStrong">
+                    {formatMoney(option.priceCents, option.currency)}
+                  </Body>
+                </View>
+                <Body variant="bodySmall" color={colors.textSecondary}>
+                  {option.description}
+                </Body>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
 
       {product && (
         <View style={styles.total}>
           <View style={styles.totalRow} accessible>
             <Body color={colors.textSecondary}>
-              {legs.length === 1 ? 'Total, one guard' : 'Total, two guards'}
+              {`${legs.length} ${legs.length === 1 ? 'guard' : 'guards'} x ${formatMoney(product.priceCents, product.currency)}`}
             </Body>
-            <Text maxFontSizeMultiplier={maxFontScale.h2} style={[typography.h2, styles.amount]}>
+            <Text maxFontSizeMultiplier={maxFontScale.h1} style={[typography.h1, styles.amount]}>
               {formatMoney(orderTotalCents(product.priceCents, legs.length), product.currency)}
             </Text>
           </View>
-          <Body variant="caption" color={colors.textSecondary}>
-            {member ? 'Secure payment with Stripe.' : 'Ordering needs an account.'}
-          </Body>
+          {!member && (
+            <Body variant="caption" color={colors.textSecondary}>
+              Ordering needs an account.
+            </Body>
+          )}
           {/* TODO(liam): a buyer paying for a custom item expects delivery time and
               the remake or returns policy here, before payment. Neither is
               decided, so nothing is shown; add one line each once they are. */}
-          {member && checkout.error && (
-            <View accessibilityLiveRegion="polite" role="alert">
-              <Body color={colors.danger}>{checkoutErrorMessage(checkout.error)}</Body>
-            </View>
-          )}
         </View>
       )}
     </Screen>
   );
 }
 
+function Top() {
+  return (
+    <View style={styles.top}>
+      <BackButton />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  top: { marginTop: -spacing.md, marginBottom: spacing.lg },
+  title: { marginBottom: spacing.lg },
+  secure: { textAlign: 'center', marginBottom: spacing.xs },
+  summary: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  tile: {
+    width: 96,
+    height: 116,
+    borderRadius: radius,
+    overflow: 'hidden',
+    backgroundColor: colors.surfaceDark,
+  },
+  summaryText: { flex: 1, gap: spacing.xs },
   options: {
+    marginTop: spacing.lg,
     gap: spacing.sm,
   },
   option: {
@@ -203,7 +255,10 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
   },
   total: {
-    marginTop: spacing.xl,
+    marginTop: spacing.lg,
+    paddingTop: spacing.lg,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
     gap: spacing.xs,
   },
   totalRow: {

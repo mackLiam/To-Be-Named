@@ -69,17 +69,12 @@ function RootStack({ fontsReady }: { fontsReady: boolean }) {
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="capture" />
           <Stack.Screen name="measure/[scanId]" />
-          <Stack.Screen
-            name="scan/[key]"
-            options={{ ...stackHeader, headerTitle: 'Scan', headerBackTitle: 'Scans' }}
-          />
+          <Stack.Screen name="scan/[key]" />
+          <Stack.Screen name="product/[id]" />
+          <Stack.Screen name="order/[key]" />
           <Stack.Screen
             name="capture-info"
             options={{ ...stackHeader, headerTitle: 'New scan', presentation: 'modal' }}
-          />
-          <Stack.Screen
-            name="order/[key]"
-            options={{ ...stackHeader, headerTitle: 'Order', headerBackTitle: 'Scan' }}
           />
         </Stack.Protected>
         <Stack.Protected guard={account === null}>

@@ -1,3 +1,5 @@
+import type { OrderStatus } from '@forms/shared';
+
 /**
  * Order display helpers for the Orders tab. Pure, tested in orders.test.ts.
  */
@@ -23,3 +25,17 @@ export function trackingUrl(carrier: string | null, trackingNumber: string | nul
     : undefined;
   return build && trackingNumber ? build(encodeURIComponent(trackingNumber.trim())) : null;
 }
+
+/** The four stops every paid order makes, in order. */
+export const ORDER_STEPS = ['Paid', 'In production', 'Shipped', 'Delivered'] as const;
+
+/** What the customer reads, and how many steps are done; null when the order
+ * is not moving, so no progress is drawn. */
+export const ORDER_PROGRESS: Record<OrderStatus, { sentence: string; done: number | null }> = {
+  pending_payment: { sentence: 'Payment not finished', done: null },
+  paid: { sentence: 'Payment received', done: 1 },
+  in_production: { sentence: 'In production', done: 2 },
+  shipped: { sentence: 'On the way', done: 3 },
+  delivered: { sentence: 'Delivered', done: 4 },
+  cancelled: { sentence: 'Cancelled', done: null },
+};

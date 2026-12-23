@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { orderReference, trackingUrl } from './orders';
+import { ORDER_PROGRESS, ORDER_STEPS, orderReference, trackingUrl } from './orders';
 
 describe('orderReference', () => {
   it('is the first 8 characters, upper case', () => {
@@ -27,5 +27,15 @@ describe('trackingUrl', () => {
     expect(trackingUrl('Royal Mail', '123')).toBeNull();
     expect(trackingUrl(null, '123')).toBeNull();
     expect(trackingUrl('ups', null)).toBeNull();
+  });
+});
+
+describe('ORDER_PROGRESS', () => {
+  it('moves forward one step at a time and never shows progress for a stalled order', () => {
+    const moving = ['paid', 'in_production', 'shipped', 'delivered'] as const;
+    expect(moving.map((s) => ORDER_PROGRESS[s].done)).toEqual([1, 2, 3, 4]);
+    expect(ORDER_STEPS).toHaveLength(4);
+    expect(ORDER_PROGRESS.pending_payment.done).toBeNull();
+    expect(ORDER_PROGRESS.cancelled.done).toBeNull();
   });
 });

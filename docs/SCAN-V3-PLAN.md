@@ -909,14 +909,18 @@ Below the fold, one grouped list of tappable rows (not a stack of toggles):
 - **Adjust measurements:** the existing adjust flow; on return the worker
   re-fuses (seconds) and the model updates when the new leg model arrives.
 
-Material and lighting: leg matte brown 100 (#C0A965), guard bright brick
-(#E0513F; brick 500 sinks into brown), bands and rings as yellow hairlines.
-One key light, no specular gloss or environment reflections, a faint
-brown-on-brown contact shadow. A neutral, non-skin leg reads as a precise
-model, avoids the uncanny, and is inclusive. If the printed guard's real
-colour differs from bright brick, show the true colour instead (check with
+Material and lighting (changed 2026-12-22 with the clean palette): leg in a
+warm grey (`colors.modelLeg`), guard shell card yellow over a brick liner, on a
+near-black stage. Matte, one key light from the left and a weak fill. The guard
+is a curved shell built from the leg itself (`src/lib/guardGeometry.ts`), not a
+band. If the printed guard's real colours differ, show the true ones (check with
 the print partner). Colours come from src/theme/tokens.ts, never raw hex in
 components.
+
+Built so far in the app: orbit by sideways drag, the entrance, left and right
+switch, no coverage percentage (it reads as a protection claim). It draws from
+the 25 measurements until the app is served leg models. Not built: zoom, the
+measurement rings, comparing with a stock size.
 
 Before the server answers, the processing screen shows the ghost leg from the
 capture, turning, with "Shaping your guard". This wait is also where the

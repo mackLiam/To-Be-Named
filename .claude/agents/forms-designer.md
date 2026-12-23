@@ -122,3 +122,14 @@ binding, same weight as the bans above.
 - Primary actions are confident: full width or bottom-pinned, sentence case.
   Settings-style content is a grouped list of tappable rows, not stacks of
   heading, paragraph and button.
+- No yellow backgrounds in the app (2026-12-22): "it looks ugly and tinted, I
+  want it to be cleaner". This overrides the "card yellow is the field" and "no
+  white" rules above for apps/app. The field is near-white (#FAFAF9), the dark
+  stage is near-black (#1C1816), neutrals are close to gray, buttons are brick
+  500 with near-white text. Card yellow appears only on the guard itself and the
+  wordmark on dark. Values: apps/app/src/theme/tokens.ts. The website still has
+  the old palette until Liam decides on it.
+- Show the real product (2026-12-22): guard pictures are renders of the CAD
+  part (apps/app/assets/products/render-guards.py), never invented vents, lines
+  or glow. In 3D, the guard is fitted to the customer's own measurements.
+- One obvious action per screen, on the light area below the stage.

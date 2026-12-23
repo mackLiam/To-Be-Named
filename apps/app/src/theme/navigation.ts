@@ -14,16 +14,18 @@ export const stackHeader = {
   headerBackTitleStyle: { fontFamily: fontFamily.bodyMedium },
 } as const;
 
-/** Tab bar: stud brown block, yellow active, muted inactive (5.7:1 on brown).
- * The item box (height minus padding) must hold a 24 pt icon plus a 16 pt
+/** Tab bar: the field itself with a hairline above, near-black active.
+ * The item box (height minus padding) must hold the icon plus a 16 pt
  * label line; 48 squeezed the label to 10 pt and clipped it on web. */
-export const TAB_BAR_CONTENT_HEIGHT = 64;
+export const TAB_BAR_CONTENT_HEIGHT = 56;
+export const TAB_ICON_SIZE = 22;
 const TAB_BAR_PAD = spacing.xs;
 
 export function tabBarStyle(bottomInset: number) {
   return {
-    backgroundColor: colors.surfaceDark,
-    borderTopWidth: 0,
+    backgroundColor: colors.background,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
     height: TAB_BAR_CONTENT_HEIGHT + bottomInset,
     paddingTop: TAB_BAR_PAD,
     paddingBottom: Math.max(bottomInset, TAB_BAR_PAD),

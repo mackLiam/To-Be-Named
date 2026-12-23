@@ -7,39 +7,43 @@ describe('brand colors', () => {
   it('pins the four FORMS palette colors from the designer', () => {
     expect(colors.yellow).toBe('#EDD27A');
     expect(colors.brick[500]).toBe('#B0362C');
-    expect(colors.brown[900]).toBe('#3A2E26');
+    expect(colors.brown).toBe('#3A2E26');
     expect(colors.brightBrick).toBe('#E0513F');
   });
 
-  it('derives neutrals by tinting brown toward yellow, never pure gray', () => {
-    for (const hex of Object.values(colors.brown)) {
-      expect(hex).not.toMatch(/^#([0-9A-F]{2})\1\1$/i); // rejects R=G=B, e.g. #888888
+  it('keeps surfaces clean: no channel strays far enough to read as a tint', () => {
+    for (const hex of Object.values(colors.neutral)) {
+      const channels = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+      expect(Math.max(...channels) - Math.min(...channels)).toBeLessThanOrEqual(16);
     }
   });
 
-  it('has no white in the palette', () => {
-    const all = JSON.stringify(colors).toUpperCase();
-    expect(all).not.toContain('#FFFFFF');
+  it('never uses card yellow as a surface', () => {
+    for (const surface of [colors.background, colors.surfaceMuted, colors.surfaceDark]) {
+      expect(surface).not.toBe(colors.yellow);
+    }
   });
 });
 
 describe('contrast rules', () => {
   const pairs: [string, string, string][] = [
-    ['primary text on yellow', colors.textPrimary, colors.background],
+    ['primary text on the field', colors.textPrimary, colors.background],
     ['primary text on muted surface', colors.textPrimary, colors.surfaceMuted],
-    ['secondary text on yellow', colors.textSecondary, colors.background],
+    ['secondary text on the field', colors.textSecondary, colors.background],
     ['secondary text on muted surface', colors.textSecondary, colors.surfaceMuted],
-    ['tertiary text on yellow', colors.textTertiary, colors.background],
+    ['tertiary text on the field', colors.textTertiary, colors.background],
     ['tertiary text on muted surface', colors.textTertiary, colors.surfaceMuted],
-    ['primary button label (yellow on action fill)', colors.onAction, colors.action],
+    ['primary button label', colors.onAction, colors.action],
     ['pressed primary button label', colors.onAction, colors.actionPressed],
-    ['small action text on yellow', colors.action, colors.background],
-    ['secondary button label (yellow on brown)', colors.onDark, colors.surfaceDark],
-    ['pressed secondary button label', colors.onDark, colors.brown[700]],
+    ['small action text on the field', colors.action, colors.background],
+    ['secondary button label', colors.onDark, colors.surfaceDark],
+    ['pressed secondary button label', colors.onDark, colors.neutral[700]],
     ['muted text on dark sections', colors.onDarkMuted, colors.surfaceDark],
-    ['failure text on yellow', colors.danger, colors.background],
+    ['text on raised dark controls', colors.onDark, colors.surfaceDarkRaised],
+    ['muted text on raised dark controls', colors.onDarkMuted, colors.surfaceDarkRaised],
+    ['failure text on the field', colors.danger, colors.background],
     ['failure text on muted surface', colors.danger, colors.surfaceMuted],
-    ['yellow text on failure fill', colors.yellow, colors.danger],
+    ['text on failure fill', colors.onAction, colors.danger],
   ];
 
   it.each(pairs)('passes AA normal text: %s', (_name, fg, bg) => {
@@ -50,34 +54,21 @@ describe('contrast rules', () => {
     expect(contrastRatio(colors.textTertiary, colors.border)).toBeGreaterThanOrEqual(AA_LARGE_TEXT);
   });
 
-  it('passes AA large text for bright brick accents on brown', () => {
+  it('passes AA large text for bright brick accents on dark', () => {
     expect(contrastRatio(colors.accentOnDark, colors.surfaceDark)).toBeGreaterThanOrEqual(
       AA_LARGE_TEXT,
     );
   });
 
-  it('passes AA large text for brand brick display type on yellow', () => {
-    expect(contrastRatio(colors.brick[500], colors.background)).toBeGreaterThanOrEqual(
+  it('keeps the guard and the leg apart in the 3D view', () => {
+    expect(contrastRatio(colors.yellow, colors.modelLeg)).toBeGreaterThanOrEqual(AA_LARGE_TEXT);
+    expect(contrastRatio(colors.modelLeg, colors.surfaceDark)).toBeGreaterThanOrEqual(
       AA_LARGE_TEXT,
     );
   });
 
-  it('keeps brand brick 500 out of small text (fails normal AA with yellow)', () => {
-    // Guardrail for "action is brick 600, not 500": if this starts passing,
-    // the palette changed and brick 500 may be usable as the action fill.
-    expect(contrastRatio(colors.brick[500], colors.yellow)).toBeLessThan(AA_NORMAL_TEXT);
-    expect(colors.action).not.toBe(colors.brick[500]);
-  });
-
-  it('never allows bright brick on yellow (fails even large-text AA)', () => {
-    // Guardrail for the "bright brick on brown only" brand rule: if this ever
-    // starts passing, the palette changed and the rule needs re-checking.
-    expect(contrastRatio(colors.brightBrick, colors.yellow)).toBeLessThan(AA_LARGE_TEXT);
-  });
-
   it('keeps the failure color visibly distinct from the brand brick', () => {
     expect(contrastRatio(colors.danger, colors.brick[500])).toBeGreaterThanOrEqual(1.5);
-    expect(contrastRatio(colors.danger, colors.action)).toBeGreaterThanOrEqual(1.4);
   });
 });
 

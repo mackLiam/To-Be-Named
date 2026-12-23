@@ -5,52 +5,46 @@
  * did not come from this file. See .claude/agents/forms-designer.md for the
  * brand rules this file encodes.
  *
- * Brand system (designer's colors.txt, "5a Faded Card"): card yellow, brick
- * red, stud brown, bright brick. Nothing else as a brand color; no white.
- * Neutrals are stud brown tinted toward card yellow, never pure gray.
- * Every text/background pair used below is asserted in tokens.test.ts.
+ * Clean, not tinted (Liam, 2026-12-22): the field is a near-white neutral and
+ * the dark is near-black. Color is spent on three things only: brick for
+ * actions, card yellow for the product and the wordmark on dark, oxblood for
+ * failure. Every text/background pair used is asserted in tokens.test.ts.
  */
 
 // ---------------------------------------------------------------------------
 // Color
 // ---------------------------------------------------------------------------
 
-/** Card yellow: the field. Main background everywhere light. */
+/** Card yellow: the guard's shell and the wordmark on dark. Never a background. */
 const yellow = '#EDD27A';
 
+/** Stud brown: the wordmark's O on light. */
+const brown = '#3A2E26';
+
 /**
- * Stud brown is the anchor: primary text on yellow, dark sections. The scale
- * is a linear mix of 900 toward card yellow at uneven stops: yellow is
- * mid-luminance, so only the first ~20% of the ramp still passes AA as text. 700 and 500 sit inside that band (text); 300 and
- * below are non-text only (borders, rules, disabled, surfaces).
+ * Neutrals, a trace warm so they sit with the brand colors without reading as
+ * a tint. 600 and 700 are text on light; 300 and lighter are never text there.
  */
-const brown = {
-  900: '#3A2E26', // base, 0% - primary text on yellow, dark section backgrounds
-  700: '#4C3E2E', // 10% - secondary text (6.9:1 on yellow), pressed dark fill
-  500: '#5E4F37', // 20% - tertiary text (5.3:1 on yellow, 4.8:1 on brown 50)
-  300: '#948050', // 50% - disabled text, strong hairlines; never body text
-  100: '#C0A965', // 75% - borders on yellow; muted text on brown 900 (5.7:1)
-  50: '#E2C875', // 94% - muted section surface on the yellow field
+const neutral = {
+  950: '#1C1816', // primary text (16.9:1 on 50), dark stages
+  900: '#2E2926', // raised controls on 950
+  700: '#57504B', // secondary text (7.6:1 on 50)
+  600: '#6B645E', // tertiary text (5.6:1 on 50)
+  500: '#756C65', // the leg in the 3D view; graphics only
+  300: '#A8A39D', // disabled outlines
+  250: '#B5AEA8', // muted text on 950 (8.0:1)
+  200: '#DDDAD6', // hairlines, disabled fills
+  100: '#F0EFED', // grouped rows, muted surfaces
+  50: '#FAFAF9', // the field
 } as const;
 
 /**
- * Brick red. 500 is the pinned brand hex: wordmark letters, large display
- * accents, graphic fills with no small text. It is 4.1:1 against yellow, so it
- * fails AA for normal text in either direction (brick text on yellow, yellow
- * text on brick). 600 is brick mixed 15% toward stud brown, the smallest step
- * that clears 4.5:1 with yellow: it is the action fill (buttons, banners,
- * badges) and the color of small action text. 700 (30%) is the pressed state.
+ * Brick red. 500 is the brand hex and, on a near-white field, passes as both a
+ * button fill and small text (5.9:1). 600 is the pressed fill.
  */
-const brick = {
-  500: '#B0362C',
-  600: '#9E352B',
-  700: '#8D342A',
-} as const;
+const brick = { 500: '#B0362C', 600: '#9E352B' } as const;
 
-/**
- * Bright brick: accent on stud brown ONLY (3.4:1 there, large text and
- * graphics only; 2.6:1 on yellow, so never on the light field at any size).
- */
+/** Bright brick: on dark only, large text and graphics. */
 const brightBrick = '#E0513F';
 
 export const colors = {
@@ -58,26 +52,27 @@ export const colors = {
   brown,
   brick,
   brightBrick,
-  // Semantic aliases - prefer these in screens over the raw scale where the
-  // usage is generic, so intent stays legible in component code.
-  background: yellow,
-  surfaceMuted: brown[50],
-  textPrimary: brown[900],
-  textSecondary: brown[700],
-  textTertiary: brown[500],
-  border: brown[100],
-  disabled: brown[300],
-  action: brick[600],
-  actionPressed: brick[700],
-  onAction: yellow,
-  surfaceDark: brown[900],
-  onDark: yellow,
-  onDarkMuted: brown[100],
+  neutral,
+  // Semantic aliases: prefer these in screens over the raw scale.
+  background: neutral[50],
+  surfaceMuted: neutral[100],
+  textPrimary: neutral[950],
+  textSecondary: neutral[700],
+  textTertiary: neutral[600],
+  border: neutral[200],
+  disabled: neutral[300],
+  action: brick[500],
+  actionPressed: brick[600],
+  onAction: neutral[50],
+  surfaceDark: neutral[950],
+  surfaceDarkRaised: neutral[900],
+  onDark: neutral[50],
+  onDarkMuted: neutral[250],
   accentOnDark: brightBrick,
+  modelLeg: neutral[500],
   /**
    * Scan/order failure states only, never decorative. A red here would read
-   * as the brand (brick), so failure is a dark cool oxblood: 1.6:1 darker than
-   * brick 500 and shifted toward crimson, 6.8:1 on yellow. Failure copy must
+   * as the brand (brick), so failure is a dark cool oxblood. Failure copy must
    * also say it failed in words; color is never the only signal.
    */
   danger: '#7D1D2C',
@@ -99,10 +94,10 @@ export const spacing = {
   xs: 4,
   sm: 8,
   md: 16,
-  lg: 28,
-  xl: 48,
-  xxl: 72,
-  xxxl: 112,
+  lg: 24,
+  xl: 40,
+  xxl: 64,
+  xxxl: 96,
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -120,18 +115,18 @@ export const fontFamily = {
 } as const;
 
 export const typography = {
-  display: { fontFamily: fontFamily.display, fontSize: 56, lineHeight: 60, letterSpacing: -0.5 },
-  h1: { fontFamily: fontFamily.headingBold, fontSize: 40, lineHeight: 44, letterSpacing: -0.25 },
-  h2: { fontFamily: fontFamily.headingSemiBold, fontSize: 28, lineHeight: 32, letterSpacing: 0 },
-  h3: { fontFamily: fontFamily.headingSemiBold, fontSize: 20, lineHeight: 26, letterSpacing: 0 },
+  display: { fontFamily: fontFamily.display, fontSize: 44, lineHeight: 46, letterSpacing: -0.8 },
+  h1: { fontFamily: fontFamily.headingBold, fontSize: 32, lineHeight: 36, letterSpacing: -0.4 },
+  h2: { fontFamily: fontFamily.headingSemiBold, fontSize: 24, lineHeight: 28, letterSpacing: -0.2 },
+  h3: { fontFamily: fontFamily.headingSemiBold, fontSize: 20, lineHeight: 25, letterSpacing: 0 },
   body: { fontFamily: fontFamily.body, fontSize: 16, lineHeight: 24, letterSpacing: 0 },
   bodyStrong: { fontFamily: fontFamily.bodyMedium, fontSize: 16, lineHeight: 24, letterSpacing: 0 },
   bodySmall: { fontFamily: fontFamily.body, fontSize: 14, lineHeight: 20, letterSpacing: 0 },
   label: {
     fontFamily: fontFamily.bodyBold,
     fontSize: 13,
-    lineHeight: 16,
-    letterSpacing: 0.6,
+    lineHeight: 18,
+    letterSpacing: 0,
   },
   caption: { fontFamily: fontFamily.bodyMedium, fontSize: 12, lineHeight: 16, letterSpacing: 0 },
   /** Button and tappable-row labels: sentence case, never uppercase. */
@@ -142,7 +137,7 @@ export type TypeLevel = keyof typeof typography;
 
 /**
  * Dynamic type ceilings. Body text scales with the system setting without a
- * cap (WCAG 1.4.4 asks for 200%); display levels are capped because a 56 pt
+ * cap (WCAG 1.4.4 asks for 200%); display levels are capped because a 44 pt
  * headline at 3x breaks words mid-glyph on a 360 pt screen, and a capped
  * headline is still far larger than the body text it heads.
  */
@@ -173,6 +168,11 @@ export const sizing = {
   gutter: spacing.lg,
   /** Reading column cap on wide web windows. */
   column: 560,
+  /** Brown stage heights, as fractions of the window, and their floor in pt. */
+  stageHome: 0.52,
+  stageResult: 0.56,
+  stageSignIn: 0.42,
+  stageMin: 320,
 } as const;
 
 // Fonts to load with expo-font in the root layout. Keys match fontFamily

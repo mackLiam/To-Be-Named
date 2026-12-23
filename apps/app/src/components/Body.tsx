@@ -16,10 +16,10 @@ const VARIANT_STYLES: Record<Variant, TextStyle> = {
   bodyStrong: typography.bodyStrong,
   bodySmall: typography.bodySmall,
   caption: typography.caption,
-  label: { ...typography.label, textTransform: 'uppercase' },
+  label: typography.label,
 };
 
-/** Manrope body text. `label` variant is for small uppercase eyebrows, never a pill. */
+/** Manrope body text. `label` is for small bold captions, sentence case, never a pill. */
 export function Body({ variant = 'body', color = colors.textPrimary, children, style }: BodyProps) {
   return (
     <Text

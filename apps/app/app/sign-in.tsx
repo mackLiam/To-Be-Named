@@ -1,17 +1,20 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 
 import { Body } from '../src/components/Body';
 import { Button } from '../src/components/Button';
 import { Heading } from '../src/components/Heading';
 import { Screen } from '../src/components/Screen';
+import { Stage } from '../src/components/Stage';
 import { CodeStep, FakeModeCaption } from '../src/components/EmailCodeSteps';
 import { TextField } from '../src/components/TextField';
 import { TextLink } from '../src/components/TextLink';
 import { Wordmark } from '../src/components/Wordmark';
 import { PRIVACY_URL, TERMS_URL } from '../src/lib/links';
 import { useAuthAction, useEmailCodeFlow } from '../src/hooks/useEmailCodeFlow';
-import { colors, radius, spacing } from '../src/theme/tokens';
+import { colors, sizing, spacing } from '../src/theme/tokens';
+
+import guardSingle from '../assets/products/guard-single.png';
 
 const continueAsGuest = (backend: { continueAsGuest(): Promise<void> }) =>
   backend.continueAsGuest();
@@ -28,20 +31,34 @@ export default function SignInScreen() {
   const busy = state.busy || guest.busy;
 
   return (
-    <Screen>
-      {/* The brand block: the first thing a new parent sees says who and what. */}
-      <View style={styles.brand}>
-        <View style={styles.accent} />
-        <Wordmark surface="brown" height={40} />
-        <Heading level="h2" color={colors.onDark} style={styles.promise}>
-          Shin guards fitted to your scan.
-        </Heading>
-      </View>
-
+    <Screen
+      stage={
+        state.step === 'email' ? (
+          <Stage
+            fraction={sizing.stageSignIn}
+            header={<Wordmark surface="dark" height={32} />}
+            footer={
+              <Heading level="display" color={colors.onDark} style={styles.promise}>
+                Shin guards made to your leg
+              </Heading>
+            }
+          >
+            <View style={styles.art}>
+              <Image
+                source={guardSingle}
+                resizeMode="contain"
+                accessibilityIgnoresInvertColors
+                style={styles.guard}
+              />
+            </View>
+          </Stage>
+        ) : (
+          <Stage height={64} header={<Wordmark surface="dark" height={32} />} />
+        )
+      }
+    >
       {state.step === 'email' ? (
         <View style={styles.stack}>
-          <Heading level="h1">Sign in</Heading>
-          <Body color={colors.textSecondary}>We email you a code. No password.</Body>
           <TextField
             kind="email"
             label="Email"
@@ -50,7 +67,6 @@ export default function SignInScreen() {
             onChangeText={setEmail}
             editable={!busy}
             error={state.error?.message}
-            autoFocus
             onSubmitEditing={() => submitEmail(email)}
           />
           <Button
@@ -60,14 +76,9 @@ export default function SignInScreen() {
           >
             {state.busy ? 'Sending code' : 'Continue'}
           </Button>
-          <View style={styles.or}>
-            <Button variant="outline" onPress={guest.run} disabled={busy} busy={guest.busy}>
-              {guest.busy ? 'Starting' : 'Continue as guest'}
-            </Button>
-            <Body variant="bodySmall" color={colors.textSecondary}>
-              Guest scans stay on this phone. To order, save them to an account with one code.
-            </Body>
-          </View>
+          <Button variant="text" onPress={guest.run} disabled={busy} busy={guest.busy}>
+            {guest.busy ? 'Starting' : 'Continue as guest'}
+          </Button>
           {guest.error && (
             <View accessibilityLiveRegion="polite" role="alert">
               <Body variant="bodySmall" color={colors.danger}>
@@ -76,8 +87,9 @@ export default function SignInScreen() {
             </View>
           )}
           <FakeModeCaption />
-          <Body variant="caption" color={colors.textSecondary} style={styles.legal}>
-            By continuing you agree to the <TextLink href={TERMS_URL}>Terms</TextLink> and{' '}
+          <Body variant="caption" color={colors.textSecondary}>
+            We email you a code. No password. By continuing you agree to the{' '}
+            <TextLink href={TERMS_URL}>Terms</TextLink> and{' '}
             <TextLink href={PRIVACY_URL}>Privacy policy</TextLink>.
           </Body>
         </View>
@@ -106,19 +118,8 @@ export default function SignInScreen() {
 }
 
 const styles = StyleSheet.create({
-  brand: {
-    backgroundColor: colors.surfaceDark,
-    borderRadius: radius,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.xl,
-    paddingHorizontal: spacing.lg,
-    marginTop: spacing.md,
-    marginBottom: spacing.xl,
-    gap: spacing.md,
-  },
-  accent: { width: 40, height: 4, backgroundColor: colors.accentOnDark },
-  promise: { maxWidth: 280 },
+  art: { flex: 1, alignItems: 'flex-end', justifyContent: 'center' },
+  guard: { height: '78%', aspectRatio: 0.65, width: undefined, marginRight: -spacing.lg },
+  promise: { maxWidth: 230 },
   stack: { gap: spacing.md },
-  or: { gap: spacing.sm, marginTop: spacing.md },
-  legal: { marginTop: spacing.lg },
 });

@@ -56,21 +56,21 @@ describe('buttonA11y', () => {
 });
 
 describe('wordmarkColors', () => {
-  it('uses brick letters and a brown O on the yellow field', () => {
-    expect(wordmarkColors('yellow')).toEqual({ letters: colors.brick[500], o: colors.brown[900] });
+  it('uses brick letters and a brown O on light', () => {
+    expect(wordmarkColors('light')).toEqual({ letters: colors.brick[500], o: colors.brown });
   });
 
-  it('uses yellow letters and a bright brick O on stud brown', () => {
-    expect(wordmarkColors('brown')).toEqual({ letters: colors.yellow, o: colors.brightBrick });
+  it('uses yellow letters and a bright brick O on dark', () => {
+    expect(wordmarkColors('dark')).toEqual({ letters: colors.yellow, o: colors.brightBrick });
   });
 
-  it('never puts bright brick on yellow', () => {
-    expect(Object.values(wordmarkColors('yellow'))).not.toContain(colors.brightBrick);
+  it('never puts bright brick on light', () => {
+    expect(Object.values(wordmarkColors('light'))).not.toContain(colors.brightBrick);
   });
 
   it('keeps every wordmark color at large-text contrast or better on its surface', () => {
-    const surfaces = { yellow: colors.yellow, brown: colors.brown[900] } as const;
-    for (const surface of ['yellow', 'brown'] as const) {
+    const surfaces = { light: colors.background, dark: colors.surfaceDark } as const;
+    for (const surface of ['light', 'dark'] as const) {
       for (const fg of Object.values(wordmarkColors(surface))) {
         expect(contrastRatio(fg, surfaces[surface])).toBeGreaterThanOrEqual(AA_LARGE_TEXT);
       }

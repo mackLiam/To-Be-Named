@@ -21,7 +21,7 @@ import {
   TERMS_URL,
 } from '../../src/lib/links';
 import { shareFile } from '../../src/lib/shareFile';
-import { colors, radius, spacing } from '../../src/theme/tokens';
+import { colors, sizing, spacing } from '../../src/theme/tokens';
 
 const signOut = (backend: AuthBackend) => backend.signOut('local');
 const signOutEverywhere = (backend: AuthBackend) => backend.signOut('global');
@@ -29,12 +29,11 @@ const deleteAccount = (backend: AuthBackend) => backend.deleteAccount();
 const exportData = async (backend: AuthBackend) =>
   shareFile(dataExportFile(await backend.exportMyData(), new Date()));
 
-/** Same words in the "Your data" footnote and the delete confirm, so they never disagree. */
 const DELETION_LINE =
   'Deleting hides your scans and signs you out everywhere at once. Erasure finishes within a few days.';
 
 const SUPPORT_LINKS = [
-  { label: 'Email support', value: SUPPORT_EMAIL, href: SUPPORT_MAILTO },
+  { label: 'Email us', value: SUPPORT_EMAIL, href: SUPPORT_MAILTO },
   { label: 'Help pages', href: SUPPORT_URL },
   { label: 'Privacy policy', href: PRIVACY_URL },
   { label: 'Terms', href: TERMS_URL },
@@ -48,8 +47,12 @@ export default function ProfileScreen() {
     <Screen title="Profile">
       {account?.kind === 'member' ? (
         <>
-          <MemberHeader email={account.email} justSaved={justSaved} />
-          <MemberSignOut />
+          {justSaved && (
+            <Body variant="bodyStrong" color={colors.action} style={styles.saved}>
+              Saved. Your scans are on this account now.
+            </Body>
+          )}
+          <MemberAccount email={account.email} />
         </>
       ) : (
         <>
@@ -57,8 +60,6 @@ export default function ProfileScreen() {
           <GuestSignOut />
         </>
       )}
-
-      <DataGroup member={member} />
 
       <ListGroup title="Support">
         {SUPPORT_LINKS.map((link) => (
@@ -73,23 +74,9 @@ export default function ProfileScreen() {
           />
         ))}
       </ListGroup>
-    </Screen>
-  );
-}
 
-function MemberHeader({ email, justSaved }: { email: string | null; justSaved: boolean }) {
-  return (
-    <View style={styles.header}>
-      <Body variant="label" color={colors.textSecondary}>
-        Signed in
-      </Body>
-      <Heading level="h2">{email}</Heading>
-      {justSaved && (
-        <Body variant="bodyStrong" color={colors.action}>
-          Saved. Your scans are on this account now.
-        </Body>
-      )}
-    </View>
+      <DataGroup member={member} />
+    </Screen>
   );
 }
 
@@ -101,11 +88,10 @@ function GuestSave() {
   return (
     <View style={styles.header}>
       <View style={styles.guestBlock}>
-        <View style={styles.accent} />
         <Heading level="h2" color={colors.onDark}>
           Save your scans
         </Heading>
-        <Body color={colors.onDarkMuted}>Guest scans live on this phone only.</Body>
+        <Body color={colors.onDarkMuted}>They are only on this phone.</Body>
       </View>
       {state.step === 'email' ? (
         <View style={styles.form}>
@@ -154,12 +140,13 @@ function GuestSave() {
   );
 }
 
-function MemberSignOut() {
+function MemberAccount({ email }: { email: string | null }) {
   const out = useAuthAction(signOut);
   const outEverywhere = useAuthAction(signOutEverywhere);
   const busy = out.busy || outEverywhere.busy;
   return (
     <ListGroup title="Account">
+      {email && <ListRow label="Email" value={email} />}
       <ListRow
         label={out.busy ? 'Signing out' : 'Sign out'}
         onPress={out.run}
@@ -172,7 +159,7 @@ function MemberSignOut() {
         disabled={busy}
         icon={null}
       >
-        <ActionError message={out.error?.message ?? outEverywhere.error?.message} />
+        {actionError(out.error?.message ?? outEverywhere.error?.message)}
       </ListRow>
     </ListGroup>
   );
@@ -216,17 +203,14 @@ function DataGroup({ member }: { member: boolean }) {
   const deleting = useAuthAction(deleteAccount);
   const [confirming, setConfirming] = useState(false);
   return (
-    <ListGroup
-      title="Your data"
-      footnote={`Raw scans are deleted 30 days after measuring.${member ? ` ${DELETION_LINE}` : ''}`}
-    >
+    <ListGroup title="Your data" footnote="Scan files are deleted 30 days after measuring.">
       <ListRow
         label={exporting.busy ? 'Preparing your data' : 'Get a copy of your data'}
         onPress={exporting.run}
         disabled={exporting.busy}
         icon="download"
       >
-        <ActionError message={exporting.error?.message} />
+        {actionError(exporting.error?.message)}
       </ListRow>
       <ListRow
         label={member ? 'Delete account' : 'Delete my scans'}
@@ -274,12 +258,14 @@ function Confirm(props: {
       <Button variant="text" onPress={props.onCancel} disabled={props.busy}>
         {props.cancel}
       </Button>
-      <ActionError message={props.error} />
+      {actionError(props.error)}
     </View>
   );
 }
 
-function ActionError({ message }: { message?: string }) {
+/** A plain call, not a component: a row draws its extra space for any child
+ * element, even one that renders nothing. */
+function actionError(message?: string) {
   if (!message) {
     return null;
   }
@@ -293,15 +279,15 @@ function ActionError({ message }: { message?: string }) {
 }
 
 const styles = StyleSheet.create({
-  header: { gap: spacing.sm, marginBottom: spacing.xl },
+  saved: { marginBottom: spacing.md },
+  header: { gap: spacing.md, marginBottom: spacing.xl },
   guestBlock: {
     backgroundColor: colors.surfaceDark,
-    borderRadius: radius,
+    // Edge to edge, out of the screen's gutter.
+    marginHorizontal: -sizing.gutter,
     padding: spacing.lg,
-    gap: spacing.sm,
-    marginBottom: spacing.md,
+    gap: spacing.xs,
   },
-  accent: { width: 40, height: 4, backgroundColor: colors.accentOnDark, marginBottom: spacing.sm },
   form: { gap: spacing.md },
   confirm: { gap: spacing.sm },
 });

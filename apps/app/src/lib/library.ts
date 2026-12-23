@@ -96,8 +96,8 @@ export function sessionStatus(session: ScanSession): SessionStatus {
 export const SESSION_STATUS_LABEL: Record<SessionStatus, string> = {
   ready: 'Ready to order',
   processing: 'Measuring',
-  needs_rescan: 'Failed, rescan needed',
-  one_leg: 'One leg only',
+  needs_rescan: 'Scan again',
+  one_leg: 'One leg scanned',
 };
 
 export const SCAN_STATUS_LABEL: Record<ScanStatus, string> = {
@@ -105,19 +105,18 @@ export const SCAN_STATUS_LABEL: Record<ScanStatus, string> = {
   uploaded: 'Uploaded',
   processing: 'Measuring',
   ready: 'Measured',
-  failed: 'Failed, rescan needed',
+  failed: 'Scan again',
 };
 
 export const LEG_LABEL: Record<Leg, string> = { L: 'Left leg', R: 'Right leg' };
 
 /** Rescan guidance for a failed leg, keyed by the step that failed. */
 export const FAILED_STEP_GUIDANCE: Record<FailedStep, string> = {
-  reconstructing: 'No 3D model. Rescan in even light, walking all the way around the leg.',
-  measuring: 'Could not measure. Rescan with the leg bare from ankle to knee.',
+  reconstructing: 'Try again in even light, moving slowly around your leg.',
+  measuring: 'Try again with your leg bare from ankle to knee.',
 };
 
-const GENERIC_RESCAN_GUIDANCE =
-  'Measurements failed our checks. Rescan in good light, walking a full circle.';
+const GENERIC_RESCAN_GUIDANCE = 'Try again in even light, with your leg bare from ankle to knee.';
 
 export function failedStepGuidance(step: FailedStep | null): string {
   return step ? FAILED_STEP_GUIDANCE[step] : GENERIC_RESCAN_GUIDANCE;

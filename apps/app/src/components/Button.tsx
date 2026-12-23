@@ -1,8 +1,19 @@
 import type { PropsWithChildren } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import {
+  ActivityIndicator,
+  Animated,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type ViewStyle,
+} from 'react-native';
 
+import { usePressScale } from '../hooks/useMotion';
 import { buttonA11y } from '../lib/uiState';
 import { colors, maxFontScale, radius, sizing, spacing, typography } from '../theme/tokens';
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 type Variant = 'primary' | 'secondary' | 'outline' | 'danger' | 'text';
 
@@ -22,12 +33,12 @@ interface ButtonProps extends PropsWithChildren {
  * Sentence-case labels; side-by-side buttons pass style={{ flex: 1 }}.
  *
  * Variant contrast (checked in src/theme/tokens.test.ts):
- * - primary: action (brick 600) fill, yellow text, 4.7:1.
- * - secondary: stud brown fill, yellow text.
- * - outline: brown border and text on the yellow field.
- * - danger: oxblood fill, yellow text; destructive confirms only.
- * - text: no fill, brick 600 label (small action text on yellow, 4.7:1).
- * - disabled: kraft (brown 100) fill, brown 500 label. WCAG exempts disabled
+ * - primary: brick fill, near-white text.
+ * - secondary: near-black fill, near-white text.
+ * - outline: near-black border and text.
+ * - danger: oxblood fill, near-white text; destructive confirms only.
+ * - text: no fill, brick label.
+ * - disabled: flat neutral fill, tertiary label. WCAG exempts disabled
  *   controls; it is still kept at large-text contrast so the words stay readable.
  */
 export function Button({
@@ -43,19 +54,23 @@ export function Button({
   const a11y = buttonA11y({ disabled, busy, label: accessibilityLabel, hint: accessibilityHint });
   const inert = a11y.accessibilityState.disabled;
   const labelColor = VARIANT_LABEL[variant].color;
+  const press = usePressScale();
   return (
-    <Pressable
+    <AnimatedPressable
       onPress={onPress}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
       disabled={inert}
       {...a11y}
-      style={({ pressed }) => [
+      style={[
         styles.base,
         variant === 'text' && styles.textBase,
         VARIANT_CONTAINER[variant],
-        pressed && !inert && PRESSED_CONTAINER[variant],
+        press.pressed && !inert && PRESSED_CONTAINER[variant],
         // A busy button keeps full color: it is working, not unavailable.
         disabled && !busy && DISABLED_CONTAINER[variant],
         style,
+        { transform: [{ scale: press.scale }] },
       ]}
     >
       <View style={styles.inner}>
@@ -67,7 +82,7 @@ export function Button({
           {children}
         </Text>
       </View>
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 
@@ -101,14 +116,14 @@ const styles = StyleSheet.create({
 const VARIANT_CONTAINER: Record<Variant, ViewStyle> = {
   primary: { backgroundColor: colors.action },
   secondary: { backgroundColor: colors.surfaceDark },
-  outline: { borderWidth: 2, borderColor: colors.textPrimary },
+  outline: { borderWidth: 1.5, borderColor: colors.textPrimary },
   danger: { backgroundColor: colors.danger },
   text: {},
 };
 
 /**
- * Disabled is a flat kraft block, not a faded brand color: brick at 40%
- * opacity over yellow reads as orange, a color the brand does not have.
+ * Disabled is a flat neutral block, not a faded brand color: brick at 40%
+ * opacity reads as pink, a color the brand does not have.
  */
 const DISABLED_CONTAINER: Record<Variant, ViewStyle> = {
   primary: { backgroundColor: colors.border },
@@ -122,7 +137,7 @@ const DISABLED_LABEL = { color: colors.textTertiary };
 
 const PRESSED_CONTAINER: Record<Variant, ViewStyle> = {
   primary: { backgroundColor: colors.actionPressed },
-  secondary: { backgroundColor: colors.brown[700] },
+  secondary: { backgroundColor: colors.neutral[700] },
   outline: { backgroundColor: colors.surfaceMuted },
   danger: { backgroundColor: colors.surfaceDark },
   text: { backgroundColor: colors.surfaceMuted },

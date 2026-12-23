@@ -1,4 +1,3 @@
-import type { OrderStatus } from '@forms/shared';
 import * as Linking from 'expo-linking';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef } from 'react';
@@ -9,30 +8,13 @@ import { Button } from '../../src/components/Button';
 import { Heading } from '../../src/components/Heading';
 import { Screen } from '../../src/components/Screen';
 import { EmptyState, ErrorState, LoadingState } from '../../src/components/StateView';
-import { StatusLabel, type StatusTone } from '../../src/components/StatusLabel';
 import { useOrders } from '../../src/hooks/useOrders';
 import { formatMoney } from '../../src/lib/checkout';
-import { orderReference, trackingUrl } from '../../src/lib/orders';
+import type { Order } from '../../src/lib/api';
+import { formatSessionDate } from '../../src/lib/library';
+import { ORDER_PROGRESS, ORDER_STEPS, orderReference, trackingUrl } from '../../src/lib/orders';
 import { listView } from '../../src/lib/uiState';
-import { colors, spacing } from '../../src/theme/tokens';
-
-const STATUS_LABEL: Record<OrderStatus, string> = {
-  pending_payment: 'Payment pending',
-  paid: 'Paid',
-  in_production: 'In production',
-  shipped: 'Shipped',
-  delivered: 'Delivered',
-  cancelled: 'Cancelled',
-};
-
-const STATUS_TONE: Record<OrderStatus, StatusTone> = {
-  pending_payment: 'action',
-  paid: 'muted',
-  in_production: 'muted',
-  shipped: 'action',
-  delivered: 'muted',
-  cancelled: 'muted',
-};
+import { colors, fontFamily, spacing } from '../../src/theme/tokens';
 
 export default function OrdersScreen() {
   const router = useRouter();
@@ -66,69 +48,101 @@ export default function OrdersScreen() {
       {view === 'empty' && (
         <EmptyState
           title="No orders yet"
-          line="Guards are ordered from a measured scan."
           action={
-            <Button variant="outline" onPress={() => router.navigate('/')}>
-              Go to your scans
+            <Button variant="outline" onPress={() => router.navigate('/shop')}>
+              Go to shop
             </Button>
           }
         />
       )}
 
-      {orders.map((order) => (
-        <View key={order.id} style={styles.row}>
-          <View style={styles.rowTop}>
-            <Heading level="h3" style={styles.name}>
-              {order.productName}
-            </Heading>
-            {order.totalCents !== null && (
-              <Body variant="bodyStrong">{formatMoney(order.totalCents, order.currency)}</Body>
-            )}
-          </View>
-          <StatusLabel label={STATUS_LABEL[order.status]} tone={STATUS_TONE[order.status]} />
-          <Body variant="bodySmall" color={colors.textSecondary}>
-            Order {orderReference(order.id)}
-          </Body>
-          {order.trackingNumber && (
-            <Tracking carrier={order.trackingCarrier} number={order.trackingNumber} />
-          )}
-        </View>
+      {orders.map((order, i) => (
+        <OrderBlock key={order.id} order={order} first={i === 0} />
       ))}
     </Screen>
   );
 }
 
-function Tracking({ carrier, number }: { carrier: string | null; number: string }) {
-  const label = `${carrier ? `${carrier} ` : ''}${number}`;
-  const url = trackingUrl(carrier, number);
-  if (!url) {
-    return (
-      <Body variant="bodySmall" color={colors.textSecondary}>
-        {label}
-      </Body>
-    );
-  }
+function OrderBlock({ order, first }: { order: Order; first: boolean }) {
+  const { sentence, done } = ORDER_PROGRESS[order.status];
+  const url = trackingUrl(order.trackingCarrier, order.trackingNumber);
   return (
-    <Button
-      variant="text"
-      style={styles.track}
-      onPress={() => void Linking.openURL(url)}
-      accessibilityLabel={`Track ${label} on the carrier's site`}
+    <View style={[styles.order, !first && styles.divider]}>
+      <View style={styles.top}>
+        <Heading level="h3" style={styles.name}>
+          {order.productName}
+        </Heading>
+        {order.totalCents !== null && (
+          <Body variant="bodyStrong">{formatMoney(order.totalCents, order.currency)}</Body>
+        )}
+      </View>
+      <Body variant="bodySmall" color={colors.textSecondary}>
+        Ordered {formatSessionDate(order.createdAt)}, {orderReference(order.id)}
+      </Body>
+      {done === null ? (
+        <Body variant="bodyStrong" style={styles.sentence}>
+          {sentence}
+        </Body>
+      ) : (
+        <Progress sentence={sentence} done={done} />
+      )}
+      {url ? (
+        <Button
+          variant="outline"
+          style={styles.track}
+          onPress={() => void Linking.openURL(url)}
+          accessibilityHint="Opens the carrier's site"
+        >
+          Track package
+        </Button>
+      ) : (
+        order.trackingNumber && (
+          <Body variant="bodySmall" color={colors.textSecondary}>
+            {[order.trackingCarrier, order.trackingNumber].filter(Boolean).join(' ')}
+          </Body>
+        )
+      )}
+    </View>
+  );
+}
+
+function Progress({ sentence, done }: { sentence: string; done: number }) {
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${sentence}, step ${done} of ${ORDER_STEPS.length}`}
+      style={styles.progress}
     >
-      {`Track ${label}`}
-    </Button>
+      <Body variant="bodyStrong">{sentence}</Body>
+      <View style={styles.steps}>
+        {ORDER_STEPS.map((step, i) => (
+          <View key={step} style={styles.step}>
+            <View style={[styles.bar, i < done && styles.barDone]} />
+            <Body
+              variant="caption"
+              color={i === done - 1 ? colors.textPrimary : colors.textSecondary}
+              style={i === done - 1 ? styles.current : undefined}
+            >
+              {step}
+            </Body>
+          </View>
+        ))}
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
-    gap: spacing.xs,
-    paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  rowTop: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.md },
+  order: { gap: spacing.xs, paddingBottom: spacing.lg },
+  divider: { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: spacing.lg },
+  top: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.md },
   name: { flex: 1 },
-  // Left-aligned with the lines above it, not centered across the row.
-  track: { alignSelf: 'flex-start', paddingHorizontal: 0 },
+  sentence: { marginTop: spacing.sm },
+  progress: { marginTop: spacing.md, gap: spacing.sm },
+  steps: { flexDirection: 'row', gap: spacing.xs },
+  step: { flex: 1, gap: spacing.xs },
+  bar: { height: 6, backgroundColor: colors.border },
+  barDone: { backgroundColor: colors.surfaceDark },
+  current: { fontFamily: fontFamily.bodyBold },
+  track: { marginTop: spacing.md },
 });

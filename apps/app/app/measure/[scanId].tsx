@@ -657,5 +657,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   checkboxOn: { backgroundColor: colors.textPrimary },
-  checkboxMark: { width: 10, height: 10, backgroundColor: colors.yellow },
+  checkboxMark: { width: 10, height: 10, backgroundColor: colors.onDark },
 });

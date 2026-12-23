@@ -171,8 +171,8 @@ function describe(
 
 /**
  * Where to measure from and between: open line art of a lower leg on the
- * yellow field. Brick marks only the active measurement; the books are solid
- * stud brown bars. Text stays brown (contrast on yellow).
+ * light field. Brick marks only the active measurement; the books are solid
+ * near-black bars. Text stays near-black.
  */
 export function MeasureDiagram({ view, active, heights }: MeasureDiagramProps) {
   const parsed = active ? parseKey(active) : null;

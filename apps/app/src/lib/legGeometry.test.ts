@@ -4,16 +4,12 @@ import { join } from 'node:path';
 import { LEG_MODEL_RING_COUNT, LEG_MODEL_RING_POINTS, type LegModel } from '@forms/shared';
 import { describe, expect, it } from 'vitest';
 
-import { GUARD_TEMPLATES } from './fitPreview';
 import {
   LEG_TRIANGLE_COUNT,
   LEG_VERTEX_COUNT,
   SIDE_VERTEX_COUNT,
-  bandMesh,
   buildLegGeometry,
-  coverageBand,
   faceNormal,
-  legViewerLabel,
   type TriangleMesh,
 } from './legGeometry';
 
@@ -195,77 +191,5 @@ describe('buildLegGeometry', () => {
   it('accepts every valid fixture', () => {
     const valid = readdirSync(FIXTURES).filter((f) => f.startsWith('valid-'));
     for (const name of valid) expect(buildLegGeometry(fixture(name)).ok, name).toBe(true);
-  });
-});
-
-describe('coverage band', () => {
-  it('equals the template fractions times leg_length_mm', () => {
-    const band = coverageBand(380, GUARD_TEMPLATES.club);
-    expect(band.bottomMm).toBeCloseTo(0.2 * 380, 9);
-    expect(band.topMm).toBeCloseTo(0.8 * 380, 9);
-    expect(band.heightMm).toBeCloseTo(0.6 * 380, 9);
-  });
-
-  it.each(Object.values(GUARD_TEMPLATES))('band mesh z range matches $name', (template) => {
-    const model = validModel();
-    for (const lift of [0, 0.4]) {
-      const mesh = bandMesh(model, template, lift);
-      const { min, max } = zRange(mesh);
-      expect(min).toBeCloseTo(template.bottom * model.leg_length_mm, 3);
-      expect(max).toBeCloseTo(template.top * model.leg_length_mm, 3);
-      expect(mesh.positions.every(Number.isFinite)).toBe(true);
-      expect(mesh.indices.length % 3).toBe(0);
-      expect(Math.max(...mesh.indices)).toBe(mesh.positions.length / 3 - 1);
-    }
-  });
-
-  it('band normals point outward', () => {
-    const model = validModel();
-    const mesh = bandMesh(model, GUARD_TEMPLATES.pro);
-    for (let v = 0; v < mesh.positions.length / 3; v++) {
-      const [x, y] = vec(mesh.positions, v);
-      const [nx, ny] = vec(mesh.normals, v);
-      expect(nx * x + ny * y).toBeGreaterThan(0);
-    }
-  });
-
-  it('lift moves the band outward in xy only', () => {
-    const model = validModel();
-    const flat = bandMesh(model, GUARD_TEMPLATES.club, 0);
-    const lifted = bandMesh(model, GUARD_TEMPLATES.club, 0.4);
-    for (let v = 0; v < flat.positions.length / 3; v++) {
-      const [x0, y0, z0] = vec(flat.positions, v);
-      const [x1, y1, z1] = vec(lifted.positions, v);
-      expect(z1).toBe(z0);
-      expect(Math.hypot(x1, y1) - Math.hypot(x0, y0)).toBeCloseTo(0.4, 3);
-    }
-  });
-
-  it('spans a full model ring range when fractions sit on rings (club: rings 4 to 16)', () => {
-    const mesh = bandMesh(validModel(), GUARD_TEMPLATES.club);
-    expect(mesh.positions.length / 3).toBe(13 * LEG_MODEL_RING_POINTS);
-  });
-
-  it('rejects fractions outside 0 <= bottom < top <= 1', () => {
-    const model = validModel();
-    expect(() => bandMesh(model, { bottom: 0.5, top: 0.5 })).toThrow(RangeError);
-    expect(() => bandMesh(model, { bottom: -0.1, top: 0.5 })).toThrow(RangeError);
-    expect(() => bandMesh(model, { bottom: 0.2, top: 1.1 })).toThrow(RangeError);
-    expect(() => bandMesh(model, { bottom: Number.NaN, top: 0.5 })).toThrow(RangeError);
-  });
-
-  it('handles the full leg (0 to 1) without leaving the ring range', () => {
-    const model = validModel();
-    const { min, max } = zRange(bandMesh(model, { bottom: 0, top: 1 }));
-    expect(min).toBeCloseTo(0, 6);
-    expect(max).toBeCloseTo(model.leg_length_mm, 3);
-  });
-});
-
-describe('legViewerLabel', () => {
-  it('states the template, coverage percent and height', () => {
-    expect(legViewerLabel(GUARD_TEMPLATES.club, 380)).toBe(
-      '3D model of your leg with the Club guard coverage band, 60% of your leg length, 228 mm tall',
-    );
   });
 });

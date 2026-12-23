@@ -119,15 +119,15 @@ export function ListRow({
 }
 
 const styles = StyleSheet.create({
-  wrap: { marginBottom: spacing.xl },
-  title: { marginBottom: spacing.sm, marginLeft: spacing.md },
+  wrap: { marginBottom: spacing.lg },
+  title: { marginBottom: spacing.sm },
   group: {
     backgroundColor: colors.surfaceMuted,
     borderRadius: radius,
     overflow: 'hidden',
   },
   divider: { borderTopWidth: 1, borderTopColor: colors.border },
-  footnote: { marginTop: spacing.sm, marginHorizontal: spacing.md },
+  footnote: { marginTop: spacing.sm },
   row: {
     minHeight: sizing.control,
     flexDirection: 'row',

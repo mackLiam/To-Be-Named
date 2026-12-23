@@ -192,7 +192,7 @@ describe('failed step guidance', () => {
       expect(copy.length).toBeLessThanOrEqual(80);
     }
     expect(failedStepGuidance('measuring')).toMatch(/ankle to knee/);
-    expect(failedStepGuidance('reconstructing')).toMatch(/all the way around/);
+    expect(failedStepGuidance('reconstructing')).toMatch(/around your leg/);
   });
 
   it('reads unknown column values as null', () => {

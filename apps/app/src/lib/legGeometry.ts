@@ -8,8 +8,6 @@ import {
   type LegModelRing,
 } from '@forms/shared/legModel';
 
-import type { GuardTemplate } from './fitPreview';
-
 /**
  * forms.leg-model v1 rings to indexed triangle data for the 3D viewer
  * (SCAN-V3-PLAN.md 7.2 and 7.6). No three.js here: the viewer wraps these
@@ -30,12 +28,6 @@ export interface TriangleMesh {
   indices: Uint16Array;
 }
 
-export interface CoverageBand {
-  bottomMm: number;
-  topMm: number;
-  heightMm: number;
-}
-
 export type LegGeometryResult =
   { ok: true; model: LegModel; leg: TriangleMesh } | { ok: false; errors: string[] };
 
@@ -47,9 +39,7 @@ export const LEG_VERTEX_COUNT = SIDE_VERTEX_COUNT + 2 * CAP_VERTEX_COUNT;
 export const LEG_TRIANGLE_COUNT =
   (LEG_MODEL_RING_COUNT - 1) * LEG_MODEL_RING_POINTS * 2 + 2 * LEG_MODEL_RING_POINTS;
 
-const RING_EPSILON_MM = 1e-3;
-
-type Ring3 = { center: [number, number]; z: number; points: [number, number][] };
+export type Ring3 = { center: [number, number]; z: number; points: [number, number][] };
 
 /**
  * Validates first: an invalid model yields its violations and no geometry.
@@ -59,10 +49,10 @@ export function buildLegGeometry(value: unknown): LegGeometryResult {
   const errors = validateLegModel(value);
   if (errors.length > 0) return { ok: false, errors };
   const model = value as LegModel;
-  return { ok: true, model, leg: legMesh(model) };
+  return { ok: true, model, leg: tubeMesh(ringsOf(model)) };
 }
 
-function ringsOf(model: LegModel): Ring3[] {
+export function ringsOf(model: LegModel): Ring3[] {
   return model.rings.map((r: LegModelRing) => ({
     center: r.center,
     z: r.t * model.leg_length_mm,
@@ -70,12 +60,15 @@ function ringsOf(model: LegModel): Ring3[] {
   }));
 }
 
-function legMesh(model: LegModel): TriangleMesh {
-  const rings = ringsOf(model);
-  const n = LEG_MODEL_RING_POINTS;
-  const positions = new Float32Array(LEG_VERTEX_COUNT * 3);
-  const normals = new Float32Array(LEG_VERTEX_COUNT * 3);
-  const indices = new Uint16Array(LEG_TRIANGLE_COUNT * 3);
+/** Capped solid through equal-sized rings, lowest first. */
+export function tubeMesh(rings: Ring3[]): TriangleMesh {
+  const n = (rings[0] as Ring3).points.length;
+  const sideVertices = rings.length * n;
+  const vertexCount = sideVertices + 2 * (n + 1);
+  const triangleCount = (rings.length - 1) * n * 2 + 2 * n;
+  const positions = new Float32Array(vertexCount * 3);
+  const normals = new Float32Array(vertexCount * 3);
+  const indices = new Uint16Array(triangleCount * 3);
 
   writeRings(rings, positions, 0);
   let tri = writeTube(rings.length, n, 0, indices, 0);
@@ -83,93 +76,12 @@ function legMesh(model: LegModel): TriangleMesh {
 
   const first = rings[0] as Ring3;
   const last = rings[rings.length - 1] as Ring3;
-  let vertex = SIDE_VERTEX_COUNT;
+  let vertex = sideVertices;
   tri = writeCap(first, -1, positions, normals, indices, vertex, tri);
-  vertex += CAP_VERTEX_COUNT;
+  vertex += n + 1;
   writeCap(last, 1, positions, normals, indices, vertex, tri);
 
   return { positions, normals, indices };
-}
-
-/** Band height comes from the template fractions alone (fitPreview.ts GUARD_TEMPLATES). */
-export function coverageBand(
-  legLengthMm: number,
-  template: Pick<GuardTemplate, 'bottom' | 'top'>,
-): CoverageBand {
-  const bottomMm = template.bottom * legLengthMm;
-  const topMm = template.top * legLengthMm;
-  return { bottomMm, topMm, heightMm: topMm - bottomMm };
-}
-
-/**
- * The leg's side surface between the template's bottom and top fractions, as
- * an open tube. Boundary rings are linear interpolations between neighbouring
- * model rings, so the band's z range is exactly the coverage band. `liftMm`
- * pushes it outward in xy only (render aid against z-fighting), so z is
- * unchanged.
- */
-export function bandMesh(
-  model: LegModel,
-  template: Pick<GuardTemplate, 'bottom' | 'top'>,
-  liftMm = 0,
-): TriangleMesh {
-  if (!(template.bottom >= 0 && template.top <= 1 && template.bottom < template.top)) {
-    throw new RangeError('coverage band fractions must satisfy 0 <= bottom < top <= 1');
-  }
-  const rings = ringsOf(model);
-  const band = coverageBand(model.leg_length_mm, template);
-  // The epsilon keeps a model ring that sits on a boundary from producing a
-  // zero-height strip next to its interpolated copy.
-  const inside = rings.filter(
-    (r) => r.z > band.bottomMm + RING_EPSILON_MM && r.z < band.topMm - RING_EPSILON_MM,
-  );
-  const bandRings = [ringAt(rings, band.bottomMm), ...inside, ringAt(rings, band.topMm)].map((r) =>
-    lifted(r, liftMm),
-  );
-
-  const n = LEG_MODEL_RING_POINTS;
-  const vertexCount = bandRings.length * n;
-  const triangleCount = (bandRings.length - 1) * n * 2;
-  const positions = new Float32Array(vertexCount * 3);
-  const normals = new Float32Array(vertexCount * 3);
-  const indices = new Uint16Array(triangleCount * 3);
-  writeRings(bandRings, positions, 0);
-  writeTube(bandRings.length, n, 0, indices, 0);
-  smoothNormals(positions, indices, 0, triangleCount, normals);
-  return { positions, normals, indices };
-}
-
-// Rings are evenly spaced in z, so the bracketing pair is found by index.
-function ringAt(rings: Ring3[], z: number): Ring3 {
-  const top = rings[rings.length - 1] as Ring3;
-  const step = top.z / (rings.length - 1);
-  const k = Math.min(Math.max(Math.floor(z / step), 0), rings.length - 2);
-  const a = rings[k] as Ring3;
-  const b = rings[k + 1] as Ring3;
-  const s = (z - a.z) / (b.z - a.z);
-  const mix = (p: [number, number], q: [number, number]): [number, number] => [
-    p[0] + (q[0] - p[0]) * s,
-    p[1] + (q[1] - p[1]) * s,
-  ];
-  return {
-    center: mix(a.center, b.center),
-    z,
-    points: a.points.map((p, i) => mix(p, b.points[i] as [number, number])),
-  };
-}
-
-function lifted(ring: Ring3, liftMm: number): Ring3 {
-  if (liftMm === 0) return ring;
-  const [cx, cy] = ring.center;
-  return {
-    ...ring,
-    points: ring.points.map(([x, y]) => {
-      const dx = x - cx;
-      const dy = y - cy;
-      const len = Math.hypot(dx, dy);
-      return len === 0 ? [x, y] : [x + (dx / len) * liftMm, y + (dy / len) * liftMm];
-    }),
-  };
 }
 
 function writeRings(rings: Ring3[], positions: Float32Array, firstVertex: number): void {
@@ -236,7 +148,7 @@ function writeCap(
 }
 
 /** Area-weighted average of face normals over the given triangles. */
-function smoothNormals(
+export function smoothNormals(
   positions: Float32Array,
   indices: Uint16Array,
   firstTriangle: number,
@@ -280,17 +192,4 @@ export function faceNormal(
   const vy = p(c, 1) - p(a, 1);
   const vz = p(c, 2) - p(a, 2);
   return [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
-}
-
-/** VoiceOver text for the viewer, stating what the 3D view shows in words. */
-export function legViewerLabel(
-  template: Pick<GuardTemplate, 'name' | 'bottom' | 'top'>,
-  legLengthMm: number,
-): string {
-  const band = coverageBand(legLengthMm, template);
-  const percent = Math.round((template.top - template.bottom) * 100);
-  return (
-    `3D model of your leg with the ${template.name} guard coverage band, ` +
-    `${percent}% of your leg length, ${Math.round(band.heightMm)} mm tall`
-  );
 }

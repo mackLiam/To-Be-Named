@@ -272,6 +272,14 @@ describe('canPlaceOrder', () => {
 });
 
 describe('fakeAuthBackend', () => {
+  it('starts signed out, or as the demo member when one is given', async () => {
+    expect(await fakeAuthBackend().getAccount()).toBeNull();
+    expect(await fakeAuthBackend({ signedInAs: 'demo@example.com' }).getAccount()).toMatchObject({
+      kind: 'member',
+      email: 'demo@example.com',
+    });
+  });
+
   it('runs guest, upgrade and sign-out, keeping the user id across the upgrade', async () => {
     const backend = fakeAuthBackend();
     const seen: unknown[] = [];

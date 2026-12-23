@@ -272,6 +272,8 @@ export interface FakeAuthOptions {
   existingEmails?: string[];
   /** Mutable: a step listed here throws this error (mapped by asAuthError). */
   fail?: Partial<Record<FakeAuthStep, unknown>>;
+  /** Email to start signed in as; omitted starts signed out. */
+  signedInAs?: string;
 }
 
 /**
@@ -282,7 +284,9 @@ export interface FakeAuthOptions {
 export function fakeAuthBackend(options: FakeAuthOptions = {}): AuthBackend {
   const existing = new Set(options.existingEmails ?? []);
   const fail = options.fail ?? {};
-  let account: Account | null = null;
+  let account: Account | null = options.signedInAs
+    ? { userId: `fake-member-${options.signedInAs}`, kind: 'member', email: options.signedInAs }
+    : null;
   let pendingUpgrade: string | null = null;
   const listeners = new Set<(account: Account | null) => void>();
   const set = (next: Account | null) => {
@@ -376,7 +380,11 @@ let backend: AuthBackend | null = null;
 export function getAuthBackend(): AuthBackend {
   backend ??= hasSupabaseConfig()
     ? supabaseAuthBackend(getSupabaseClient(), createThrowawayClient)
-    : fakeAuthBackend({ existingEmails: [FAKE_EXISTING_EMAIL] });
+    : fakeAuthBackend({
+        existingEmails: [FAKE_EXISTING_EMAIL],
+        // Skips sign-in for screenshots; unreachable once a backend is configured.
+        signedInAs: process.env.EXPO_PUBLIC_DEMO_ACCOUNT || undefined,
+      });
   return backend;
 }
 

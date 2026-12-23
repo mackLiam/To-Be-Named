@@ -67,7 +67,7 @@ describe('data-layer stubs (no backend configured)', () => {
     const products = await listProducts();
     expect(products.length).toBeGreaterThan(0);
     expect(products.every((product) => product.name && product.priceCents > 0)).toBe(true);
-    expect(products.every((product) => product.image !== undefined)).toBe(true);
+    expect(products.some((product) => product.image !== undefined)).toBe(true);
     expect(products.every((product) => product.currency === 'usd')).toBe(true);
   });
 
@@ -122,6 +122,7 @@ describe('row mappers', () => {
   it('maps a product row and only adds an image when a URL is set', () => {
     const row = {
       id: 'p1',
+      slug: 'guard',
       name: 'Guard',
       description: 'Fits.',
       base_price_cents: 8900,
@@ -148,5 +149,10 @@ describe('row mappers', () => {
     });
     expect(toProduct({ ...row, sizing_modes: ['preset_s'] }).purchasable).toBe(false);
     expect('image' in toProduct({ ...row, image_url: null })).toBe(false);
+    // The bundled shot stands in only for the guard it shows, never over an upload.
+    const custom = { ...row, slug: 'custom-guard' };
+    expect(toProduct({ ...custom, image_url: null })).toMatchObject({ cutout: true });
+    expect(toProduct(custom)).toMatchObject({ image: { uri: row.image_url } });
+    expect('cutout' in toProduct(custom)).toBe(false);
   });
 });

@@ -1,119 +1,130 @@
+import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Body } from '../../src/components/Body';
-import { Button } from '../../src/components/Button';
 import { Heading } from '../../src/components/Heading';
-import { ListGroup, ListRow } from '../../src/components/List';
+import { ProductDetail, ProductImage } from '../../src/components/ProductDetail';
 import { Screen } from '../../src/components/Screen';
+import { Stage } from '../../src/components/Stage';
 import { EmptyState, ErrorState, LoadingState } from '../../src/components/StateView';
-import { useAccount } from '../../src/hooks/useAccount';
 import { useProducts } from '../../src/hooks/useProducts';
-import { useScanSessions } from '../../src/hooks/useScans';
-import { canPlaceOrder } from '../../src/lib/auth';
+import type { Product } from '../../src/lib/api';
 import { formatMoney } from '../../src/lib/checkout';
-import { newestOrderableSessionKey } from '../../src/lib/library';
 import { listView } from '../../src/lib/uiState';
-import { colors, maxFontScale, radius, spacing, typography } from '../../src/theme/tokens';
+import { colors, radius, spacing } from '../../src/theme/tokens';
+
+const LEAD_HEIGHT = 380;
 
 export default function ShopScreen() {
   const { data: products, loading, error, reload } = useProducts();
-  const { account } = useAccount();
-  const { sessions } = useScanSessions();
   const router = useRouter();
-  const member = canPlaceOrder(account);
-  const orderFrom = newestOrderableSessionKey(sessions);
   const view = listView({ loading, error, count: products.length });
+  const [lead, ...rest] = products;
+  const refreshing = loading && products.length > 0;
+
+  if (!lead) {
+    return (
+      <Screen title="Shop" onRefresh={reload} refreshing={false}>
+        {view === 'loading' && <LoadingState label="Loading guards" />}
+        {view === 'error' && (
+          <ErrorState
+            title="The shop did not load."
+            line="Check your connection."
+            onRetry={reload}
+          />
+        )}
+        {view === 'empty' && <EmptyState title="Nothing on sale right now" />}
+      </Screen>
+    );
+  }
+  if (rest.length === 0) {
+    return <ProductDetail product={lead} onRefresh={reload} refreshing={refreshing} />;
+  }
+
+  const open = (product: Product) =>
+    router.push({ pathname: '/product/[id]', params: { id: product.id } });
 
   return (
-    <Screen title="Shop" onRefresh={reload} refreshing={loading && products.length > 0}>
-      {!member && (
-        <ListGroup>
-          <ListRow
-            label="Save your scans to order"
-            detail="Ordering needs an account."
-            onPress={() => router.push('/profile')}
-          />
-        </ListGroup>
-      )}
-      {member && !orderFrom && (
-        <ListGroup>
-          <ListRow
-            label="Scan your legs to order"
-            detail="Guards are made from a measured scan."
-            onPress={() => router.navigate('/')}
-          />
-        </ListGroup>
-      )}
-
-      {view === 'loading' && <LoadingState label="Loading guards" />}
-
-      {view === 'error' && (
-        <ErrorState title="The shop did not load." line="Check your connection." onRetry={reload} />
-      )}
-
-      {view === 'empty' && <EmptyState title="Nothing on sale right now" />}
-
-      {products.map((product) => (
-        <View key={product.id} style={styles.product}>
-          {product.image && (
-            <Image
-              accessibilityIgnoresInvertColors
-              alt={product.imageAlt ?? product.name}
-              accessibilityLabel={product.imageAlt ?? product.name}
-              source={product.image}
-              style={styles.image}
-            />
-          )}
-          <View style={styles.titleRow}>
-            <Heading level="h2" style={styles.name}>
-              {product.name}
-            </Heading>
-            <Text maxFontSizeMultiplier={maxFontScale.h3} style={[typography.h3, styles.price]}>
-              {formatMoney(product.priceCents, product.currency)}
-            </Text>
+    <Screen
+      onRefresh={reload}
+      refreshing={refreshing}
+      stage={
+        <Pressable
+          onPress={() => open(lead)}
+          accessibilityRole="button"
+          accessibilityLabel={`${lead.name}, ${priceLine(lead)}`}
+        >
+          <Stage height={LEAD_HEIGHT}>
+            <View style={styles.leadImage}>
+              <ProductImage product={lead} />
+            </View>
+            <View style={styles.leadText}>
+              <Heading level="h1" color={colors.onDark} style={styles.fill}>
+                {lead.name}
+              </Heading>
+              <Heading level="h3" color={colors.onDark}>
+                {priceLine(lead)}
+              </Heading>
+            </View>
+          </Stage>
+        </Pressable>
+      }
+    >
+      {rest.map((product, i) => (
+        <Pressable
+          key={product.id}
+          onPress={() => open(product)}
+          accessibilityRole="button"
+          accessibilityLabel={`${product.name}, ${priceLine(product)}`}
+          style={({ pressed }) => [styles.row, i > 0 && styles.divider, pressed && styles.pressed]}
+        >
+          <View style={styles.tile}>
+            <ProductImage product={product} inset={false} />
           </View>
-          {product.availability === 'coming_soon' && (
-            <Body variant="bodyStrong" color={colors.textSecondary}>
-              Coming soon
-            </Body>
-          )}
-          <Body color={colors.textSecondary}>{product.description}</Body>
-          {member && orderFrom && (
-            <Button
-              style={styles.action}
-              disabled={!product.purchasable}
-              accessibilityLabel={`Order ${product.name}`}
-              onPress={() =>
-                product.purchasable &&
-                router.push({
-                  pathname: '/order/[key]',
-                  params: { key: orderFrom, product: product.id },
-                })
-              }
-            >
-              Order
-            </Button>
-          )}
-        </View>
+          <View style={styles.rowText}>
+            <Heading level="h3">{product.name}</Heading>
+            <Body color={colors.textSecondary}>{priceLine(product)}</Body>
+          </View>
+          <Feather name="chevron-right" size={20} color={colors.textSecondary} />
+        </Pressable>
       ))}
     </Screen>
   );
 }
 
+function priceLine(product: Product): string {
+  return product.availability === 'coming_soon'
+    ? 'Coming soon'
+    : formatMoney(product.priceCents, product.currency);
+}
+
 const styles = StyleSheet.create({
-  product: { marginBottom: spacing.xl, gap: spacing.sm },
-  // Explicit height, not aspectRatio: a bundled asset brings its own intrinsic
-  // height into the style, and with both set yoga ignores aspectRatio.
-  image: {
-    width: '100%',
-    height: 240,
-    borderRadius: radius,
-    backgroundColor: colors.surfaceMuted,
-    marginBottom: spacing.sm,
+  fill: { flex: 1 },
+  leadImage: { flex: 1 },
+  // Below the picture, never on it: an uploaded photo can be any color.
+  leadText: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.lg,
   },
-  titleRow: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.md },
-  name: { flex: 1 },
-  price: { color: colors.textPrimary },
-  action: { marginTop: spacing.sm },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.md,
+  },
+  divider: { borderTopWidth: 1, borderTopColor: colors.border },
+  pressed: { opacity: 0.6 },
+  tile: {
+    width: 112,
+    height: 136,
+    borderRadius: radius,
+    overflow: 'hidden',
+    backgroundColor: colors.surfaceDark,
+  },
+  rowText: { flex: 1, gap: spacing.xs },
 });

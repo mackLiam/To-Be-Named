@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { colors, spacing } from '../theme/tokens';
 import { Body } from './Body';
 
-/** Guided-flow position: flat segments, done in brown, current in brick 600. */
+/** Guided-flow position: flat segments, done in near-black, current in brick. */
 export function StepBar({ step, total }: { step: number; total: number }) {
   return (
     <View

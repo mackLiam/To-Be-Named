@@ -71,15 +71,14 @@ export function buttonA11y({
 // Wordmark
 // ---------------------------------------------------------------------------
 
-export type WordmarkSurface = 'yellow' | 'brown';
+export type WordmarkSurface = 'light' | 'dark';
 
 /**
- * Brand pairings (root CLAUDE.md, designer's colors.txt): on yellow, brick
- * letters with a brown O; on brown, yellow letters with a bright brick O.
- * Bright brick never appears on yellow.
+ * Brand pairings (designer's colors.txt): on light, brick letters with a brown
+ * O; on dark, yellow letters with a bright brick O, which never appears on light.
  */
 export function wordmarkColors(surface: WordmarkSurface): { letters: string; o: string } {
-  return surface === 'brown'
+  return surface === 'dark'
     ? { letters: colors.yellow, o: colors.brightBrick }
-    : { letters: colors.brick[500], o: colors.brown[900] };
+    : { letters: colors.brick[500], o: colors.brown };
 }
