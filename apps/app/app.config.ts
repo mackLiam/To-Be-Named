@@ -58,11 +58,15 @@ const config: ExpoConfig = {
     // key is never backed up, so a restored copy could not be read anyway).
     // No Face ID string: the session store never asks for biometrics.
     'expo-secure-store',
+    'expo-status-bar',
     [
       'expo-build-properties',
       {
         ios: {
           deploymentTarget: '17.0',
+          // iOS 27 kills apps built with Xcode 27 that lack the scene lifecycle.
+          // Opt-in on SDK 57 only; SDK 58 has it built in, so drop this then.
+          enableSceneSupport: true,
         },
       },
     ],
