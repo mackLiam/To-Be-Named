@@ -19,8 +19,10 @@ export interface GuardTemplate {
   /** Coverage band as fractions of Leg_Length, measured up from the ankle. */
   bottom: number;
   top: number;
-  /** Fraction of the leg's front width the shell covers, 0 < wrap < 1. */
-  wrap: number;
+  /** How far round each side the guard reaches, as fractions of half the leg's
+   * width. From the MVP 1 model's own slices (SCAN-V3-PLAN.md 6a.5), which
+   * reach further than DEFAULT_WRAP in services/pipeline cad/profile.py. */
+  wrap: { inner: number; outer: number };
   /** CAD Fit_Clearance. */
   clearanceMm: number;
   /** CAD EVA_Thickness. */
@@ -39,10 +41,10 @@ export const GUARD_TEMPLATES = {
     name: 'Club',
     bottom: 0.2,
     top: 0.8,
-    wrap: 0.62,
+    wrap: { inner: 0.8, outer: 0.92 },
     clearanceMm: 1,
     linerMm: 5,
-    shellMm: 5,
+    shellMm: 4,
     placeholder: false,
   },
   // Placeholder: no CAD model yet. Shorter and narrower than Club.
@@ -51,7 +53,7 @@ export const GUARD_TEMPLATES = {
     name: 'Pro',
     bottom: 0.24,
     top: 0.76,
-    wrap: 0.54,
+    wrap: { inner: 0.68, outer: 0.78 },
     clearanceMm: 1,
     linerMm: 4,
     shellMm: 4,
@@ -63,7 +65,7 @@ export const GUARD_TEMPLATES = {
     name: 'Junior Max',
     bottom: 0.08,
     top: 0.92,
-    wrap: 0.7,
+    wrap: { inner: 0.86, outer: 0.96 },
     clearanceMm: 1,
     linerMm: 6,
     shellMm: 5,
@@ -215,18 +217,19 @@ export function computeFitPreview(
   const width = profile(ow);
   const depth = profile(od);
   const offset = template.clearanceMm + template.linerMm + template.shellMm;
-  // Ellipse model: covering the middle `wrap` of the width reaches back from
-  // the front surface by (1 - sqrt(1 - wrap^2)) of the half depth.
-  const reach = 1 - Math.sqrt(1 - template.wrap ** 2);
+  // Ellipse model: covering `outer` of the half width reaches back from the
+  // front surface by (1 - sqrt(1 - outer^2)) of the half depth. The front view
+  // is the same for either leg, so it draws the average of the two sides.
+  const { inner, outer } = template.wrap;
+  const across = (inner + outer) / 2;
+  const reach = 1 - Math.sqrt(1 - outer ** 2);
 
   const legT = samples(0, 1, LEG_SAMPLES);
   const guardT = samples(template.bottom, template.top, GUARD_SAMPLES);
 
   const front: ViewOutline = {
     leg: mirrored(legT.map((t) => ({ x: width(t) / 2, y: t * legLength }))),
-    guard: mirrored(
-      guardT.map((t) => ({ x: (template.wrap * width(t)) / 2 + offset, y: t * legLength })),
-    ),
+    guard: mirrored(guardT.map((t) => ({ x: (across * width(t)) / 2 + offset, y: t * legLength }))),
   };
   const side: ViewOutline = {
     leg: mirrored(legT.map((t) => ({ x: depth(t) / 2, y: t * legLength }))),

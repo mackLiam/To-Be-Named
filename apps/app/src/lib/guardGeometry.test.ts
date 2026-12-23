@@ -57,10 +57,10 @@ describe('fitGuard', () => {
     }
   });
 
-  it('covers the template band of the leg, give or take the bowed edge', () => {
+  it('covers the template band of the leg, with flat ends', () => {
     const [lo, hi] = range(shellMesh, 2);
-    expect(Math.abs(lo - club.bottom * 390)).toBeLessThan(6);
-    expect(Math.abs(hi - club.top * 390)).toBeLessThan(6);
+    expect(lo).toBeCloseTo(club.bottom * 390, 3);
+    expect(hi).toBeCloseTo(club.top * 390, 3);
   });
 
   it('sits in front of the leg and never wraps to the back', () => {
@@ -90,9 +90,18 @@ describe('fitGuard', () => {
     }
   });
 
-  it('shows the liner past the shell on both sides', () => {
-    expect(range(liner, 0)[1]).toBeGreaterThan(range(shellMesh, 0)[1] - 5);
-    expect(range(liner, 2)[1]).toBeGreaterThan(range(shellMesh, 2)[1]);
+  it('puts the foam behind the shell, the same height', () => {
+    expect(range(liner, 1)[1]).toBeLessThan(range(shellMesh, 1)[1]);
+    expect(range(liner, 2)[0]).toBeCloseTo(range(shellMesh, 2)[0], 3);
+    expect(range(liner, 2)[1]).toBeCloseTo(range(shellMesh, 2)[1], 3);
+  });
+
+  it('reaches further round the outside of either leg', () => {
+    const right = range(shellMesh, 0);
+    const left = range(fitGuard(values, club, 'L')!.guard!.shell, 0);
+    expect(right[1]).toBeGreaterThan(-right[0]);
+    expect(-left[0]).toBeGreaterThan(left[1]);
+    expect(left[0]).toBeCloseTo(-right[1], 3);
   });
 
   it('draws nothing for missing or unusable measurements', () => {

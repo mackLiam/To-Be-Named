@@ -59,8 +59,8 @@ interface SceneProps {
 
 const FOV = 32;
 const SIDES = ['R', 'L'] as const;
-/** The leg not being looked at. */
-const DIMMED = 0.35;
+/** Below this a fading leg is gone. */
+const GONE = 0.02;
 const LEG_COLOR = colors.modelLeg;
 
 function useBufferGeometry(mesh: TriangleMesh & { alpha?: Float32Array }): BufferGeometry {
@@ -129,10 +129,15 @@ function Leg({
   scale,
   focus,
   paint,
-  control,
-  intro,
+  entrance,
   still,
-}: Omit<SceneProps, 'legs' | 'covered'> & { side: LegSide; fit: FittedGuard; scale: number }) {
+}: Pick<SceneProps, 'focus' | 'paint' | 'still'> & {
+  side: LegSide;
+  fit: FittedGuard;
+  scale: number;
+  entrance: RefObject<ReturnType<typeof introAt>>;
+}) {
+  const stand = useRef<Group>(null);
   const spin = useRef<Group>(null);
   const guard = useRef<Group>(null);
   const skin = useRef<MeshLambertMaterial>(null);
@@ -140,48 +145,42 @@ function Leg({
   const liner = useRef<MeshLambertMaterial>(null);
   const wants = {
     turn: restingTurn(focus, side),
-    light: focus === 'both' || focus === side ? 1 : DIMMED,
+    shown: focus === 'both' || focus === side ? 1 : 0,
   };
   const now = useRef(wants);
-  const elapsed = useRef(intro ? 0 : INTRO_MS);
-  const started = useRef(false);
   const invalidate = useThree((s) => s.invalidate);
   const leg = useBufferGeometry(fit.leg);
 
   useEffect(() => invalidate(), [focus, paint, fit, invalidate]);
 
   useFrame((_, delta) => {
-    let entrance = 0;
-    if (elapsed.current < INTRO_MS) {
-      // Real time, so a slow phone drops frames instead of dragging. The first
-      // frame's delta is the time spent loading, so it does not count.
-      if (started.current) elapsed.current += delta * 1000;
-      started.current = true;
-      const frame = introAt(elapsed.current);
-      entrance = frame.yaw;
-      spin.current?.scale.setScalar(frame.scale);
-      guard.current?.position.set(0, frame.guardOffsetMm, 0);
-      if (guard.current) guard.current.visible = frame.guardVisible;
-      invalidate();
-    }
     const at = now.current;
     now.current = still
       ? wants
-      : { turn: glide(at.turn, wants.turn, delta), light: glide(at.light, wants.light, delta) };
-    if (now.current.turn !== wants.turn || now.current.light !== wants.light) invalidate();
+      : { turn: glide(at.turn, wants.turn, delta), shown: glide(at.shown, wants.shown, delta) };
+    const { turn, shown } = now.current;
+    if (turn !== wants.turn || shown !== wants.shown) invalidate();
 
-    spin.current?.rotation.set(0, control.current.orbit.yaw + now.current.turn + entrance, 0);
-    const { light } = now.current;
-    skin.current?.color.set(LEG_COLOR).multiplyScalar(light);
-    shell.current?.color.set(paint.shell).multiplyScalar(light);
-    liner.current?.color.set(paint.liner).multiplyScalar(light);
+    const { scale: grown, guardOffsetMm, guardVisible } = entrance.current;
+    if (stand.current) stand.current.visible = shown > GONE;
+    spin.current?.rotation.set(0, turn, 0);
+    spin.current?.scale.setScalar(grown);
+    guard.current?.position.set(0, guardOffsetMm, 0);
+    if (guard.current) guard.current.visible = guardVisible;
+    if (skin.current) skin.current.opacity = shown;
+    for (const part of [shell.current, liner.current]) {
+      if (part) part.opacity = shown;
+    }
+    shell.current?.color.set(paint.shell);
+    liner.current?.color.set(paint.liner);
   });
 
   // The only mm to scene-unit conversion. Frame z-up/y-anterior maps to three's
   // y-up with the shin facing the camera (+z), a proper rotation (no mirroring).
   return (
-    <group position={[0, -fit.leg.soleMm * scale, 0]}>
-      <group ref={spin}>
+    <group ref={stand}>
+      <Glow color="#000000" peak={0.8} size={[0.3, 0.36]} lift={0.001} />
+      <group ref={spin} position={[0, -fit.leg.soleMm * scale, 0]}>
         <group rotation={[0, Math.PI, 0]}>
           <group rotation={[-Math.PI / 2, 0, 0]} scale={scale}>
             {fit.guard && (
@@ -191,7 +190,7 @@ function Leg({
               </group>
             )}
             <mesh geometry={leg}>
-              <meshLambertMaterial ref={skin} vertexColors transparent />
+              <meshLambertMaterial ref={skin} color={LEG_COLOR} vertexColors transparent />
             </mesh>
           </group>
         </group>
@@ -210,13 +209,13 @@ function GuardPart({
 }) {
   return (
     <mesh geometry={useBufferGeometry(mesh)}>
-      <meshLambertMaterial ref={material} />
+      <meshLambertMaterial ref={material} transparent />
     </mesh>
   );
 }
 
 function Legs3D(props: SceneProps) {
-  const { legs, focus, covered, control, still } = props;
+  const { legs, focus, paint, covered, control, intro, still } = props;
   const shown = SIDES.flatMap((side) => {
     const fit = legs[side];
     return fit ? [{ side, fit }] : [];
@@ -224,7 +223,11 @@ function Legs3D(props: SceneProps) {
   const pair = shown.length === 2;
   // One scale for both, so a longer leg is drawn longer.
   const scale = 1 / Math.max(...shown.map(({ fit }) => fit.legLengthMm));
-  const world = useRef<Group>(null);
+  const turntable = useRef<Group>(null);
+  const middle = useRef<Group>(null);
+  const elapsed = useRef(intro ? 0 : INTRO_MS);
+  const started = useRef(false);
+  const entrance = useRef(introAt(elapsed.current));
   const invalidate = useThree((s) => s.invalidate);
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const { width, height } = useThree((s) => s.size);
@@ -237,6 +240,14 @@ function Legs3D(props: SceneProps) {
   }, [control, invalidate, focus, legs, width, height]);
 
   useFrame((_, delta) => {
+    if (elapsed.current < INTRO_MS) {
+      // Real time, so a slow phone drops frames instead of dragging. The first
+      // frame's delta is the time spent loading, so it does not count.
+      if (started.current) elapsed.current += delta * 1000;
+      started.current = true;
+      entrance.current = introAt(elapsed.current);
+      invalidate();
+    }
     const c = control.current;
     const next =
       still && c.orbit.target ? { ...c.orbit, ...c.orbit.target, target: null } : c.orbit;
@@ -256,22 +267,29 @@ function Legs3D(props: SceneProps) {
     const { x, y, distance } = view.current;
     if (x !== wants.x || y !== wants.y || distance !== wants.distance) invalidate();
 
-    const { pitch, zoom } = c.orbit;
+    // Everything turns about what is being looked at, so a pair keeps its
+    // distance and the feet can never cross.
+    const { yaw, pitch, zoom } = c.orbit;
+    turntable.current?.rotation.set(0, yaw + entrance.current.yaw, 0);
+    middle.current?.position.set(-x, 0, 0);
     const d = distance / zoom;
-    camera.position.set(x, y + d * Math.sin(pitch), d * Math.cos(pitch));
-    camera.lookAt(x, y, 0);
+    camera.position.set(0, y + d * Math.sin(pitch), d * Math.cos(pitch));
+    camera.lookAt(0, y, 0);
   });
 
   return (
-    <group ref={world}>
+    <>
       <Glow color={colors.neutral[700]} peak={0.55} size={[1.1, 0.9]} lift={-0.002} />
-      {shown.map(({ side, fit }) => (
-        <group key={side} position={[pair ? legSpread(side) : 0, 0, 0]}>
-          <Glow color="#000000" peak={0.8} size={[0.3, 0.36]} lift={0.001} />
-          <Leg {...props} side={side} fit={fit} scale={scale} />
+      <group ref={turntable}>
+        <group ref={middle}>
+          {shown.map(({ side, fit }) => (
+            <group key={side} position={[pair ? legSpread(side) : 0, 0, 0]}>
+              <Leg {...{ side, fit, scale, focus, paint, entrance, still }} />
+            </group>
+          ))}
         </group>
-      ))}
-    </group>
+      </group>
+    </>
   );
 }
 

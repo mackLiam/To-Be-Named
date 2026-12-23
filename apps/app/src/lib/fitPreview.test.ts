@@ -97,10 +97,13 @@ describe('computeFitPreview', () => {
       pts.find((p) => Math.abs(p.y - y) < 1e-6 && p.x > 0)!.x;
     const y = g.front.guard[0]!.y;
     const legHalf = profile(OW)(y / 400) / 2;
-    expect(at(g.front.guard, y)).toBeCloseTo(t.wrap * legHalf + offsetOf(t), 6);
+    expect(at(g.front.guard, y)).toBeCloseTo(
+      ((t.wrap.inner + t.wrap.outer) / 2) * legHalf + offsetOf(t),
+      6,
+    );
     const depthHalf = profile(OD)(y / 400) / 2;
     expect(g.side.guard[0]!.x).toBeCloseTo(depthHalf + offsetOf(t), 6);
-    expect(offsetOf(t)).toBe(11);
+    expect(offsetOf(t)).toBe(10);
   });
 
   it('wraps a front fraction narrower than the leg plus offset', () => {
@@ -145,8 +148,10 @@ describe('GUARD_TEMPLATES', () => {
       expect(t.bottom).toBeGreaterThanOrEqual(0);
       expect(t.top).toBeLessThanOrEqual(1);
       expect(t.bottom).toBeLessThan(t.top);
-      expect(t.wrap).toBeGreaterThan(0);
-      expect(t.wrap).toBeLessThan(1);
+      for (const wrap of Object.values(t.wrap)) {
+        expect(wrap).toBeGreaterThan(0);
+        expect(wrap).toBeLessThan(1);
+      }
       expect(offsetOf(t)).toBeGreaterThan(0);
     }
   });
@@ -154,14 +159,19 @@ describe('GUARD_TEMPLATES', () => {
   it('pins Club to its CAD variables and orders the placeholders around it', () => {
     const { club, pro, junior_max } = GUARD_TEMPLATES;
     expect(DEFAULT_TEMPLATE).toBe(club);
-    expect(club).toMatchObject({ bottom: 0.2, top: 0.8, wrap: 0.62, placeholder: false });
-    expect([club.clearanceMm, club.linerMm, club.shellMm]).toEqual([1, 5, 5]);
+    expect(club).toMatchObject({
+      bottom: 0.2,
+      top: 0.8,
+      wrap: { inner: 0.8, outer: 0.92 },
+      placeholder: false,
+    });
+    expect([club.clearanceMm, club.linerMm, club.shellMm]).toEqual([1, 5, 4]);
     expect(pro.placeholder && junior_max.placeholder).toBe(true);
     const h = (t: GuardTemplate) => t.top - t.bottom;
     expect(h(pro)).toBeLessThan(h(club));
-    expect(pro.wrap).toBeLessThan(club.wrap);
+    expect(pro.wrap.outer).toBeLessThan(club.wrap.outer);
     expect(h(junior_max)).toBeGreaterThan(h(club));
-    expect(junior_max.wrap).toBeGreaterThan(club.wrap);
+    expect(junior_max.wrap.outer).toBeGreaterThan(club.wrap.outer);
   });
 });
 

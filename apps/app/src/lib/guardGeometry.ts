@@ -12,9 +12,11 @@ import { inward, wholeLeg, type LegMesh, type LegSide } from './legShape';
 import { SLICES, sliceKey } from './library';
 
 /**
- * The guard as a solid, fitted to a leg given as rings: a curved shell over a
- * slightly wider liner, the build of the MVP CAD part. A drawing aid only.
- * The made guard comes from the CAD model, never from this.
+ * The guard as a solid, fitted to a leg given as rings by the CAD model's own
+ * steps (SCAN-V3-PLAN.md 6a.2): the leg surface between S1 and S4, reaching a
+ * set way round each side of the crest, offset by clearance plus liner, then
+ * thickened. Flat ends, rounded sides. A drawing aid only: the made guard comes
+ * from the CAD model, never from this.
  *
  * Same frame as legGeometry.ts: mm, y anterior, z up from the ankle.
  */
@@ -29,13 +31,15 @@ type GuardShape = Pick<
   'bottom' | 'top' | 'wrap' | 'clearanceMm' | 'linerMm' | 'shellMm'
 >;
 
-const U_STEPS = 36;
-const V_STEPS = 48;
-/** Top and bottom edges bow outward at the crest by this much, as on the CAD part. */
-const CROWN_MM = 4;
-const CORNER_MM = 7;
-/** How far the liner shows past the shell, all round. */
-const LINER_REVEAL_MM = 2.5;
+const U_STEPS = 40;
+const V_STEPS = 40;
+const CORNER_STEPS = 6;
+const EDGE_STEPS = 8;
+const END_STEPS = 3;
+/** Fillet where the flat ends meet the faces, as on the CAD part. */
+const END_FILLET_MM = 1.6;
+/** Radius of the four outline corners, as on the CAD part. */
+const CORNER_MM = 6;
 
 /** Radius of the leg surface at height z and angle phi from the crest (+y), toward +x. */
 function radiusAt(rings: readonly Ring3[], z: number, phi: number): number {
@@ -77,11 +81,6 @@ function catmull(a: number, b: number, c: number, d: number, s: number): number 
   return b + 0.5 * s * (c - a + s * (2 * a - 5 * b + 4 * c - d + s * (3 * (b - c) + d - a)));
 }
 
-/** 0..1 samples packed toward both ends, where the edge rounds over. */
-function eased(steps: number): number[] {
-  return Array.from({ length: steps + 1 }, (_, i) => (1 - Math.cos((Math.PI * i) / steps)) / 2);
-}
-
 function centerAt(rings: readonly Ring3[], z: number): [number, number] {
   let k = 0;
   while (k < rings.length - 2 && z > rings[k + 1]!.z) k++;
@@ -95,91 +94,142 @@ function centerAt(rings: readonly Ring3[], z: number): [number, number] {
 }
 
 /**
- * One closed panel between two offsets from the leg. Its thickness closes to
- * nothing at the border along a quarter circle, so the outer and inner sheets
- * share their rim and the edge reads as rounded, not cut.
+ * One closed slab between two offsets from the leg. Each height is a loop:
+ * along the outer face, round one side edge, back along the inner face, round
+ * the other. Offsets run square to the leg surface, as the CAD offset does.
  */
-function panel(
+function slab(
   rings: readonly Ring3[],
   shape: GuardShape,
+  side: LegSide,
   innerMm: number,
   outerMm: number,
-  growMm: number,
 ): TriangleMesh {
   const length = rings[rings.length - 1]!.z;
-  const z0 = shape.bottom * length - growMm;
-  const z1 = shape.top * length + growMm;
+  const z0 = shape.bottom * length;
+  const z1 = shape.top * length;
   const half = (outerMm - innerMm) / 2;
   const mid = (outerMm + innerMm) / 2;
-  const cols = U_STEPS + 1;
-  const sheet = cols * (V_STEPS + 1);
-  const positions = new Float32Array(sheet * 2 * 3);
-  const us = eased(U_STEPS).map((s) => 2 * s - 1);
-  const vs = eased(V_STEPS);
 
-  vs.forEach((v, row) => {
-    const zEdge = z0 + v * (z1 - z0);
-    const side = radiusAt(rings, zEdge, Math.PI / 2);
-    const front = radiusAt(rings, zEdge, 0);
-    const reach = Math.atan2(shape.wrap * side, front * Math.sqrt(1 - shape.wrap ** 2));
-    const fromEnd = Math.min(v, 1 - v) * (z1 - z0);
-    const notch = Math.max(0, 1 - fromEnd / CORNER_MM);
-    const halfWidthMm = reach * front + growMm - CORNER_MM * (1 - Math.sqrt(1 - notch ** 2));
-    us.forEach((u, col) => {
-      const phi = (u * halfWidthMm) / front;
-      const z = zEdge + CROWN_MM * (1 - u * u) * (2 * v - 1);
-      const toBorder = Math.min(fromEnd, (1 - Math.abs(u)) * halfWidthMm);
-      const rim = Math.max(0, 1 - toBorder / half);
-      const swell = half * Math.sqrt(1 - rim ** 2);
-      const [cx, cy] = centerAt(rings, z);
-      const base = radiusAt(rings, z, phi) + mid;
-      for (const [layer, r] of [
-        [0, base + swell],
-        [1, base - swell],
-      ] as const) {
-        positions.set(
-          [cx + r * Math.sin(phi), cy + r * Math.cos(phi), z],
-          (layer * sheet + row * cols + col) * 3,
-        );
-      }
+  const loopAt = (z: number, insetMm: number): [number, number][] => {
+    const [cx, cy] = centerAt(rings, z);
+    const wide = radiusAt(rings, z, Math.PI / 2);
+    const front = radiusAt(rings, z, 0);
+    const angle = (wrap: number) => Math.atan2(wrap * wide, front * Math.sqrt(1 - wrap ** 2));
+    // +x is the inner side on a left leg and the outer side on a right one.
+    const { inner, outer } = shape.wrap;
+    const [minus, plus] = inward(side) > 0 ? [outer, inner] : [inner, outer];
+    const notch = Math.max(0, 1 - Math.min(z - z0, z1 - z) / CORNER_MM);
+    const cut = (CORNER_MM * (1 - Math.sqrt(1 - Math.min(1, notch) ** 2))) / front;
+    const from = cut - angle(minus);
+    const to = angle(plus) - cut;
+    const on = (phi: number): [number, number] => {
+      const r = radiusAt(rings, z, phi);
+      return [cx + r * Math.sin(phi), cy + r * Math.cos(phi)];
+    };
+    const frames = Array.from({ length: U_STEPS + 1 }, (_, i) => {
+      const phi = from + ((to - from) * i) / U_STEPS;
+      const [ax, ay] = on(phi - 0.05);
+      const [bx, by] = on(phi + 0.05);
+      const d = Math.hypot(bx - ax, by - ay);
+      return { p: on(phi), along: [(bx - ax) / d, (by - ay) / d] as const };
     });
-  });
+    const thick = half - insetMm;
+    const place = (i: number, out: number, past: number): [number, number] => {
+      const { p, along } = frames[i]!;
+      const off = mid + out;
+      return [p[0] - along[1] * off + along[0] * past, p[1] + along[0] * off + along[1] * past];
+    };
+    const edge = (i: number, sign: 1 | -1) =>
+      Array.from({ length: EDGE_STEPS - 1 }, (_, k) => {
+        const a = (Math.PI * (k + 1)) / EDGE_STEPS;
+        return place(i, sign * thick * Math.cos(a), sign * thick * Math.sin(a));
+      });
+    const face = Array.from({ length: U_STEPS + 1 }, (_, i) => i);
+    return [
+      ...face.map((i) => place(i, thick, 0)),
+      ...edge(U_STEPS, 1),
+      ...face.map((i) => place(U_STEPS - i, -thick, 0)),
+      ...edge(0, -1),
+    ];
+  };
 
-  const indices = new Uint16Array(U_STEPS * V_STEPS * 4 * 3);
-  let o = 0;
-  for (let row = 0; row < V_STEPS; row++) {
-    for (let col = 0; col < U_STEPS; col++) {
-      const a = row * cols + col;
-      const b = a + 1;
-      const c = b + cols;
-      const d = a + cols;
+  // Rows packed into the rounded corners, then even ones between them.
+  const corner = Array.from({ length: CORNER_STEPS }, (_, k) => {
+    return END_FILLET_MM + (CORNER_MM - END_FILLET_MM) * (k / CORNER_STEPS) ** 1.5;
+  });
+  const body = [
+    ...corner.map((up) => z0 + up),
+    ...Array.from({ length: V_STEPS + 1 }, (_, k) => {
+      return z0 + CORNER_MM + ((z1 - z0 - 2 * CORNER_MM) * k) / V_STEPS;
+    }),
+    ...corner.map((down) => z1 - down).reverse(),
+  ].map((z) => ({ z, inset: 0 }));
+  // Bottom fillet, body, top fillet: inset is largest right at each flat end.
+  const ends = Array.from({ length: END_STEPS }, (_, k) => {
+    const a = (Math.PI / 2) * ((k + 1) / END_STEPS);
+    return { up: END_FILLET_MM * Math.sin(a), inset: END_FILLET_MM * (1 - Math.cos(a)) };
+  });
+  const levels = [
+    ...[...ends].reverse().map((e) => ({ z: z0 + END_FILLET_MM - e.up, inset: e.inset })),
+    ...body,
+    ...ends.map((e) => ({ z: z1 - END_FILLET_MM + e.up, inset: e.inset })),
+  ];
+  const loops = levels.map(({ z, inset }) => loopAt(z, inset).map(([x, y]) => [x, y, z]));
+  const n = loops[0]!.length;
+  const caps = [loops[0]!, loops[loops.length - 1]!];
+  const positions = new Float32Array([...loops, ...caps].flat(2));
+
+  const indices: number[] = [];
+  for (let row = 0; row < loops.length - 1; row++) {
+    for (let i = 0; i < n; i++) {
+      const a = row * n + i;
+      const b = row * n + ((i + 1) % n);
       // Seen from the front (+y), +x runs left, so this order faces outward.
-      indices.set([a, c, b, a, d, c], o);
-      indices.set([sheet + a, sheet + b, sheet + c, sheet + a, sheet + c, sheet + d], o + 6);
-      o += 12;
+      indices.push(a, a + n, b + n, a, b + n, b);
     }
   }
+  // The flat ends have their own vertices, so their rim stays crisp. Point i of
+  // the loop faces point (last - i) across the thickness.
+  const last = 2 * U_STEPS + 1 + EDGE_STEPS - 1;
+  const across = (i: number) => (((last - i) % n) + n) % n;
+  caps.forEach((_, cap) => {
+    const base = (loops.length + cap) * n;
+    const start = -(EDGE_STEPS / 2 - 1);
+    for (let i = start; i < U_STEPS + EDGE_STEPS / 2; i++) {
+      const [a, b] = [base + ((i + n) % n), base + ((i + 1 + n) % n)];
+      const [c, d] = [base + across(i + 1), base + across(i)];
+      if (cap === 0) indices.push(a, b, c, a, c, d);
+      else indices.push(a, c, b, a, d, c);
+    }
+  });
+  const index = new Uint16Array(indices);
   const normals = new Float32Array(positions.length);
-  smoothNormals(positions, indices, 0, indices.length / 3, normals);
-  return { positions, normals, indices };
+  smoothNormals(positions, index, 0, index.length / 3, normals);
+  return { positions, normals, indices: index };
 }
 
-export function guardMeshes(rings: readonly Ring3[], shape: GuardShape): GuardMeshes {
+export function guardMeshes(
+  rings: readonly Ring3[],
+  shape: GuardShape,
+  side: LegSide = 'R',
+): GuardMeshes {
   if (!(shape.bottom >= 0 && shape.top <= 1 && shape.bottom < shape.top)) {
     throw new RangeError('guard coverage must satisfy 0 <= bottom < top <= 1');
   }
   const inner = shape.clearanceMm;
   const seam = inner + shape.linerMm;
   return {
-    liner: panel(rings, shape, inner, seam, LINER_REVEAL_MM),
-    shell: panel(rings, shape, seam, seam + shape.shellMm, 0),
+    liner: slab(rings, shape, side, inner, seam),
+    shell: slab(rings, shape, side, seam, seam + shape.shellMm),
   };
 }
 
 const RING_COUNT = 41;
 const RING_POINTS = 48;
-/** How far the front of the leg draws in toward the shin ridge. */
-const RIDGE = 0.2;
+/** How far the front of the leg draws in toward the shin ridge: set so the
+ * outline falls away from the crest like the slices of MVP 1. */
+const RIDGE = 0.34;
 const CALF_LEAN = 0.07;
 
 /**
@@ -224,7 +274,7 @@ export interface FittedGuard {
 function fitted(rings: Ring3[], shape: GuardShape, side: LegSide): FittedGuard {
   return {
     leg: wholeLeg(rings, side),
-    guard: guardMeshes(rings, shape),
+    guard: guardMeshes(rings, shape, side),
     legLengthMm: rings[rings.length - 1]!.z,
   };
 }

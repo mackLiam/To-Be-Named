@@ -112,7 +112,7 @@ export function restingTurn(focus: Focus, side: LegSide): number {
   return focus === 'both' ? 0.3 * inward(side) : -0.38;
 }
 
-const HALF_SPREAD = 0.23;
+const HALF_SPREAD = 0.25;
 
 /** Where a leg stands, in leg lengths. They face us, so left is on our right. */
 export function legSpread(side: LegSide): number {
@@ -136,7 +136,7 @@ export interface Viewport {
 // What must stay in view, in leg lengths above the floor. The foot reaches
 // toward the camera, so it shows below the floor line it stands on.
 const PAIR_VIEW = { from: -0.2, to: 1.24, width: 1.12 };
-const LEG_VIEW = { from: -0.14, to: 1.12, width: 0.7 };
+const LEG_VIEW = { from: -0.2, to: 1.12, width: 0.7 };
 
 /** Where the camera looks and from how far, so the legs fill the clear part. */
 export function frameFor(focus: Focus, pair: boolean, port: Viewport, fovDegrees: number): Frame {

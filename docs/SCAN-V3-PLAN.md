@@ -876,6 +876,25 @@ real scans, per the rules in 6a.1.
 
 ---
 
+### 6a.5 The original document has moved on (read 2026-12-22)
+
+Read through the API, nothing edited. "MVP 1" in the original document no longer
+matches the pipeline's template copy:
+
+- **`Leg_Length` changed meaning.** Plane 4 now sits at `0.2 * Leg_Length +
+  Leg_Length`, so the variable is the length of the guard (180 mm today), not of
+  the leg. Sending a customer's leg length to a fresh copy would build a guard as
+  long as the whole leg. Do not re-copy the template without settling this.
+- Shell 4 mm, EVA gap 5 mm, clearance 1 mm, four outline corners at 6 mm radius.
+- It reaches much further round than `DEFAULT_WRAP`: 25 to 40 mm on the inner side
+  and 30 to 50 mm on the outer. The app preview uses 0.8 and 0.92 of the half
+  width to look like it; `DEFAULT_WRAP` (0.6 and 0.7) is unchanged and provisional.
+  They must agree before an automated guard ships, or the preview misleads.
+- New concepts sit beside it: TPU only (ribbed and plain), A (zoned TPU), B
+  (separate PETG shell and EVA), C (shell and TPU lattice), D to D4 (a central PETG
+  shield seated in a TPU base). B, C and D already hold two separate solids, which
+  is what printing parts in different colors needs.
+
 ## 7. The 3D preview: their leg, their guard, spinning
 
 ### 7.1 What the user sees
@@ -919,7 +938,8 @@ components.
 
 Built so far in the app (2026-12-22): a pair stands side by side on a lit floor
 and faces us, so the control reads Right, Both, Left; picking one moves in on it
-and dims the other. Drag sideways to spin and tilt, flick to coast, pinch to
+and hides the other. A pair turns as one, so the feet never cross. The guard is
+built by MVP 1's own steps (6a.5). Drag sideways to spin and tilt, flick to coast, pinch to
 zoom, double tap to reset, plus the entrance. The guard wears the picked colors.
 No coverage percentage (it reads as a protection claim). The foot, knee and thigh
 are generic (`src/lib/legShape.ts`), and until the app is served leg models the
