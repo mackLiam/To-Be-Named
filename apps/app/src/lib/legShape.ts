@@ -1,4 +1,4 @@
-import { cleatOn, CLEAT_DROP, type Cleat } from './cleat';
+import { putOnCleat, type Cleat } from './cleat';
 import { tubeMesh, type Ring3, type TriangleMesh } from './legGeometry';
 
 /**
@@ -23,7 +23,7 @@ export interface LegMesh extends TriangleMesh {
 
 const FOOT_HEIGHT = 0.24; // of leg length, like every size below
 const FOOT_LENGTH = 0.65;
-const FOOT_WIDTH = 0.17; // slimmer than a foot, to stay inside the boot
+const FOOT_WIDTH = 0.2;
 const FOOT_RINGS = 12;
 const IN_BOOT = 0.36; // of the foot's height, where the skin stops, out of sight
 const ANKLE_BONE_MM = 6.5;
@@ -188,9 +188,8 @@ function hollows(
 export function wholeLeg(rings: readonly Ring3[], side: LegSide): LegMesh {
   const length = rings[rings.length - 1]!.z;
   const measured = finer(rings);
-  const foot = footRings(rings[0]!, rings[1]!, length, side).reverse();
-  const cleat = cleatOn([...foot, ...measured], length, side);
-  const soleMm = -CLEAT_DROP * length;
+  const bare = footRings(rings[0]!, rings[1]!, length, side).reverse();
+  const { cleat, foot, soleMm } = putOnCleat(bare, measured, length, side);
   const thigh = thighRings(rings[rings.length - 1]!, rings[rings.length - 2]!, length);
   const all = [...foot, ...measured, ...thigh];
   const mesh = tubeMesh(all);

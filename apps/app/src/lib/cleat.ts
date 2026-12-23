@@ -21,20 +21,23 @@ export type Cleat = Record<CleatPart, TriangleMesh>;
 
 /** Of leg length: how long the boot is, and how far under the ankle its studs end. */
 const LENGTH = 0.76;
-export const CLEAT_DROP = 0.27;
+const DROP = 0.27;
+/** A little wider than modeled: it was drawn for a narrow foot. */
+const WIDER = 1.1;
 
 // The model is a left boot: x to the player's right, y from heel (0) to toe (1), z up
-// from the studs, in these steps per boot length.
+// from the studs, in these steps per boot length. `lining` is the inside of its opening:
+// how far the wall is from the middle, by height and direction.
 const STEPS = 30000;
-/** The inside of its opening, in boot lengths. */
-const OPENING = { middle: 0.006, half: 0.08, back: 0.065, front: 0.33 };
-/** Where the boot starts and finishes giving way to the ankle, up from the studs. */
-const GIVES = [0.13, 0.32] as const;
-/** Room left around the skin, mm. */
-const ROOM = { sides: 3, back: 1, front: 1 };
-/** Under this the foot runs forward into the boot and is no longer an ankle. */
-const LOWEST_ANKLE_MM = -12;
+/** Below the ankle, mm: down to the first the boot gives way to the ankle, and from the
+ * second on the foot takes the shape of the boot. */
+const GIVES_MM = [14, 50] as const;
+/** The boot eases back to its own shape this far out from the skin, mm. */
+const EASES_MM = 70;
+/** The skin goes this far into the wall once it is out of sight, so no gap can show. */
+const TUCK_MM = 2;
 
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const smooth = (v: number) => {
   const u = Math.min(1, Math.max(0, v));
   return u * u * (3 - 2 * u);
@@ -65,70 +68,123 @@ function parts() {
   return decoded;
 }
 
-interface Girth {
-  z: number;
-  middle: number;
-  half: number;
-  back: number;
-  front: number;
+const TURN = 2 * Math.PI;
+const DIRECTIONS = model.lining.directions;
+type Point = readonly [number, number];
+
+/** A closed outline as its distance from `middle`, evenly by direction. */
+function reaches(points: readonly Point[], middle: Point): number[] {
+  const polar = points
+    .map(([x, y]) => {
+      const [dx, dy] = [x - middle[0], y - middle[1]];
+      return [(Math.atan2(dy, dx) + TURN) % TURN, Math.hypot(dx, dy)] as const;
+    })
+    .sort((a, b) => a[0] - b[0]);
+  const first = polar[0]!;
+  const last = polar[polar.length - 1]!;
+  const round = [
+    [last[0] - TURN, last[1]] as const,
+    ...polar,
+    [first[0] + TURN, first[1]] as const,
+  ];
+  let k = 0;
+  return Array.from({ length: DIRECTIONS }, (_, d) => {
+    const a = (TURN * d) / DIRECTIONS;
+    while (round[k + 1]![0] < a) k++;
+    const [p, q] = [round[k]!, round[k + 1]!];
+    return mix(p[1], q[1], (a - p[0]) / (q[0] - p[0] || 1));
+  });
 }
 
-function girth({ z, points }: Ring3): Girth {
-  const xs = points.map(([x]) => x);
-  const ys = points.map(([, y]) => y);
-  const [lo, hi] = [Math.min(...xs), Math.max(...xs)];
-  return {
-    z,
-    middle: (lo + hi) / 2,
-    half: (hi - lo) / 2,
-    back: Math.min(...ys),
-    front: Math.max(...ys),
-  };
+/** Between rows and between directions. */
+function lookUp(rows: ArrayLike<ArrayLike<number>>, row: number, angle: number): number {
+  const r = Math.min(rows.length - 1, Math.max(0, row));
+  const d = (((angle / TURN) % 1) + 1) * DIRECTIONS;
+  const [r0, d0] = [Math.floor(r), Math.floor(d)];
+  const across = (k: number) =>
+    mix(rows[k]![d0 % DIRECTIONS]!, rows[k]![(d0 + 1) % DIRECTIONS]!, d - d0);
+  return mix(across(r0), across(Math.min(rows.length - 1, r0 + 1)), r - r0);
 }
 
-/** Around an ankle given as rings, lowest first, that reach past the boot's tongue. */
-export function cleatOn(rings: readonly Ring3[], legMm: number, side: 'L' | 'R'): Cleat {
-  const girths = rings.map(girth);
-  const ankleAt = (z: number): Girth => {
-    const k = girths.findIndex((g) => g.z >= z);
-    if (k <= 0) return k === 0 ? girths[0]! : girths[girths.length - 1]!;
-    const [a, b] = [girths[k - 1]!, girths[k]!];
-    const t = (z - a.z) / (b.z - a.z);
-    const mix = (key: keyof Girth) => a[key] + (b[key] - a[key]) * t;
-    return {
-      z,
-      middle: mix('middle'),
-      half: mix('half'),
-      back: mix('back'),
-      front: mix('front'),
-    };
-  };
+export interface Shod {
+  cleat: Cleat;
+  /** The rings under the ankle, filled out to the inside of the boot. */
+  foot: Ring3[];
+  /** Height of the studs' ends, mm. */
+  soleMm: number;
+}
+
+/** Puts the boot on. `foot` is the drawn skin under the ankle and `leg` the skin above it,
+ * both lowest first; the boot opens to fit them and the foot fills the boot. */
+export function putOnCleat(
+  foot: readonly Ring3[],
+  leg: readonly Ring3[],
+  legMm: number,
+  side: 'L' | 'R',
+): Shod {
   const mm = LENGTH * legMm;
-  const floor = -CLEAT_DROP * legMm;
+  const floor = -DROP * legMm;
   const mirror = side === 'L' ? 1 : -1;
-  const ankle = ankleAt(0);
-  const heel = ankle.back - ROOM.back - OPENING.back * mm;
+  const { lining } = model;
+  const outline = leg[0]!.points;
+  const halfway = (axis: 0 | 1) => {
+    const all = outline.map((p) => p[axis]);
+    return (Math.min(...all) + Math.max(...all)) / 2;
+  };
+  const middle: Point = [halfway(0), halfway(1)];
+
+  const steps = new Int16Array(bytes(lining.reach));
+  const wallRows = Array.from({ length: steps.length / DIRECTIONS }, (_, r) =>
+    // Directions are the boot's own; a right boot is the left one mirrored.
+    Array.from({ length: DIRECTIONS }, (_d, d) => {
+      const from = mirror > 0 ? d : (DIRECTIONS * 1.5 - d) % DIRECTIONS;
+      const a = (TURN * d) / DIRECTIONS;
+      const reach = (steps[r * DIRECTIONS + from]! / STEPS) * mm;
+      return reach * Math.hypot(Math.cos(a) * WIDER, Math.sin(a));
+    }),
+  );
+  const wallAt = (z: number, angle: number) =>
+    lookUp(wallRows, ((z - floor) / mm - lining.from) / lining.step, angle);
+
+  const top = floor + mm * (lining.from + lining.step * wallRows.length);
+  const skins = [...foot, ...leg.filter((r, k) => k === 0 || r.z < top + 20)];
+  const skinRows = skins.map((ring) => reaches(ring.points, middle));
+  const skinAt = (z: number, angle: number) => {
+    const k = skins.findIndex((ring) => ring.z >= z);
+    if (k <= 0) return lookUp(skinRows, k === 0 ? 0 : skins.length - 1, angle);
+    const below = skins[k - 1]!.z;
+    return lookUp(skinRows, k - 1 + (z - below) / (skins[k]!.z - below), angle);
+  };
+  /** How far the wall moves to meet the skin. */
+  const givesAt = (z: number, angle: number) => {
+    const give = 1 - smooth((-z - GIVES_MM[0]) / (GIVES_MM[1] - GIVES_MM[0]));
+    return give === 0 ? 0 : give * (skinAt(z, angle) - wallAt(z, angle));
+  };
 
   const place = (x: number, y: number, z: number): [number, number, number] => {
+    const dx = mirror * (x - lining.middle[0]!) * mm * WIDER;
+    const dy = (y - lining.middle[1]!) * mm;
     const up = floor + z * mm;
-    const around = ankleAt(Math.max(up, LOWEST_ANKLE_MM));
-    const give = smooth((z - GIVES[0]) / (GIVES[1] - GIVES[0]));
-    // All of it around the ankle, then easing off toward the toes.
-    const near = give * (1 - smooth((y - OPENING.front) / 0.3));
-    const wide = (around.half + ROOM.sides) / (OPENING.half * mm);
-    // The back of an ankle is narrow, so the heel cup gives least.
-    const cup = 0.4 + 0.6 * smooth(y / 0.2);
-    const spread = smooth(z / GIVES[1]) * (1 - smooth((y - OPENING.front) / 0.3)) * cup;
-    const across = (x - OPENING.middle) * mm * (1 + (wide - 1) * spread);
-    const back = around.back - ROOM.back - (heel + OPENING.back * mm);
-    const front = Math.max(around.front, ankle.front) + ROOM.front - (heel + OPENING.front * mm);
-    const t = Math.min(1, Math.max(0, (y - OPENING.back) / (OPENING.front - OPENING.back)));
-    return [
-      ankle.middle + (around.middle - ankle.middle) * near + mirror * across,
-      heel + y * mm + near * (back + (front - back) * t),
-      up,
-    ];
+    const out = Math.hypot(dx, dy) || 1;
+    const angle = Math.atan2(dy, dx);
+    const past = out - wallAt(up, angle);
+    const moved = givesAt(up, angle) * (1 - smooth(past / EASES_MM));
+    // Never pulled through the middle, whatever the ankle.
+    const k = Math.max(0.2, (out + moved) / out);
+    return [middle[0] + dx * k, middle[1] + dy * k, up];
   };
+
+  const filled = foot.map((ring): Ring3 => {
+    const tuck = TUCK_MM * smooth(-ring.z / GIVES_MM[0]);
+    return {
+      ...ring,
+      points: ring.points.map(([x, y]): [number, number] => {
+        const angle = Math.atan2(y - middle[1], x - middle[0]);
+        const reach = wallAt(ring.z, angle) + givesAt(ring.z, angle) + tuck;
+        return [middle[0] + Math.cos(angle) * reach, middle[1] + Math.sin(angle) * reach];
+      }),
+    };
+  });
 
   const drawn = CLEAT_PARTS.map((part) => {
     const source = parts()[part];
@@ -148,5 +204,5 @@ export function cleatOn(rings: readonly Ring3[], legMm: number, side: 'L' | 'R')
     smoothNormals(positions, indices, 0, indices.length / 3, normals);
     return [part, { positions, normals, indices }] as const;
   });
-  return Object.fromEntries(drawn) as Cleat;
+  return { cleat: Object.fromEntries(drawn) as Cleat, foot: filled, soleMm: floor };
 }

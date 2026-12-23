@@ -59,11 +59,19 @@ describe.each(['L', 'R'] as const)('wholeLeg %s', (side) => {
     expect(Math.max(...heights('tongue'))).toBeLessThan(0.2 * 390);
   });
 
-  it('opens around the ankle: tongue in front, collar behind', () => {
-    const ys = rings[0]!.points.map(([, y]) => y);
-    const above = (part: CleatPart) => points(leg.cleat[part]).filter(([, , z]) => z > 5);
-    expect(Math.min(...above('tongue').map(([, y]) => y))).toBeGreaterThan(Math.max(...ys) - 12);
-    expect(Math.min(...above('collar').map(([, y]) => y))).toBeLessThan(Math.min(...ys));
+  it('fits the ankle with no gap behind the heel or the tongue', () => {
+    const xs = rings[0]!.points.map(([x]) => x);
+    const mid = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const along = (list: [number, number, number][], z: number) =>
+      list.filter((p) => Math.abs(p[0] - mid) < 12 && Math.abs(p[2] - z) < 6).map(([, y]) => y);
+    const skin = along(all, 4);
+    const tongue = Math.min(...along(points(leg.cleat.tongue), 4)) - Math.max(...skin);
+    const heel =
+      Math.min(...skin) - Math.max(...along(points(leg.cleat.upper), 4).filter((y) => y < 0));
+    for (const gap of [tongue, heel]) {
+      expect(gap).toBeGreaterThan(-8);
+      expect(gap).toBeLessThan(6);
+    }
   });
 
   it('faces the cleat outward on both feet', () => {
