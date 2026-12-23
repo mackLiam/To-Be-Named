@@ -132,10 +132,15 @@ def test_set_variables_rejects_missing_keys() -> None:
         client.set_variables("job-1", {"Leg_Length": 300.0})
 
 
+SOLID = [{"partId": "JHD", "bodyType": "solid"}]
+
+
 def test_export_stl_follows_redirect_in_millimeters() -> None:
     seen: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/api/v6/parts/"):
+            return httpx.Response(200, json=SOLID)
         seen.append(request)
         if request.url.path.endswith("/stl"):
             return httpx.Response(307, headers={"Location": "/api/v6/blob/stl-1"})
@@ -147,6 +152,54 @@ def test_export_stl_follows_redirect_in_millimeters() -> None:
     assert seen[0].url.params["units"] == "millimeter"
     assert seen[0].url.params["mode"] == "binary"
     assert seen[1].url.path == "/api/v6/blob/stl-1"
+
+
+@pytest.mark.parametrize(
+    ("location", "signed"),
+    [
+        ("https://cad-usw2.onshape.com/modelexport?format=STL", True),
+        ("https://files.example.com/stl-1", False),
+        ("https://onshape.com.example.com/stl-1", False),
+        ("https://evilonshape.com/stl-1", False),
+        ("http://cad-usw2.onshape.com/stl-1", False),
+    ],
+)
+def test_export_sends_the_keys_on_to_onshape_only(location: str, signed: bool) -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/api/v6/parts/"):
+            return httpx.Response(200, json=SOLID)
+        seen.append(request)
+        if request.url.path.endswith("/stl"):
+            return httpx.Response(307, headers={"Location": location})
+        return httpx.Response(200, content=b"binary-stl")
+
+    client = OnshapeClient(
+        settings=_configured_settings(),
+        client=httpx.Client(
+            base_url="https://cad.onshape.com",
+            auth=("key", "secret"),
+            transport=httpx.MockTransport(handler),
+        ),
+        ref=OnshapeRef("doc", "ws", "el"),
+    )
+    assert client.export_stl("job-1") == b"binary-stl"
+    assert "authorization" in seen[0].headers
+    assert ("authorization" in seen[1].headers) is signed
+
+
+def test_export_gives_up_on_endless_redirects() -> None:
+    client = _client_with_transport(
+        _configured_settings(),
+        lambda r: (
+            httpx.Response(200, json=SOLID)
+            if r.url.path.startswith("/api/v6/parts/")
+            else httpx.Response(307, headers={"Location": "/again"})
+        ),
+    )
+    with pytest.raises(OnshapeRejectedError, match="export STL"):
+        client.export_stl("job-1")
 
 
 def test_protected_document_cannot_be_targeted() -> None:

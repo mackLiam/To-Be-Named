@@ -40,6 +40,7 @@ logger = logging.getLogger(__name__)
 
 REQUEST_TIMEOUT_SECONDS = 30.0
 MAX_RETRY_ATTEMPTS = 4
+MAX_REDIRECTS = 3
 
 _RETRYABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
 
@@ -80,6 +81,12 @@ def mm_to_m(values: dict[str, float]) -> dict[str, float]:
     concerns.
     """
     return {key: value / 1000.0 for key, value in values.items()}
+
+
+def _is_onshape(url: httpx.URL) -> bool:
+    return url.scheme == "https" and (
+        url.host == "onshape.com" or url.host.endswith(".onshape.com")
+    )
 
 
 def _is_retryable_http_error(exc: BaseException) -> bool:
@@ -226,6 +233,29 @@ class OnshapeClient:
         response.raise_for_status()
         return response
 
+    @retry(
+        reraise=True,
+        stop=stop_after_attempt(MAX_RETRY_ATTEMPTS),
+        wait=wait_exponential(multiplier=0.5, max=8),
+        retry=retry_if_exception(_is_retryable_http_error),
+    )
+    def _download(self, path: str, params: dict[str, str]) -> httpx.Response:
+        """GET a file. Onshape answers with a redirect to it, often on a regional host
+        (cad-usw2.onshape.com) that wants the API keys too. httpx drops them when the host
+        changes, so redirects are followed here; the keys only ever go to Onshape."""
+        headers = {"Accept": "application/octet-stream"}
+        response = self._client.get(path, params=params, headers=headers)
+        for _ in range(MAX_REDIRECTS):
+            if response.next_request is None:
+                break
+            url = response.next_request.url
+            if _is_onshape(url) or url.host == self._client.base_url.host:
+                response = self._client.get(url, headers=headers)
+            else:
+                response = self._client.get(url, headers=headers, auth=None)
+        response.raise_for_status()
+        return response
+
     @staticmethod
     def _wrap(job_id: str, action: str, exc: httpx.HTTPError) -> OnshapeError:
         if isinstance(exc, httpx.HTTPStatusError):
@@ -272,21 +302,34 @@ class OnshapeClient:
             logger.info("[DRY_RUN] job=%s would export STL from Onshape", job_id)
             return DRY_RUN_STL
         r = self._ref
-        return self._export(job_id, r.document_id, r.workspace_id, r.element_id)
-
-    def _export(self, job_id: str, document_id: str, workspace_id: str, element_id: str) -> bytes:
-        # No partId: a multi-part studio exports every part into one STL.
-        # Onshape answers with a 307 to the file, hence follow_redirects.
-        response = self._call(
+        parts = self._json(
             job_id,
-            "export STL",
+            "list parts",
             "GET",
-            f"{_ps_path(document_id, workspace_id, element_id)}/stl",
-            params={"mode": "binary", "units": "millimeter"},
-            headers={"Accept": "application/octet-stream"},
-            follow_redirects=True,
+            f"/api/v6/parts/d/{r.document_id}/w/{r.workspace_id}/e/{r.element_id}",
         )
-        return response.content
+        solids = [part["partId"] for part in parts if part.get("bodyType") == "solid"]
+        if not solids:
+            raise OnshapeRejectedError(f"job={job_id}: the model has no solid parts")
+        return self._export(job_id, r.document_id, r.workspace_id, r.element_id, solids)
+
+    def _export(
+        self,
+        job_id: str,
+        document_id: str,
+        workspace_id: str,
+        element_id: str,
+        solids: list[str],
+    ) -> bytes:
+        # Every solid into one STL, named one by one: left to itself Onshape adds the hidden
+        # construction surfaces, and a print file then holds a sheet with no thickness.
+        path = f"{_ps_path(document_id, workspace_id, element_id)}/stl"
+        try:
+            return self._download(
+                path, {"mode": "binary", "units": "millimeter", "partIds": ",".join(solids)}
+            ).content
+        except httpx.HTTPError as exc:
+            raise self._wrap(job_id, "export STL", exc) from exc
 
     # -- part_studio_features (template copy per job) ------------------------
 
@@ -375,11 +418,12 @@ class OnshapeClient:
             parts = self._json(
                 job_id, "list parts", "GET", f"/api/v6/parts/d/{did}/w/{wid}/e/{eid}"
             )
-            if not parts:
-                raise OnshapeRejectedError(f"job={job_id}: regenerated model has no parts")
-            artifacts["part_count"] = len(parts)
+            solids = [part["partId"] for part in parts if part.get("bodyType") == "solid"]
+            if not solids:
+                raise OnshapeRejectedError(f"job={job_id}: regenerated model has no solid parts")
+            artifacts["part_count"] = len(solids)
 
-            stl_bytes = self._export(job_id, did, wid, eid)
+            stl_bytes = self._export(job_id, did, wid, eid, solids)
         except BaseException:
             # A cleanup error must not mask the original failure.
             if not keep and not deleted:

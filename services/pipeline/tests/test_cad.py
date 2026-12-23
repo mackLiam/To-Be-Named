@@ -172,6 +172,8 @@ def _onshape_provider_with_capture(
             return httpx.Response(200, json={})
         if request.url.path.endswith("/stl"):
             return httpx.Response(200, content=b"solid real\nendsolid real\n")
+        if request.url.path.startswith("/api/v6/parts/"):
+            return httpx.Response(200, json=[{"partId": "JHD", "bodyType": "solid"}])
         raise AssertionError(f"unexpected path {request.url.path}")
 
     transport = httpx.MockTransport(handler)
@@ -198,6 +200,7 @@ def test_onshape_provider_uses_descriptor_ref_not_settings_ref() -> None:
     assert result.stl_bytes == b"solid real\nendsolid real\n"
     assert captured["paths"] == [  # no translation call: export regenerates
         "/api/v6/variables/d/desc-doc/w/desc-ws/e/desc-el/variables",
+        "/api/v6/parts/d/desc-doc/w/desc-ws/e/desc-el",
         "/api/v6/partstudios/d/desc-doc/w/desc-ws/e/desc-el/stl",
     ]
     paths: list[str] = captured["paths"]  # type: ignore[assignment]

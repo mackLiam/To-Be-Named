@@ -119,7 +119,10 @@ class FakeOnshape:
         self.job_features = _features(names)
         self.public = False
         self.failing_after_update: tuple[str, ...] = ()
-        self.parts: list[dict[str, Any]] = [{"partId": "JHD", "name": "Part 1"}]
+        self.parts: list[dict[str, Any]] = [
+            {"partId": "JHD", "name": "Part 1", "bodyType": "solid"},
+            {"partId": "JRD", "name": "Surface 1", "bodyType": "sheet"},
+        ]
         self.delete_status = 200
         self.stl_status = 200
         self.copy_statuses: list[int] = []
@@ -248,7 +251,7 @@ def test_happy_path_writes_meters_in_one_batch_and_cleans_up() -> None:
     stl_request = next(r for r in fake.requests if r.url.path.endswith("/stl"))
     assert stl_request.url.params["mode"] == "binary"
     assert stl_request.url.params["units"] == "millimeter"
-    assert "partId" not in stl_request.url.params
+    assert stl_request.url.params["partIds"] == "JHD"  # not the hidden surface
     assert stl_request.headers["Accept"] == "application/octet-stream"
 
     assert fake.calls(*JOB_DELETE) == 1
@@ -267,7 +270,11 @@ def test_happy_path_writes_meters_in_one_batch_and_cleans_up() -> None:
 
 def test_multi_part_studio_records_part_count() -> None:
     fake = FakeOnshape()
-    fake.parts = [{"partId": "A"}, {"partId": "B"}]
+    fake.parts = [
+        {"partId": "A", "bodyType": "solid"},
+        {"partId": "S", "bodyType": "sheet"},
+        {"partId": "B", "bodyType": "solid"},
+    ]
     _, artifacts = _client(fake).generate_from_template("job-1", _values())
     assert artifacts["part_count"] == 2
 
@@ -330,9 +337,16 @@ def test_regeneration_failure_is_rejected_and_copy_deleted() -> None:
 def test_no_parts_after_regeneration_is_rejected() -> None:
     fake = FakeOnshape()
     fake.parts = []
-    with pytest.raises(OnshapeRejectedError, match="no parts"):
+    with pytest.raises(OnshapeRejectedError, match="no solid parts"):
         _client(fake).generate_from_template("job-1", _values())
     assert fake.calls(*JOB_DELETE) == 1
+
+
+def test_only_surfaces_after_regeneration_is_rejected() -> None:
+    fake = FakeOnshape()
+    fake.parts = [{"partId": "JRD", "bodyType": "sheet"}]
+    with pytest.raises(OnshapeRejectedError, match="no solid parts"):
+        _client(fake).generate_from_template("job-1", _values())
 
 
 def test_public_copy_is_deleted_and_rejected_even_with_keep_flag() -> None:
