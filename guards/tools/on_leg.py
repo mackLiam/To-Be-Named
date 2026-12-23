@@ -1,7 +1,7 @@
 """Puts every guard on a sample leg and on the newest saved scans, for to_freecad.py.
 
 Uses the pipeline's own print step (cad/wrap.py), so what opens in FreeCAD is what would be
-printed. The scans are private and stay on this Mac (services/pipeline/recordings/real).
+printed. The scans are private and stay on this Mac.
 """
 
 import json
@@ -19,7 +19,7 @@ HERE = Path(__file__).parent
 REPO = HERE.parents[1]
 WORK = HERE / "work"
 PRINT = HERE.parent / "print-files"
-SCANS = REPO / "services/pipeline/recordings/real/2026-12-22-lidar/models/latest.json"
+SCANS = WORK / "scans.txt"  # newest finished scan of each leg, from update.sh
 SAMPLE = REPO / "packages/shared/tests/fixtures/leg-model-v1/valid-python-output.json"
 # As far round the leg as the app's preview (DEFAULT_TEMPLATE in fitPreview.ts).
 WRAP = ContourWrap(inner=0.8, outer=0.92)
@@ -63,8 +63,10 @@ def model_leg_curves() -> list[list[list[float]]]:
 def main() -> None:
     legs = {"sample": parse_leg_model(json.loads(SAMPLE.read_text()))}
     if SCANS.exists():
-        for scan in json.loads(SCANS.read_text()):  # the last one of each leg wins
-            legs["left" if scan["leg"] == "L" else "right"] = parse_leg_model(scan["model"])
+        for scan in json.loads(SCANS.read_text()):
+            side = "left" if scan["leg"] == "L" else "right"
+            legs[side] = parse_leg_model(scan["model"])
+            print(f"{side} leg: scanned {scan['created_at'][:16]} UTC")
     PRINT.mkdir(exist_ok=True)
     for key, model in legs.items():
         (WORK / f"leg-{key}.stl").write_bytes(binary_stl(leg_mesh(model)))
