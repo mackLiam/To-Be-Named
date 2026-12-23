@@ -13,7 +13,8 @@ the shin. This path makes none of those assumptions:
    the calf is often unseen and pulls fitted section centers sideways. The axis is
    parallel to that edge in the sagittal plane and follows the side edges' midline.
 3. Sections follow the points where the leg was seen and a typical leg where it was
-   not (legform.py), or depth.py's contours when too little was seen for that.
+   not (legform.py), or depth.py's contours when too little was seen for that. How far
+   round each is comes from the leg's edges in the single views (caliper.py).
 4. Landmarks. The ankle is the narrowest place above the foot, the knee the front
    edge's step onto the kneecap, or its fall over a bent one. Checked against one
    person's approximate tape only, which is why the artifacts say "estimated".
@@ -24,7 +25,7 @@ Works in ARKit meters like the rest of reconstruct/.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
@@ -33,11 +34,12 @@ from scipy.spatial import cKDTree
 
 from forms_pipeline.reconstruct import depth as d
 from forms_pipeline.reconstruct.anterior import to_world
+from forms_pipeline.reconstruct.caliper import CALIPER_VERSION, View, resize
 from forms_pipeline.reconstruct.legform import LEGFORM_VERSION, blend_rings
 from forms_pipeline.reconstruct.segment import meters_to_mm
 
 METHOD_SHIN = "shin_tracking"
-SHIN_VERSION = 3
+SHIN_VERSION = 4
 
 # Tracking cylinder about the shin's middle.
 TRACK_HALF_M = 0.20
@@ -102,6 +104,7 @@ class _Tracked:
     residuals: np.ndarray
     shift_max_m: float
     total: int
+    poses: list[tuple[int, np.ndarray, np.ndarray]]  # frame, rotation, shift
 
 
 def _thin(points: np.ndarray, cell: float) -> np.ndarray:
@@ -237,6 +240,7 @@ def track_shin(
         residuals=np.array(residuals),
         shift_max_m=max(float(np.linalg.norm(r @ center + t - center)) for _, (r, t) in kept),
         total=n,
+        poses=[(k, r, t) for k, (r, t) in kept],
     )
 
 
@@ -389,6 +393,19 @@ def _legform(
     return None if rings is None else rings[..., :1] * side + rings[..., 1:] * ant
 
 
+def _views(frames: Sequence[d.DepthFrame], tracked: _Tracked, axis: d._Axis) -> list[View]:
+    """Every tracked frame for caliper.py: an edge counts even where the depth is unsure."""
+    out = []
+    for (k, rot, shift), cam in zip(tracked.poses, tracked.cams, strict=True):
+        points = d.frame_points(replace(frames[k], confidence=None))
+        s, xy = axis.coords(points @ rot.T + shift)
+        c2w = np.asarray(frames[k].camera_to_world, dtype=np.float64)
+        depth = (c2w[:3, 3] - points) @ c2w[:3, 2]  # the camera looks along its -z
+        focal = float(frames[k].intrinsics[0])
+        out.append(View(s, xy, axis.coords(cam[None])[1][0], depth, focal))
+    return out
+
+
 def reconstruct_shin(
     frames: Sequence[d.DepthFrame],
     floor_y: float | None,
@@ -404,13 +421,14 @@ def reconstruct_shin(
         raise d._retake(d._NO_FRAMES)
     c2ws = np.array([np.asarray(f.camera_to_world, dtype=np.float64) for f in used])
     focus = d.focus_point(c2ws) if anchor is None else anchor
-    per_frame, cams = [], []
+    per_frame, cams, sources = [], [], []
     for f, c2w in zip(used, c2ws, strict=True):
         pts = d.frame_points(f)
         pts = pts[np.linalg.norm(pts - focus, axis=1) < d.CROP_HALF_HEIGHT_M]
         if len(pts) >= d.MIN_SLICE_POINTS:
             per_frame.append(pts)
             cams.append(c2w[:3, 3])
+            sources.append(f)
     if len(per_frame) < d.MIN_FRAMES:
         raise d._retake(d._NO_LEG)
     if floor is None:
@@ -453,6 +471,9 @@ def reconstruct_shin(
     legform = _legform(points, axis, ant, ring_s)
     if legform is not None:
         ring_xy = legform
+    sized = resize(ring_xy, ring_s, _views(sources, tracked, axis), ant)
+    if sized is not None:
+        ring_xy = sized[0]
     artifacts: dict[str, Any] = {
         "method": METHOD_SHIN,
         "shin_version": SHIN_VERSION,
@@ -471,6 +492,8 @@ def reconstruct_shin(
         "residual_median_mm": float(meters_to_mm(residual)),
         "slices": len(ring_s),
         "legform_version": None if legform is None else LEGFORM_VERSION,
+        "caliper_version": None if sized is None else CALIPER_VERSION,
+        "caliper_scale_median": None if sized is None else float(np.median(sized[1])),
     }
     mesh = d._loft_rings(axis.world(ring_s[:, None], ring_xy))
     return d.DepthResult(mesh=mesh, artifacts=artifacts)

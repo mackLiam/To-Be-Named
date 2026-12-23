@@ -731,8 +731,17 @@ code-CAD port when volume justifies it.
    to 35 mm lower, so `Leg_Length` is not the same quantity on both paths; to be
    settled with the CAD owner). Two separate scans of the same leg agree over the
    front 120 degrees of the shin to 0.7 mm median, 1.9 mm at the 90th percentile.
-   Known weak: the ankle, where the foot moves against the shin, the unseen back,
-   and the calf of a right leg scanned by its owner (10% round too much).
+   Known weak: the ankle, where the foot moves against the shin, and the unseen back.
+
+   **How far round (`reconstruct/caliper.py`, 2026-12-22).** Joining views that do not
+   quite line up can only widen a leg. The size of each section now comes from the
+   leg's two edges in the single views, which a slipped view does not change (Cauchy:
+   the mean support distance times 2 pi); shape and front line still come from the
+   points. Ten scans of one person against an approximate tape: calf from 4% under to
+   12% over, now 8% under to 7% over; ankle from up to 40% over to within 13%. Without
+   enough edges the joined size stays. Averaging the two legs of a pair did not come
+   closer to the tape, so each leg keeps its own measurements. Still open: length,
+   311 to 388 mm for a 343 mm leg.
 
    **A leg that looks like the leg (`reconstruct/legform.py`, 2026-12-22).** The
    sections follow the points wherever the phone saw the leg and fade to a typical
