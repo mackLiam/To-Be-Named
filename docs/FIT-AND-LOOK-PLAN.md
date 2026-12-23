@@ -49,6 +49,21 @@ a measurement.
   scans agree, the scanner is fine and the drift was real.
 - Do not tune the size to the current tape numbers: they are approximate.
 
+## 5. The guard on screen is the guard they get
+
+- Status: to do (asked by Liam 2026-12-23).
+- While placing it, the customer must see their real guard, following the contour of
+  their own leg at the size and place they chose.
+- Today the two differ. The screen bends a stored design round the whole scanned contour.
+  The made guard comes from the CAD model, which only gets the width and depth of the leg
+  at four heights and has a fixed length and place.
+- First step: work out the shape the CAD model would make for a saved leg, draw it over
+  the preview, and measure how far apart they are in mm.
+- Then close the gap: give the CAD model more of the contour plus the size and place
+  (Zane), and draw the preview from those same numbers.
+- Done when: for every saved leg, preview and exported guard agree within a tolerance
+  agreed with Zane.
+
 ## Later, not started
 
 - The made guard follows the customer's size and place. Needs the CAD model to take
