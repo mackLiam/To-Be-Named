@@ -6,13 +6,15 @@ import { BRAND_NAME } from '@forms/shared/brand';
 
 import styles from '../../admin.module.css';
 import { AdminShell } from '../../AdminShell';
+import { GuardDesignManager } from '../GuardDesignManager';
 import { PhotoManager } from '../PhotoManager';
 import { ProductForm } from '../ProductForm';
 import { requireAdmin } from '@/lib/admin-auth';
 import { adminErrorText } from '@/lib/admin-messages';
 import { productImagePublicUrl } from '@/lib/catalog';
-import { getProduct, listProductImages } from '@/lib/data';
+import { getProduct, listGuardDesignParts, listProductImages } from '@/lib/data';
 import { getServerSupabaseUrl } from '@/lib/env';
+import { partChoices } from '@/lib/guard-design-form';
 import { firstValue } from '@/lib/pagination';
 
 export const metadata: Metadata = {
@@ -36,7 +38,10 @@ export default async function EditProductPage({
   if (!product) {
     notFound();
   }
-  const images = await listProductImages(product.id);
+  const [images, designParts] = await Promise.all([
+    listProductImages(product.id),
+    listGuardDesignParts(product.id),
+  ]);
   const supabaseUrl = ctx.fake ? undefined : getServerSupabaseUrl();
 
   return (
@@ -63,6 +68,13 @@ export default async function EditProductPage({
           sizing_modes: product.sizing_modes,
           color_options: product.color_options,
         }}
+      />
+
+      <h2 className={styles.sectionLabel}>3D preview</h2>
+      <GuardDesignManager
+        productId={product.id}
+        saved={designParts}
+        choices={partChoices(product.color_options)}
       />
 
       <h2 className={styles.sectionLabel}>Photos</h2>

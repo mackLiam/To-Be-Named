@@ -170,17 +170,31 @@ export interface MeasurementRow {
   createdAt: string;
 }
 
-/** Newest row per scan. Callers pass validated rows only: an unvalidated value
- * never reaches the screen (root CLAUDE.md gotcha 7). */
-export function latestMeasurements(rows: readonly MeasurementRow[]): Map<string, Measurements> {
-  const newest = new Map<string, MeasurementRow>();
+export interface LegModelRow {
+  scanId: string;
+  model: unknown;
+  createdAt: string;
+}
+
+function newestPerScan<T extends { scanId: string; createdAt: string }>(rows: readonly T[]) {
+  const newest = new Map<string, T>();
   for (const row of rows) {
     const current = newest.get(row.scanId);
     if (!current || current.createdAt < row.createdAt) {
       newest.set(row.scanId, row);
     }
   }
-  return new Map([...newest].map(([scanId, row]) => [scanId, row.values]));
+  return [...newest];
+}
+
+/** Newest row per scan. Callers pass validated rows only: an unvalidated value
+ * never reaches the screen (root CLAUDE.md gotcha 7). */
+export function latestMeasurements(rows: readonly MeasurementRow[]): Map<string, Measurements> {
+  return new Map(newestPerScan(rows).map(([scanId, row]) => [scanId, row.values]));
+}
+
+export function latestLegModels(rows: readonly LegModelRow[]): Map<string, unknown> {
+  return new Map(newestPerScan(rows).map(([scanId, row]) => [scanId, row.model]));
 }
 
 export const SLICES = ['S1', 'S2', 'S3', 'S4'] as const;

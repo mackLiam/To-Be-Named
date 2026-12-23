@@ -14,7 +14,7 @@ import { PRIVACY_URL, TERMS_URL } from '../src/lib/links';
 import { useAuthAction, useEmailCodeFlow } from '../src/hooks/useEmailCodeFlow';
 import { colors, sizing, spacing } from '../src/theme/tokens';
 
-import guardSingle from '../assets/products/guard-single.png';
+import guardShot from '../assets/products/guard-mvp-1.png';
 
 const continueAsGuest = (backend: { continueAsGuest(): Promise<void> }) =>
   backend.continueAsGuest();
@@ -45,7 +45,7 @@ export default function SignInScreen() {
           >
             <View style={styles.art}>
               <Image
-                source={guardSingle}
+                source={guardShot}
                 resizeMode="contain"
                 accessibilityIgnoresInvertColors
                 style={styles.guard}

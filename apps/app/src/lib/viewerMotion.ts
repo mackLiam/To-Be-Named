@@ -35,6 +35,20 @@ export function introAt(ms: number) {
   };
 }
 
+const LIFT_MS = 100;
+const PRESS_MS = 180;
+export const SWAP_MS = LIFT_MS + PRESS_MS;
+const LIFT_MM = 12;
+
+/** Changing guards: the old one lifts off the shin, the new one presses on. */
+export function swapAt(ms: number) {
+  const lift = unit(ms / LIFT_MS);
+  const press = easeOut(unit((ms - LIFT_MS) / PRESS_MS));
+  return lift < 1
+    ? { incoming: false, offsetMm: LIFT_MM * lift, opacity: 1 - lift }
+    : { incoming: true, offsetMm: LIFT_MM * (1 - press), opacity: press };
+}
+
 /** Exponential glide, snapping once close so an on-demand canvas can stop. */
 export function glide(value: number, target: number, seconds: number): number {
   const next = value + (target - value) * (1 - Math.exp(-seconds * GLIDE_PER_SECOND));

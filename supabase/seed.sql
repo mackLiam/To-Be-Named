@@ -10,7 +10,7 @@
 insert into public.products (name, slug, description, base_price_cents, currency, active, availability, cad_model)
 values (
   'FORMS Custom Shin Guard', 'custom-guard',
-  'Custom shell and liner, printed to your scan.',
+  'One smooth hard shell, printed to your scan.',
   8900, 'usd', true, 'available',
   jsonb_build_object(
     'provider', 'dry_run',
@@ -25,3 +25,36 @@ values (
 )
 on conflict (slug) do update
   set description = excluded.description, cad_model = excluded.cad_model, availability = excluded.availability;
+
+-- Placeholder colors, the first one matching the picture. Only where none are
+-- set: colors edited in the admin are never overwritten.
+update public.products set color_options = '[
+     {"id":"shell","name":"Shell","colors":[{"id":"yellow","name":"Yellow","hex":"#edd27a"},{"id":"white","name":"White","hex":"#f5f4f2"},{"id":"black","name":"Black","hex":"#2b2725"},{"id":"blue","name":"Blue","hex":"#2c5fa8"},{"id":"green","name":"Green","hex":"#2f7d4f"}]}
+   ]'
+where slug = 'custom-guard' and color_options = '[]';
+
+-- The other prototypes from Onshape. Coming soon: they can be tried on a leg in
+-- the app, but the pipeline has no CAD model to make them from yet. Names, prices
+-- and colors are placeholders. Their 3D shapes come from seed_guard_designs.sql.
+insert into public.products
+  (name, slug, description, base_price_cents, currency, active, availability, display_order, color_options)
+values
+  ('Vented', 'vented', 'One flexible piece with two rows of holes.', 8900, 'usd', true, 'coming_soon', 1,
+   '[
+     {"id":"body","name":"Guard","colors":[{"id":"blue","name":"Blue","hex":"#2c5fa8"},{"id":"black","name":"Black","hex":"#2b2725"},{"id":"white","name":"White","hex":"#f5f4f2"},{"id":"red","name":"Red","hex":"#b0362c"}]}
+   ]'),
+  ('Zoned', 'zoned', 'One flexible piece, thicker along the shin and ribs.', 8900, 'usd', true, 'coming_soon', 2,
+   '[
+     {"id":"body","name":"Guard","colors":[{"id":"green","name":"Green","hex":"#2f7d4f"},{"id":"black","name":"Black","hex":"#2b2725"},{"id":"white","name":"White","hex":"#f5f4f2"},{"id":"blue","name":"Blue","hex":"#2c5fa8"}]}
+   ]'),
+  ('Shell and Liner', 'shell-and-liner', 'A thin hard shell over a soft liner.', 8900, 'usd', true, 'coming_soon', 3,
+   '[
+     {"id":"shell","name":"Shell","colors":[{"id":"black","name":"Black","hex":"#2b2725"},{"id":"white","name":"White","hex":"#f5f4f2"},{"id":"yellow","name":"Yellow","hex":"#edd27a"},{"id":"blue","name":"Blue","hex":"#2c5fa8"}]},
+     {"id":"liner","name":"Liner","colors":[{"id":"red","name":"Red","hex":"#b0362c"},{"id":"black","name":"Black","hex":"#2b2725"},{"id":"grey","name":"Grey","hex":"#a8a39d"}]}
+   ]'),
+  ('Shield', 'shield', 'A hard center shield set into a soft base.', 8900, 'usd', true, 'coming_soon', 4,
+   '[
+     {"id":"shield","name":"Shield","colors":[{"id":"white","name":"White","hex":"#f5f4f2"},{"id":"yellow","name":"Yellow","hex":"#edd27a"},{"id":"red","name":"Red","hex":"#b0362c"},{"id":"blue","name":"Blue","hex":"#2c5fa8"}]},
+     {"id":"base","name":"Base","colors":[{"id":"black","name":"Black","hex":"#2b2725"},{"id":"grey","name":"Grey","hex":"#a8a39d"},{"id":"green","name":"Green","hex":"#2f7d4f"}]}
+   ]')
+on conflict (slug) do nothing;

@@ -164,10 +164,10 @@ describe('row mappers', () => {
     expect('image' in toProduct({ ...row, image_url: null })).toBe(false);
     // The bundled shot stands in only for the guard it shows, never over an upload.
     const custom = { ...row, slug: 'custom-guard' };
-    expect(toProduct({ ...custom, image_url: null })).toMatchObject({
-      cutout: true,
-      drawable: true,
-    });
+    expect(toProduct({ ...custom, image_url: null }).cutout).toBe(true);
+    // A guard with its real shape on file can be tried on a leg.
+    expect(toProduct({ ...row, guard_designs: { product_id: 'p1' } }).drawable).toBe(true);
+    expect(toProduct({ ...row, guard_designs: null }).drawable).toBe(false);
     expect(toProduct(custom)).toMatchObject({ image: { uri: row.image_url } });
     expect('cutout' in toProduct(custom)).toBe(false);
   });

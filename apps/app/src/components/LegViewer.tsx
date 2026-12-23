@@ -1,9 +1,10 @@
+import type { DesignMesh } from '@forms/shared/guardDesign';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import { Component, Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useReducedMotion } from '../hooks/useMotion';
-import { PHOTO_COLORS, type GuardColors } from '../lib/guardColors';
+import type { GuardPaint } from '../lib/guardColors';
 import { restingOrbit, sentHome, type Focus } from '../lib/viewerMotion';
 import type { Legs, ViewerControl } from './LegViewerScene';
 
@@ -56,8 +57,10 @@ export interface LegViewerProps {
   covered?: { top: number; bottom: number };
   /** What the picture shows, in words. */
   label: string;
-  /** The guard's colors; change them freely, nothing remounts. */
-  paint?: GuardColors;
+  /** The guard they wear. Change it freely: it is swapped, nothing remounts. */
+  design?: readonly DesignMesh[] | null;
+  /** The colors of its parts. */
+  paint?: GuardPaint;
   /** Play the entrance. Skipped when the phone asks for reduced motion. */
   intro?: boolean;
   /** Drawn instead when this device has no 3D. */
@@ -67,6 +70,7 @@ export interface LegViewerProps {
   style?: StyleProp<ViewStyle>;
 }
 
+const PLAIN: GuardPaint = {};
 const NOTHING = { top: 0, bottom: 0 };
 const TURN_STEP = Math.PI / 4;
 
@@ -76,7 +80,8 @@ export function LegViewer({
   focus = 'both',
   covered = NOTHING,
   label,
-  paint = PHOTO_COLORS,
+  design = null,
+  paint = PLAIN,
   intro = false,
   fallback = null,
   onTurned,
@@ -132,6 +137,7 @@ export function LegViewer({
               legs={legs}
               focus={focus}
               covered={covered}
+              design={design}
               paint={paint}
               control={control}
               intro={intro && !reduced}

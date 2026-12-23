@@ -1,7 +1,7 @@
 import Svg, { Path } from 'react-native-svg';
 
 import { maxHalfExtent, toSvgPath, type FitPreviewGeometry } from '../lib/fitPreview';
-import { PHOTO_COLORS, type GuardColors } from '../lib/guardColors';
+import { twoTone, type GuardPaint } from '../lib/guardColors';
 import { colors } from '../theme/tokens';
 
 const PAD_MM = 12;
@@ -9,10 +9,10 @@ const PAD_MM = 12;
 /** Flat front view of the leg and guard, for devices with no 3D. Fills its box. */
 export function FitDrawing({
   geometry,
-  paint = PHOTO_COLORS,
+  paint = {},
 }: {
   geometry: FitPreviewGeometry;
-  paint?: GuardColors;
+  paint?: GuardPaint;
 }) {
   const { front, legLengthMm } = geometry;
   const half = maxHalfExtent(front) + PAD_MM;
@@ -25,8 +25,8 @@ export function FitDrawing({
       <Path d={toSvgPath(front.leg)} fill={colors.modelLeg} />
       <Path
         d={toSvgPath(front.guard)}
-        fill={paint.shell}
-        stroke={paint.liner}
+        fill={twoTone(paint).face}
+        stroke={twoTone(paint).edge}
         strokeWidth={4}
         strokeLinejoin="round"
       />

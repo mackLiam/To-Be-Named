@@ -8,9 +8,11 @@ import { BackButton } from '../../src/components/BackButton';
 import { Body } from '../../src/components/Body';
 import { Button } from '../../src/components/Button';
 import { ColorPicker } from '../../src/components/ColorPicker';
+import { GuardPicker } from '../../src/components/GuardPicker';
 import { FitDrawing } from '../../src/components/FitPreview';
 import { Heading } from '../../src/components/Heading';
 import { LegViewer } from '../../src/components/LegViewer';
+import type { Legs } from '../../src/components/LegViewerScene';
 import { ListGroup, ListRow } from '../../src/components/List';
 import { Screen } from '../../src/components/Screen';
 import { Segmented } from '../../src/components/Segmented';
@@ -18,11 +20,13 @@ import { Stage } from '../../src/components/Stage';
 import { EmptyState, ErrorState } from '../../src/components/StateView';
 import { usePicks } from '../../src/hooks/usePicks';
 import { useProducts } from '../../src/hooks/useProducts';
-import { useDeleteScanSession, useScanSession } from '../../src/hooks/useScans';
+import { useDeleteScanSession, useScanSession, useSessionLegs } from '../../src/hooks/useScans';
+import { useWornGuard } from '../../src/hooks/useWornGuard';
 import { resumeParams } from '../../src/lib/captureSession';
-import { computeFitPreview, DEFAULT_TEMPLATE } from '../../src/lib/fitPreview';
-import { guardColors, pickableParts, type GuardColors } from '../../src/lib/guardColors';
-import { fitGuard, plainLeg } from '../../src/lib/guardGeometry';
+import { orderableFirst } from '../../src/lib/catalog';
+import { computeFitPreview } from '../../src/lib/fitPreview';
+import { pickableParts } from '../../src/lib/guardColors';
+import { plainLeg } from '../../src/lib/guardGeometry';
 import {
   failedStepGuidance,
   formatSessionDate,
@@ -36,7 +40,7 @@ import {
   type ScanSession,
   type SessionStatus,
 } from '../../src/lib/library';
-import { pickColor } from '../../src/lib/pickStore';
+import { pickColor, rememberProduct } from '../../src/lib/pickStore';
 import type { Leg } from '../../src/lib/upload';
 import type { Focus } from '../../src/lib/viewerMotion';
 import { colors, sizing, spacing } from '../../src/theme/tokens';
@@ -53,13 +57,15 @@ export default function ScanDetailScreen() {
   // fresh=1: the capture flow just saved this scan and sent the user here to
   // keep it, rescan, or delete it.
   const { key, fresh } = useLocalSearchParams<{ key: string; fresh?: string }>();
-  const { session, measurements, loading, error, reload } = useScanSession(key ?? '');
+  const { session, measurements, models, loading, error, reload } = useScanSession(key ?? '');
   const { remove, deleting, error: deleteError } = useDeleteScanSession(session);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const { picks: allPicks, lastProductId } = usePicks();
-  // The leg wears the guard looked at last, if the 3D view can draw it.
-  const drawable = useProducts().data.filter((p) => p.drawable && p.purchasable);
-  const guard = drawable.find((p) => p.id === lastProductId) ?? drawable[0];
+  const legs = useSessionLegs({ session, measurements, models });
+  // Every guard with a real shape can be tried on, whether or not it is on sale.
+  const guards = orderableFirst(useProducts().data.filter((p) => p.drawable));
+  const guard = guards.find((p) => p.id === lastProductId) ?? guards[0];
+  const worn = useWornGuard(guards, guard);
   const parts = guard?.colorOptions ?? [];
   const picks = guard && allPicks[guard.id];
 
@@ -104,7 +110,11 @@ export default function ScanDetailScreen() {
     const resume = legsToRescan(session);
     router.push({ pathname: '/capture-info', params: resume ? resumeParams(resume) : {} });
   };
-  const order = () => router.navigate(`/order/${session.key}`);
+  const order = () =>
+    router.navigate({
+      pathname: '/order/[key]',
+      params: { key: session.key, ...(guard && { product: guard.id }) },
+    });
   const orderLabel = orderable.length === 2 ? 'Order your pair' : 'Order one guard';
 
   const footer: ReactNode[] = [];
@@ -124,11 +134,20 @@ export default function ScanDetailScreen() {
   }
   // While the other leg is still being measured, waiting gets a pair.
   if (orderable.length > 0 && status !== 'processing') {
-    footer.push(
-      <Button key="order" variant={footer.length > 0 ? 'outline' : 'primary'} onPress={order}>
-        {orderLabel}
-      </Button>,
-    );
+    const comingSoon = guard !== undefined && !guard.purchasable;
+    if (comingSoon && footer.length === 0) {
+      footer.push(
+        <Button key="soon" disabled>
+          Coming soon
+        </Button>,
+      );
+    }
+    if (!comingSoon)
+      footer.push(
+        <Button key="order" variant={footer.length > 0 ? 'outline' : 'primary'} onPress={order}>
+          {orderLabel}
+        </Button>,
+      );
   }
   if (status === 'processing') {
     footer.push(
@@ -159,11 +178,12 @@ export default function ScanDetailScreen() {
       footer={footer.length > 0 ? footer : undefined}
       stage={
         <ResultStage
+          legs={legs}
           left={session.left ? measurements.get(session.left.id) : undefined}
           right={session.right ? measurements.get(session.right.id) : undefined}
           status={status}
           loading={loading}
-          paint={guardColors(parts, picks)}
+          worn={worn}
         />
       }
     >
@@ -171,6 +191,21 @@ export default function ScanDetailScreen() {
         <Heading level="h1">{resultTitle(session, status)}</Heading>
         <Body color={colors.textSecondary}>{line}</Body>
       </View>
+
+      {orderable.length > 0 && guards.length > 1 && (
+        <View style={styles.guards}>
+          <GuardPicker
+            products={guards}
+            selectedId={guard?.id}
+            loading={worn.loading}
+            failed={worn.failed}
+            onSelect={(product) => {
+              if (product.id === guard?.id && worn.failed) worn.retry();
+              rememberProduct(product.id);
+            }}
+          />
+        </View>
+      )}
 
       {guard && orderable.length > 0 && pickableParts(parts).length > 0 && (
         <View style={styles.picker}>
@@ -239,26 +274,23 @@ function LoadingStage({ label }: { label: string }) {
 }
 
 function ResultStage({
+  legs,
   left,
   right,
   status,
   loading,
-  paint,
+  worn,
 }: {
+  legs: Legs;
   left: Measurements | undefined;
   right: Measurements | undefined;
   status: SessionStatus;
   loading: boolean;
-  paint: GuardColors;
+  worn: Pick<ReturnType<typeof useWornGuard>, 'design' | 'paint'>;
 }) {
   const insets = useSafeAreaInsets();
   const [picked, setPicked] = useState<Focus>('both');
   const [turned, setTurned] = useState(false);
-  const legs = useMemo(() => {
-    const L = fitGuard(left, DEFAULT_TEMPLATE, 'L');
-    const R = fitGuard(right, DEFAULT_TEMPLATE, 'R');
-    return { ...(L && { L }), ...(R && { R }) };
-  }, [left, right]);
   const waiting = useMemo(() => ({ R: plainLeg() }), []);
   const pair = Boolean(legs.L && legs.R);
   const only: Leg = legs.L ? 'L' : 'R';
@@ -303,7 +335,8 @@ function ResultStage({
           focus={fit ? focus : 'R'}
           covered={{ top: insets.top, bottom: pair ? CONTROL_AND_CAPTION : CAPTION }}
           onTurned={() => setTurned(true)}
-          paint={paint}
+          design={fit ? worn.design : null}
+          paint={worn.paint}
           label={
             !fit
               ? 'A leg being measured'
@@ -315,7 +348,7 @@ function ResultStage({
           fallback={
             flat?.ok ? (
               <View style={[styles.viewer, styles.flat, { paddingTop: insets.top }]}>
-                <FitDrawing geometry={flat} paint={paint} />
+                <FitDrawing geometry={flat} paint={worn.paint} />
               </View>
             ) : null
           }
@@ -380,7 +413,8 @@ function LegRow({ leg, scan, pairId }: { leg: Leg; scan: Scan | null; pairId: st
 
 const styles = StyleSheet.create({
   message: { marginTop: spacing.lg },
-  title: { gap: spacing.xs, marginBottom: spacing.lg },
+  title: { gap: spacing.xs, marginBottom: spacing.md },
+  guards: { marginBottom: spacing.md },
   picker: { marginBottom: spacing.lg },
   actions: { gap: spacing.sm },
   spinner: { flex: 1, alignItems: 'center', justifyContent: 'center' },

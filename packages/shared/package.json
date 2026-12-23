@@ -18,6 +18,15 @@
       "types": "./dist/colors.d.ts",
       "default": "./dist/colors.js"
     },
+    "./guardDesign": {
+      "types": "./dist/guardDesign.d.ts",
+      "default": "./dist/guardDesign.js"
+    },
+    "./guardDesignBuild": {
+      "types": "./dist/guardDesignBuild.d.ts",
+      "default": "./dist/guardDesignBuild.js"
+    },
+    "./guard-designs/*.json": "./guard-designs/*.json",
     "./legModel": {
       "types": "./dist/legModel.d.ts",
       "default": "./dist/legModel.js"
@@ -30,6 +39,7 @@
   },
   "files": [
     "dist",
+    "guard-designs",
     "schema"
   ],
   "scripts": {
@@ -42,6 +52,7 @@
   },
   "devDependencies": {
     "@types/node": "^22",
+    "meshoptimizer": "1.3.0",
     "typescript": "^5",
     "vitest": "^2"
   }

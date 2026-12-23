@@ -1,5 +1,6 @@
+import type { DesignMesh } from '@forms/shared/guardDesign';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useMemo, useRef, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { PanResponder, StyleSheet, View, type GestureResponderEvent } from 'react-native';
 import {
   BufferAttribute,
@@ -10,8 +11,8 @@ import {
   type PerspectiveCamera,
 } from 'three';
 
-import type { GuardColors } from '../lib/guardColors';
-import type { FittedGuard } from '../lib/guardGeometry';
+import { partPaint, type GuardPaint } from '../lib/guardColors';
+import { dressLeg, type FittedLeg, type GuardPart } from '../lib/guardGeometry';
 import type { TriangleMesh } from '../lib/legGeometry';
 import type { LegSide } from '../lib/legShape';
 import {
@@ -27,6 +28,8 @@ import {
   restingTurn,
   sentHome,
   stepOrbit,
+  SWAP_MS,
+  swapAt,
   type Focus,
   type Orbit,
 } from '../lib/viewerMotion';
@@ -35,7 +38,7 @@ import { colors } from '../theme/tokens';
 // Loaded only through React.lazy in LegViewer.tsx. On native, Metro resolves
 // @react-three/fiber to its expo-gl build; on web, to the DOM build.
 
-export type Legs = Partial<Record<LegSide, FittedGuard>>;
+export type Legs = Partial<Record<LegSide, FittedLeg>>;
 
 /** Shared with LegViewer, so its accessibility actions can turn the legs. */
 export interface ViewerControl {
@@ -46,7 +49,9 @@ export interface ViewerControl {
 interface SceneProps {
   legs: Legs;
   focus: Focus;
-  paint: GuardColors;
+  /** The guard they wear; null for bare legs. */
+  design: readonly DesignMesh[] | null;
+  paint: GuardPaint;
   /** Points covered by controls at the top and bottom edge. */
   covered: { top: number; bottom: number };
   control: RefObject<ViewerControl>;
@@ -63,7 +68,11 @@ const SIDES = ['R', 'L'] as const;
 const GONE = 0.02;
 const LEG_COLOR = colors.modelLeg;
 
-function useBufferGeometry(mesh: TriangleMesh & { alpha?: Float32Array }): BufferGeometry {
+type Mesh = Omit<TriangleMesh, 'indices'> & Partial<Pick<TriangleMesh, 'indices'>>;
+
+function useBufferGeometry(
+  mesh: Mesh & { alpha?: Float32Array; shade?: Float32Array },
+): BufferGeometry {
   const geometry = useMemo(() => {
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(mesh.positions, 3));
@@ -73,7 +82,8 @@ function useBufferGeometry(mesh: TriangleMesh & { alpha?: Float32Array }): Buffe
       mesh.alpha.forEach((a, i) => (rgba[i * 4 + 3] = a));
       g.setAttribute('color', new BufferAttribute(rgba, 4));
     }
-    g.setIndex(new BufferAttribute(mesh.indices, 1));
+    if (mesh.shade) g.setAttribute('color', new BufferAttribute(mesh.shade, 3));
+    if (mesh.indices) g.setIndex(new BufferAttribute(mesh.indices, 1));
     return g;
   }, [mesh]);
   useEffect(() => () => geometry.dispose(), [geometry]);
@@ -128,12 +138,13 @@ function Leg({
   fit,
   scale,
   focus,
+  design,
   paint,
   entrance,
   still,
-}: Pick<SceneProps, 'focus' | 'paint' | 'still'> & {
+}: Pick<SceneProps, 'focus' | 'design' | 'paint' | 'still'> & {
   side: LegSide;
-  fit: FittedGuard;
+  fit: FittedLeg;
   scale: number;
   entrance: RefObject<ReturnType<typeof introAt>>;
 }) {
@@ -141,8 +152,11 @@ function Leg({
   const spin = useRef<Group>(null);
   const guard = useRef<Group>(null);
   const skin = useRef<MeshLambertMaterial>(null);
-  const shell = useRef<MeshLambertMaterial>(null);
-  const liner = useRef<MeshLambertMaterial>(null);
+  const painted = useRef(new Map<string, MeshLambertMaterial>());
+  // What the leg has on now. It follows `design` halfway through the swap.
+  const [worn, setWorn] = useState(design);
+  const swap = useRef({ to: design, ms: SWAP_MS });
+  const parts = useMemo(() => (worn ? dressLeg(fit, worn) : []), [fit, worn]);
   const wants = {
     turn: restingTurn(focus, side),
     shown: focus === 'both' || focus === side ? 1 : 0,
@@ -151,7 +165,7 @@ function Leg({
   const invalidate = useThree((s) => s.invalidate);
   const leg = useBufferGeometry(fit.leg);
 
-  useEffect(() => invalidate(), [focus, paint, fit, invalidate]);
+  useEffect(() => invalidate(), [focus, paint, fit, design, worn, invalidate]);
 
   useFrame((_, delta) => {
     const at = now.current;
@@ -168,11 +182,26 @@ function Leg({
     guard.current?.position.set(0, guardOffsetMm, 0);
     if (guard.current) guard.current.visible = guardVisible;
     if (skin.current) skin.current.opacity = shown;
-    for (const part of [shell.current, liner.current]) {
-      if (part) part.opacity = shown;
+
+    const s = swap.current;
+    if (s.to !== design) {
+      swap.current = { to: design, ms: 0 };
+      invalidate();
+    } else if (s.ms < SWAP_MS) {
+      // Nothing to lift off a bare leg, and no motion when it is unwanted.
+      s.ms = still || !worn ? SWAP_MS : s.ms + Math.min(delta * 1000, 50);
+      invalidate();
     }
-    shell.current?.color.set(paint.shell);
-    liner.current?.color.set(paint.liner);
+    const change = swapAt(swap.current.ms);
+    if (change.incoming && worn !== design) setWorn(design);
+    if (swap.current.ms < SWAP_MS) guard.current?.position.set(0, change.offsetMm, 0);
+    parts.forEach(({ id }, i) => {
+      const material = painted.current.get(id);
+      if (!material) return;
+      // The colors are the next guard's from the moment it is picked.
+      if (worn === design) material.color.set(partPaint(paint, id, i));
+      material.opacity = shown * (worn === design || !change.incoming ? change.opacity : 0);
+    });
   });
 
   // The only mm to scene-unit conversion. Frame z-up/y-anterior maps to three's
@@ -183,12 +212,11 @@ function Leg({
       <group ref={spin} position={[0, -fit.leg.soleMm * scale, 0]}>
         <group rotation={[0, Math.PI, 0]}>
           <group rotation={[-Math.PI / 2, 0, 0]} scale={scale}>
-            {fit.guard && (
-              <group ref={guard}>
-                <GuardPart mesh={fit.guard.liner} material={liner} />
-                <GuardPart mesh={fit.guard.shell} material={shell} />
-              </group>
-            )}
+            <group ref={guard}>
+              {parts.map((part) => (
+                <Part key={part.id} part={part} painted={painted} />
+              ))}
+            </group>
             <mesh geometry={leg}>
               <meshLambertMaterial ref={skin} color={LEG_COLOR} vertexColors transparent />
             </mesh>
@@ -200,22 +228,32 @@ function Leg({
 }
 
 // Lambert, not Standard: expo-gl draws nothing for the physical material.
-function GuardPart({
-  mesh,
-  material,
+function Part({
+  part,
+  painted,
 }: {
-  mesh: TriangleMesh;
-  material: RefObject<MeshLambertMaterial | null>;
+  part: GuardPart;
+  painted: RefObject<Map<string, MeshLambertMaterial>>;
 }) {
   return (
-    <mesh geometry={useBufferGeometry(mesh)}>
-      <meshLambertMaterial ref={material} transparent />
+    <mesh geometry={useBufferGeometry(part)}>
+      <meshLambertMaterial
+        transparent
+        vertexColors
+        ref={(material) => {
+          if (!material) return;
+          painted.current.set(part.id, material);
+          return () => {
+            painted.current.delete(part.id);
+          };
+        }}
+      />
     </mesh>
   );
 }
 
 function Legs3D(props: SceneProps) {
-  const { legs, focus, paint, covered, control, intro, still } = props;
+  const { legs, focus, design, paint, covered, control, intro, still } = props;
   const shown = SIDES.flatMap((side) => {
     const fit = legs[side];
     return fit ? [{ side, fit }] : [];
@@ -284,7 +322,7 @@ function Legs3D(props: SceneProps) {
         <group ref={middle}>
           {shown.map(({ side, fit }) => (
             <group key={side} position={[pair ? legSpread(side) : 0, 0, 0]}>
-              <Leg {...{ side, fit, scale, focus, paint, entrance, still }} />
+              <Leg {...{ side, fit, scale, focus, design, paint, entrance, still }} />
             </group>
           ))}
         </group>

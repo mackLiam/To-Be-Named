@@ -3,11 +3,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Button } from '../src/components/Button';
 import { LegViewer } from '../src/components/LegViewer';
-import { GUARD_TEMPLATES, type GuardTemplateId } from '../src/lib/fitPreview';
-import { fitGuardToModel } from '../src/lib/guardGeometry';
-import { colors, spacing } from '../src/theme/tokens';
+import { useGuardDesign } from '../src/hooks/useGuardDesign';
+import { legFromModel } from '../src/lib/guardGeometry';
+import { colors } from '../src/theme/tokens';
 
 /**
  * Dev-only viewer check (Phase 2 spike, SCAN-V3-PLAN.md 7.6). Linked from
@@ -21,7 +20,6 @@ export default function DevLegViewerRoute() {
 
 function DevLegViewer() {
   const [model, setModel] = useState<unknown>(null);
-  const [templateId, setTemplateId] = useState<GuardTemplateId>('club');
 
   // Dynamic so the fixture never lands in the production entry bundle.
   useEffect(() => {
@@ -36,27 +34,20 @@ function DevLegViewer() {
     };
   }, []);
 
-  const fit = useMemo(
-    () => (model === null ? null : fitGuardToModel(model, GUARD_TEMPLATES[templateId])),
-    [model, templateId],
-  );
-
+  const { shown } = useGuardDesign('demo-custom-guard');
+  const leg = useMemo(() => (model === null ? null : legFromModel(model)), [model]);
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.stage}>
-        {fit && <LegViewer legs={{ R: fit }} focus="R" label="Sample leg with a guard" intro />}
-      </View>
-      <View style={styles.row}>
-        {(Object.keys(GUARD_TEMPLATES) as GuardTemplateId[]).map((id) => (
-          <Button
-            key={id}
-            variant={id === templateId ? 'primary' : 'outline'}
-            onPress={() => setTemplateId(id)}
-            style={styles.flex}
-          >
-            {GUARD_TEMPLATES[id].name}
-          </Button>
-        ))}
+        {leg && (
+          <LegViewer
+            legs={{ [leg.side]: leg }}
+            design={shown?.design}
+            focus={leg.side}
+            label="Sample scanned leg"
+            intro
+          />
+        )}
       </View>
     </SafeAreaView>
   );
@@ -65,6 +56,4 @@ function DevLegViewer() {
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.background },
   stage: { flex: 1, backgroundColor: colors.surfaceDark },
-  row: { flexDirection: 'row', gap: spacing.sm, padding: spacing.md },
-  flex: { flex: 1 },
 });

@@ -11,6 +11,7 @@ import {
   startCheckout,
   type CheckoutDeps,
   type CheckoutErrorCode,
+  priceLine,
 } from './checkout';
 import type { Scan } from './library';
 
@@ -206,5 +207,13 @@ describe('formatMoney', () => {
   it('formats cents in the given currency, whatever its case', () => {
     expect(formatMoney(17800, 'usd')).toBe('$178.00');
     expect(formatMoney(8900, 'USD')).toBe('$89.00');
+  });
+});
+
+describe('priceLine', () => {
+  it('shows a price only for a guard on sale', () => {
+    const guard = { priceCents: 8900, currency: 'usd' };
+    expect(priceLine({ ...guard, availability: 'available' })).toBe(formatMoney(8900, 'usd'));
+    expect(priceLine({ ...guard, availability: 'coming_soon' })).toBe('Coming soon');
   });
 });

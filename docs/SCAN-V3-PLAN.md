@@ -939,12 +939,14 @@ components.
 Built so far in the app (2026-12-22): a pair stands side by side on a lit floor
 and faces us, so the control reads Right, Both, Left; picking one moves in on it
 and hides the other. A pair turns as one, so the feet never cross. The guard is
-built by MVP 1's own steps (6a.5). Drag sideways to spin and tilt, flick to coast, pinch to
+wrapped on from its CAD parts. Drag sideways to spin and tilt, flick to coast, pinch to
 zoom, double tap to reset, plus the entrance. The guard wears the picked colors.
 No coverage percentage (it reads as a protection claim). The foot, knee and thigh
-are generic (`src/lib/legShape.ts`), and until the app is served leg models the
-outline between the 25 measured values is a typical leg, not this customer's
-surface. Not built: the measurement rings, comparing with a stock size.
+are generic (`src/lib/legShape.ts`). The leg is the newest `leg_models` row of the scan; a scan
+without one is drawn from its 25 values, where the outline between them is a typical
+leg. The guards are the real CAD parts, and several can be compared on the same legs
+(DESIGN.md 7a.6). Next: the customer slides and resizes the guard on the leg, saved
+as percentages of the leg length; needs the pipeline to accept them (6a.5). Not built: the measurement rings, comparing with a stock size.
 
 Before the server answers, the processing screen shows the ghost leg from the
 capture, turning, with "Shaping your guard". This wait is also where the

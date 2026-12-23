@@ -1,3 +1,4 @@
+import { readGuardDesign } from '@forms/shared/guardDesign';
 import type { OrderStatus } from '@forms/shared';
 
 import { hasDeletionRequest } from './account-deletion';
@@ -559,6 +560,23 @@ export async function listProductImages(productId: string): Promise<ProductImage
     throw error;
   }
   return (data ?? []) as ProductImageRow[];
+}
+
+/** Part names in the product's live 3D preview (0029); empty when it has none. */
+export async function listGuardDesignParts(productId: string): Promise<string[]> {
+  if (!isUuid(productId) || shouldUseFake()) {
+    return [];
+  }
+  const client = await serviceClient();
+  const { data, error } = await client
+    .from('guard_designs')
+    .select('design')
+    .eq('product_id', productId)
+    .maybeSingle();
+  if (error) {
+    throw error;
+  }
+  return (readGuardDesign(data?.design) ?? []).map((part) => part.name);
 }
 
 /** Main image per product for the list page; at most one per product (0023 index). */

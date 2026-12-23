@@ -1,13 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { listMeasurements, listScans, requestScanDeletion, type Scan } from '../lib/api';
+import {
+  listLegModels,
+  listMeasurements,
+  listScans,
+  requestScanDeletion,
+  type Scan,
+} from '../lib/api';
 import {
   deleteErrorMessage,
   groupScanSessions,
+  latestLegModels,
   latestMeasurements,
   sessionLegs,
   type ScanSession,
 } from '../lib/library';
+import { customerLeg, type FittedLeg } from '../lib/guardGeometry';
 import type { Measurements } from '@forms/shared';
 import { useAsyncList } from './useAsyncList';
 
@@ -26,6 +34,8 @@ export interface ScanSessionDetail {
   session: ScanSession | null;
   /** Latest validated values per scan id; a leg without an entry has none yet. */
   measurements: Map<string, Measurements>;
+  /** The scanned 3D leg per scan id, unvalidated; many scans have none. */
+  models: Map<string, unknown>;
   loading: boolean;
   error: Error | null;
   reload: () => void;
@@ -43,27 +53,35 @@ export function useScanSession(key: string): ScanSessionDetail {
         .join(',')
     : '';
 
+  // `key` says which legs the rows are for: until it matches, they are loading.
   const [measured, setMeasured] = useState<{
+    key: string;
     rows: Map<string, Measurements>;
-    loading: boolean;
+    models: Map<string, unknown>;
     error: Error | null;
-  }>({ rows: new Map(), loading: false, error: null });
+  }>({ key: '', rows: new Map(), models: new Map(), error: null });
 
   useEffect(() => {
     if (!legsKey) {
       return;
     }
     let cancelled = false;
-    setMeasured((prev) => ({ ...prev, loading: true }));
-    listMeasurements(legsKey.split(',').map((entry) => entry.slice(0, entry.lastIndexOf(':'))))
-      .then((rows) => {
+    const ids = legsKey.split(',').map((entry) => entry.slice(0, entry.lastIndexOf(':')));
+    // Without its 3D model a leg is still drawn from its measurements.
+    Promise.all([listMeasurements(ids), listLegModels(ids).catch(() => [])])
+      .then(([rows, models]) => {
         if (!cancelled) {
-          setMeasured({ rows: latestMeasurements(rows), loading: false, error: null });
+          setMeasured({
+            key: legsKey,
+            rows: latestMeasurements(rows),
+            models: latestLegModels(models),
+            error: null,
+          });
         }
       })
       .catch((err: Error) => {
         if (!cancelled) {
-          setMeasured({ rows: new Map(), loading: false, error: err });
+          setMeasured({ key: legsKey, rows: new Map(), models: new Map(), error: err });
         }
       });
     return () => {
@@ -74,10 +92,29 @@ export function useScanSession(key: string): ScanSessionDetail {
   return {
     session,
     measurements: measured.rows,
-    loading: loading || measured.loading,
+    models: measured.models,
+    loading: loading || (legsKey !== '' && measured.key !== legsKey),
     error: error ?? measured.error,
     reload,
   };
+}
+
+/** A session's legs in 3D, those that can be drawn. */
+export function useSessionLegs({
+  session,
+  measurements,
+  models,
+}: Pick<ScanSessionDetail, 'session' | 'measurements' | 'models'>) {
+  const left = session?.left?.id;
+  const right = session?.right?.id;
+  return useMemo(() => {
+    const legs: Partial<Record<'L' | 'R', FittedLeg>> = {};
+    const L = left ? customerLeg(models.get(left), measurements.get(left), 'L') : null;
+    const R = right ? customerLeg(models.get(right), measurements.get(right), 'R') : null;
+    if (L) legs.L = L;
+    if (R) legs.R = R;
+    return legs;
+  }, [left, right, measurements, models]);
 }
 
 /** Delete both legs of a session. Resolves true on success; on failure sets a

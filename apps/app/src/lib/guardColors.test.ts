@@ -3,7 +3,14 @@ import { describe, expect, it } from 'vitest';
 
 import { contrastRatio } from '../theme/contrast';
 import { colors } from '../theme/tokens';
-import { checkColor, guardColors, needsOutline, PHOTO_COLORS, pickableParts } from './guardColors';
+import {
+  checkColor,
+  guardPaint,
+  needsOutline,
+  partPaint,
+  pickableParts,
+  twoTone,
+} from './guardColors';
 
 const PARTS: ColorPart[] = [
   {
@@ -17,23 +24,27 @@ const PARTS: ColorPart[] = [
   { id: 'liner', name: 'Liner', colors: [{ id: 'blue', name: 'Blue', hex: '#2255cc' }] },
 ];
 
-describe('guardColors', () => {
-  it('matches the photo until a product has colors', () => {
-    expect(guardColors([])).toEqual(PHOTO_COLORS);
-  });
-
+describe('guardPaint', () => {
   it('starts on the first color and follows the picks', () => {
-    expect(guardColors(PARTS)).toEqual({ shell: '#ffffff', liner: '#2255cc' });
-    expect(guardColors(PARTS, { shell: 'gone' }).shell).toBe('#ffffff');
+    expect(guardPaint(PARTS)).toEqual({ shell: '#ffffff', liner: '#2255cc' });
+    expect(guardPaint(PARTS, { shell: 'gone' }).shell).toBe('#ffffff');
   });
 
-  it('ignores parts it cannot draw', () => {
-    expect(guardColors([{ ...PARTS[0]!, id: 'strap' }])).toEqual(PHOTO_COLORS);
+  it('paints any part a design adds, and stands in for ones with no color', () => {
+    expect(guardPaint([{ ...PARTS[0]!, id: 'base' }])).toEqual({ base: '#ffffff' });
+    expect(partPaint({}, 'shell', 0)).toBe(colors.yellow);
+    expect(partPaint({}, 'strap', 5)).toBe(colors.brick[500]);
+    expect(partPaint({ strap: '#ffffff' }, 'strap', 5)).toBe('#ffffff');
   });
 
   it('keeps a black shell visible on the dark stage', () => {
-    const { shell } = guardColors(PARTS, { shell: 'black' });
-    expect(shell).toBe(colors.neutral[900]);
+    expect(guardPaint(PARTS, { shell: 'black' }).shell).not.toBe('#000000');
+  });
+
+  it('draws a one-part guard in one color on the flat drawings', () => {
+    expect(twoTone({ shell: '#ffffff' })).toEqual({ face: '#ffffff', edge: '#ffffff' });
+    expect(twoTone(guardPaint(PARTS))).toEqual({ face: '#ffffff', edge: '#2255cc' });
+    expect(twoTone({})).toEqual({ face: colors.yellow, edge: colors.brick[500] });
   });
 });
 

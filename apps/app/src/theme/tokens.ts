@@ -168,6 +168,9 @@ export const sizing = {
   gutter: spacing.lg,
   /** Reading column cap on wide web windows. */
   column: 560,
+  /** Cap for browsing screens, and the window width that lays them out wide. */
+  wideColumn: 1120,
+  wideFrom: 768,
   /** Brown stage heights, as fractions of the window, and their floor in pt. */
   stageHome: 0.52,
   stageResult: 0.56,

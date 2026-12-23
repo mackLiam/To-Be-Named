@@ -33,6 +33,11 @@ export function compareShopOrder(
   return a.display_order - b.display_order || a.name.localeCompare(b.name, 'en');
 }
 
+/** Keeps the shop order within each group: what can be bought now, then the rest. */
+export function orderableFirst<T extends { purchasable: boolean }>(products: readonly T[]): T[] {
+  return [...products.filter((p) => p.purchasable), ...products.filter((p) => !p.purchasable)];
+}
+
 export interface MainImage {
   uri: string;
   alt: string;

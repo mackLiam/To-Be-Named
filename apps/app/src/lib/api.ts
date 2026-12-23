@@ -3,14 +3,20 @@ import type { ImageSourcePropType } from 'react-native';
 import { BRAND_NAME } from '@forms/shared/brand';
 import type { Measurements, OrderStatus } from '@forms/shared';
 import { orderColors, toColorOptions, type ColorPart, type OrderColor } from '@forms/shared/colors';
+import { readGuardDesign, type DesignMesh } from '@forms/shared/guardDesign';
 
-import guardSingle from '../../assets/products/guard-single.png';
+import artMvp1 from '../../assets/products/guard-mvp-1.png';
+import artShellAndLiner from '../../assets/products/guard-shell-and-liner.png';
+import artShield from '../../assets/products/guard-shield.png';
+import artVented from '../../assets/products/guard-vented.png';
+import artZoned from '../../assets/products/guard-zoned.png';
 
 import {
   SLICE_DIMS,
   SLICES,
   sliceKey,
   toFailedStep,
+  type LegModelRow,
   type MeasurementRow,
   type Scan,
 } from './library';
@@ -71,40 +77,69 @@ export interface Product {
   purchasable: boolean;
   /** Parts and the colors each comes in, set in the admin. Empty: no choice. */
   colorOptions: readonly ColorPart[];
-  /** This is the guard the 3D view draws, so its colors can be shown on it. */
+  /** Its real shape is on file (guard_designs), so it can be tried on a leg. */
   drawable: boolean;
 }
 
-/** Shots of the MVP guard (assets/products/render-guards.py) by product slug,
- * for a product with no uploaded photo yet. Only products that really are that
- * guard belong here: the picture tells a buyer what arrives. */
+/** Pictures of our own guards (assets/products/render-guards.py) by product slug,
+ * for a product with no uploaded photo yet. A picture belongs to exactly the
+ * guard it shows: it tells a buyer what arrives. */
 const BUNDLED_ART: Record<string, Pick<Product, 'image' | 'imageAlt' | 'cutout'>> = {
-  'custom-guard': { image: guardSingle, imageAlt: 'Custom shin guard', cutout: true },
+  'custom-guard': { image: artMvp1, imageAlt: 'Smooth yellow shin guard', cutout: true },
+  vented: { image: artVented, imageAlt: 'Blue shin guard with two rows of holes', cutout: true },
+  zoned: { image: artZoned, imageAlt: 'Green shin guard with raised ribs', cutout: true },
+  'shell-and-liner': { image: artShellAndLiner, imageAlt: 'Black shin guard', cutout: true },
+  shield: {
+    image: artShield,
+    imageAlt: 'Shin guard with a white shield set in a black base',
+    cutout: true,
+  },
 };
 
-/** Placeholder colors for sample mode, not a real material range. */
-const DEMO_COLORS: ColorPart[] = [
-  {
-    id: 'shell',
-    name: 'Shell',
-    colors: [
-      { id: 'yellow', name: 'Yellow', hex: '#edd27a' },
-      { id: 'white', name: 'White', hex: '#f5f4f2' },
-      { id: 'black', name: 'Black', hex: '#1c1816' },
-      { id: 'blue', name: 'Blue', hex: '#2c5fa8' },
-      { id: 'green', name: 'Green', hex: '#2f7d4f' },
-    ],
-  },
-  {
-    id: 'liner',
-    name: 'Liner',
-    colors: [
-      { id: 'red', name: 'Red', hex: '#b0362c' },
-      { id: 'black', name: 'Black', hex: '#1c1816' },
-      { id: 'grey', name: 'Grey', hex: '#a8a39d' },
-    ],
-  },
-];
+const HEX = {
+  Yellow: '#edd27a',
+  White: '#f5f4f2',
+  Black: '#2b2725',
+  Blue: '#2c5fa8',
+  Green: '#2f7d4f',
+  Red: '#b0362c',
+  Grey: '#a8a39d',
+} as const;
+
+/** Placeholder colors for sample mode, not a real material range. The first one
+ * is the color in the picture. */
+function demoPart(id: string, name: string, colorNames: readonly (keyof typeof HEX)[]): ColorPart {
+  return {
+    id,
+    name,
+    colors: colorNames.map((color) => ({
+      id: color.toLowerCase(),
+      name: color,
+      hex: HEX[color],
+    })),
+  };
+}
+
+function demoProduct(
+  slug: string,
+  name: string,
+  description: string,
+  colorOptions: ColorPart[],
+  availability: Product['availability'] = 'coming_soon',
+): Product {
+  return {
+    id: `demo-${slug}`,
+    name,
+    description,
+    priceCents: 8900,
+    currency: 'usd',
+    ...BUNDLED_ART[slug],
+    availability,
+    purchasable: availability === 'available',
+    colorOptions,
+    drawable: true,
+  };
+}
 
 /**
  * Demo rows for USE_FAKE_DATA mode, so every list screen renders populated in
@@ -114,29 +149,27 @@ const DEMO_COLORS: ColorPart[] = [
  * EXPO_PUBLIC_SUPABASE_* are set.
  */
 const DEMO_PRODUCTS: Product[] = [
-  {
-    id: 'demo-custom-guard',
-    name: `${BRAND_NAME} Custom Shin Guard`,
-    description: 'Custom shell and liner, printed to your scan.',
-    priceCents: 8900,
-    currency: 'usd',
-    ...BUNDLED_ART['custom-guard'],
-    availability: 'available',
-    purchasable: true,
-    colorOptions: DEMO_COLORS,
-    drawable: true,
-  },
-  {
-    id: 'demo-keeper-guard',
-    name: `${BRAND_NAME} Keeper Guard`,
-    description: 'Taller shell and a softer liner for goalkeepers taking shots at close range.',
-    priceCents: 10900,
-    currency: 'usd',
-    availability: 'available',
-    purchasable: true,
-    colorOptions: [],
-    drawable: false,
-  },
+  demoProduct(
+    'custom-guard',
+    `${BRAND_NAME} Custom Shin Guard`,
+    'One smooth hard shell, printed to your scan.',
+    [demoPart('shell', 'Shell', ['Yellow', 'White', 'Black', 'Blue', 'Green'])],
+    'available',
+  ),
+  demoProduct('vented', 'Vented', 'One flexible piece with two rows of holes.', [
+    demoPart('body', 'Guard', ['Blue', 'Black', 'White', 'Red']),
+  ]),
+  demoProduct('zoned', 'Zoned', 'One flexible piece, thicker along the shin and ribs.', [
+    demoPart('body', 'Guard', ['Green', 'Black', 'White', 'Blue']),
+  ]),
+  demoProduct('shell-and-liner', 'Shell and Liner', 'A thin hard shell over a soft liner.', [
+    demoPart('shell', 'Shell', ['Black', 'White', 'Yellow', 'Blue']),
+    demoPart('liner', 'Liner', ['Red', 'Black', 'Grey']),
+  ]),
+  demoProduct('shield', 'Shield', 'A hard center shield set into a soft base.', [
+    demoPart('shield', 'Shield', ['White', 'Yellow', 'Red', 'Blue']),
+    demoPart('base', 'Base', ['Black', 'Grey', 'Green']),
+  ]),
 ];
 
 // Sessions covering every state the Library renders: a finished pair, a pair
@@ -215,7 +248,7 @@ const DEMO_ORDERS: Order[] = [
     currency: 'usd',
     trackingCarrier: null,
     trackingNumber: null,
-    colors: orderColors(DEMO_COLORS, { shell: 'blue', liner: 'grey' }) ?? [],
+    colors: orderColors(DEMO_PRODUCTS[0]!.colorOptions, { shell: 'blue' }) ?? [],
     createdAt: '2026-08-29T10:02:00.000Z',
   },
   {
@@ -281,6 +314,29 @@ export async function listMeasurements(scanIds: readonly string[]): Promise<Meas
   }));
 }
 
+/** The 3D legs drawn from the scans themselves (forms.leg-model v1, 0019). Not
+ * every scan has one: typed-in measurements and older scans do not. Unchecked
+ * here; legFromModel validates before anything is drawn. */
+export async function listLegModels(scanIds: readonly string[]): Promise<LegModelRow[]> {
+  if (scanIds.length === 0 || USE_FAKE_DATA) {
+    return [];
+  }
+  const { data, error } = await getSupabaseClient()
+    .from('leg_models')
+    .select('scan_id, model, created_at')
+    .in('scan_id', scanIds)
+    .order('created_at', { ascending: false })
+    .limit(20);
+  if (error) {
+    throw error;
+  }
+  return (data ?? []).map((row) => ({
+    scanId: row.scan_id,
+    model: row.model,
+    createdAt: row.created_at,
+  }));
+}
+
 /** Same cap as the library: recent history, not an archive. */
 export const ORDER_LIST_LIMIT = 50;
 
@@ -311,6 +367,7 @@ export interface ProductQueryRow {
   sizing_modes: string[];
   color_options: unknown;
   product_images?: ProductImageRow[] | null;
+  guard_designs?: { product_id: string } | null;
 }
 
 export function toOrder(row: OrderQueryRow): Order {
@@ -338,7 +395,7 @@ export function toProduct(row: ProductQueryRow): Product {
     availability: row.availability === 'available' ? 'available' : 'coming_soon',
     purchasable: isPurchasable(row),
     colorOptions: toColorOptions(row.color_options),
-    drawable: row.slug in BUNDLED_ART,
+    drawable: Boolean(row.guard_designs),
     ...(image ? { image: { uri: image.uri }, imageAlt: image.alt } : BUNDLED_ART[row.slug]),
   };
 }
@@ -391,7 +448,7 @@ export async function listProducts(): Promise<Product[]> {
   const { data, error } = await getSupabaseClient()
     .from('products')
     .select(
-      'id, slug, name, description, base_price_cents, currency, image_url, availability, display_order, sizing_modes, color_options, product_images(storage_path, alt_text, is_main)',
+      'id, slug, name, description, base_price_cents, currency, image_url, availability, display_order, sizing_modes, color_options, product_images(storage_path, alt_text, is_main), guard_designs(product_id)',
     )
     .eq('active', true)
     .order('display_order')
@@ -400,5 +457,37 @@ export async function listProducts(): Promise<Product[]> {
   if (error) {
     throw error;
   }
-  return ((data ?? []) as ProductQueryRow[]).map(toProduct);
+  // guard_designs is one row per product, which the untyped client reads as a list.
+  return ((data ?? []) as unknown as ProductQueryRow[]).map(toProduct);
+}
+
+const DEMO_DESIGNS: Record<string, () => Promise<{ default: unknown }>> = {
+  'demo-custom-guard': () => import('@forms/shared/guard-designs/mvp-1.json'),
+  'demo-vented': () => import('@forms/shared/guard-designs/vented.json'),
+  'demo-zoned': () => import('@forms/shared/guard-designs/zoned.json'),
+  'demo-shell-and-liner': () => import('@forms/shared/guard-designs/shell-and-liner.json'),
+  'demo-shield': () => import('@forms/shared/guard-designs/shield.json'),
+};
+
+/** The guard's real shape, for the 3D view. Throws when there is none to draw. */
+export async function getGuardDesign(productId: string): Promise<DesignMesh[]> {
+  let stored: unknown;
+  if (USE_FAKE_DATA) {
+    stored = (await DEMO_DESIGNS[productId]?.())?.default;
+  } else {
+    const { data, error } = await getSupabaseClient()
+      .from('guard_designs')
+      .select('design')
+      .eq('product_id', productId)
+      .maybeSingle();
+    if (error) {
+      throw error;
+    }
+    stored = data?.design;
+  }
+  const design = readGuardDesign(stored);
+  if (!design) {
+    throw new Error('This guard has no usable 3D design.');
+  }
+  return design;
 }

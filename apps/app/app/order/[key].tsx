@@ -8,7 +8,6 @@ import { BackButton } from '../../src/components/BackButton';
 import { Body } from '../../src/components/Body';
 import { Button } from '../../src/components/Button';
 import { ColorPicker } from '../../src/components/ColorPicker';
-import { GuardGlyph } from '../../src/components/GuardGlyph';
 import { Heading } from '../../src/components/Heading';
 import { ProductImage } from '../../src/components/ProductDetail';
 import { Screen } from '../../src/components/Screen';
@@ -21,7 +20,7 @@ import { useScanSession } from '../../src/hooks/useScans';
 import type { Product } from '../../src/lib/api';
 import { canPlaceOrder } from '../../src/lib/auth';
 import { checkoutErrorMessage, formatMoney, orderTotalCents } from '../../src/lib/checkout';
-import { guardColors, pickableParts } from '../../src/lib/guardColors';
+import { pickableParts } from '../../src/lib/guardColors';
 import { LEG_LABEL, orderableLegs } from '../../src/lib/library';
 import { pickColor } from '../../src/lib/pickStore';
 import { listView } from '../../src/lib/uiState';
@@ -135,13 +134,7 @@ export default function OrderScreen() {
       {product && (
         <View style={styles.summary}>
           <View style={styles.tile}>
-            {product.drawable && parts.length > 0 ? (
-              <View style={styles.glyph}>
-                <GuardGlyph height={88} paint={guardColors(parts, picks)} />
-              </View>
-            ) : (
-              <ProductImage product={product} inset={false} />
-            )}
+            <ProductImage product={product} place="tile" />
           </View>
           <View style={styles.summaryText}>
             <Heading level="h3">{product.name}</Heading>
@@ -261,7 +254,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: colors.surfaceDark,
   },
-  glyph: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   picker: { marginTop: spacing.lg },
   summaryText: { flex: 1, gap: spacing.xs },
   options: {

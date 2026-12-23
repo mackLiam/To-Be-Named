@@ -17,6 +17,8 @@ import {
   restingOrbit,
   sentHome,
   stepOrbit,
+  SWAP_MS,
+  swapAt,
   ZOOM_RANGE,
   type Orbit,
 } from './viewerMotion';
@@ -124,6 +126,16 @@ describe('framing', () => {
     expect(covered.distance).toBeGreaterThan(open.distance);
     const none = frameFor('both', true, { width: 0, height: 0, top: 62, bottom: 100 }, 32);
     expect(Object.values(none).every(Number.isFinite)).toBe(true);
+  });
+});
+
+describe('swapAt', () => {
+  it('lifts the old guard off, then presses the new one on', () => {
+    expect(swapAt(0)).toEqual({ incoming: false, offsetMm: 0, opacity: 1 });
+    expect(swapAt(99)).toMatchObject({ incoming: false });
+    expect(swapAt(100)).toEqual({ incoming: true, offsetMm: 12, opacity: 0 });
+    expect(swapAt(SWAP_MS)).toEqual({ incoming: true, offsetMm: 0, opacity: 1 });
+    expect(swapAt(9999)).toEqual(swapAt(SWAP_MS));
   });
 });
 

@@ -13,6 +13,8 @@ interface ScreenProps extends PropsWithChildren {
   stage?: ReactNode;
   /** Large left-aligned screen title, no trailing period. */
   title?: string;
+  /** A browsing screen: uses the width of a big window instead of one column. */
+  wide?: boolean;
   /** Pinned below the scroll area: the one primary action on flow screens. */
   footer?: ReactNode;
   /** Enables pull-to-refresh. */
@@ -35,6 +37,7 @@ export function Screen({
   children,
   stage,
   title,
+  wide = false,
   footer,
   onRefresh,
   refreshing = false,
@@ -78,7 +81,7 @@ export function Screen({
         }
       >
         {stage}
-        <View style={styles.content}>
+        <View style={[styles.content, wide && styles.wide]}>
           {back && <BackBar {...back} />}
           {title && (
             <Heading level="h1" style={styles.title}>
@@ -125,6 +128,7 @@ const styles = StyleSheet.create({
     paddingTop: spacing.lg,
     paddingBottom: spacing.xxl,
   },
+  wide: { maxWidth: sizing.wideColumn },
   title: {
     marginBottom: spacing.lg,
   },

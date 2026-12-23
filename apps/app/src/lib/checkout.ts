@@ -144,3 +144,14 @@ export function formatMoney(cents: number, currency: string): string {
     currency: currency.toUpperCase(),
   });
 }
+
+/** A guard's price, or why there is none to show. */
+export function priceLine(product: {
+  availability: string;
+  priceCents: number;
+  currency: string;
+}): string {
+  return product.availability === 'coming_soon'
+    ? 'Coming soon'
+    : formatMoney(product.priceCents, product.currency);
+}

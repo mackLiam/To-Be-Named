@@ -111,6 +111,7 @@ db-reset: ## Reset the local Supabase stack (requires Supabase CLI + Docker runn
 		exit 1; \
 	}
 	supabase db reset
+	cd supabase && psql "$${SUPABASE_DB_URL:-postgresql://postgres:postgres@127.0.0.1:54322/postgres}" -f seed_guard_designs.sql
 
 clean: ## Remove node_modules, build outputs, the pipeline venv, and caches
 	@echo "Removing:"

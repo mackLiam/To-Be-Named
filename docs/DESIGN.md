@@ -393,12 +393,36 @@ is more rows in the admin, not new code. Up to 6 parts with up to 12 colors.
   queue, on the order and on the packing slip.
 - Checkout refuses a pick that is no longer offered (`color_unavailable`); it
   never substitutes one. Colors do not change the price.
-- Shape and rules: `packages/shared/src/colors.ts`, the only validator. The part
-  ids `shell` and `liner` are the ones the 3D preview can paint.
+- Shape and rules: `packages/shared/src/colors.ts`, the only validator. The 3D
+  preview paints any part whose id its guard design has (7a.6).
 - Not modeled yet: which material a part is printed in, and per-color stock.
   Color is not part of the CAD descriptor and never reaches the pipeline: each
   STL is one mesh today, so printing parts in different colors needs the model to
   export its parts separately.
+
+### 7a.6 Trying a guard on in the app
+
+The app draws the real CAD parts on the customer's leg, not a look-alike. Each
+product may have one **guard design** (`forms.guard-design` v1, contract in
+`packages/shared/src/guardDesign.ts`, stored in `guard_designs`, 0029): the parts,
+slimmed to about 5000 triangles each and stored relative to the shin (how far round
+from the crest, how far up, how many mm off the skin), so one design wraps any leg.
+
+- **A drawing aid only.** The printed guard always comes from `cad_model`. The
+  preview stretches a design to the covered part of the leg; the CAD model has its
+  own rules for that, so the two agree in look, not to the millimeter.
+- **Part ids match `color_options`**, so a picked color lands on its part. A guard
+  that is one part in CAD is one color.
+- **Adding one:** export a left guard from Onshape as binary STL, one file per part,
+  and choose them under "3D preview" on the product's admin page. The browser
+  converts them; the server gets under 1 MB, validates it and writes an audit row.
+  Removing it there takes the guard off customers' legs; pausing the product takes
+  it out of the shop. No app release for either.
+- A guard with a design can be tried on even while it is coming soon.
+- Five designs from the Onshape "MVP" document live in
+  `packages/shared/guard-designs/` for local seeding and sample mode. They are
+  derived, 120 to 230 KB of JSON each, and are the one exception to "no meshes in
+  git". `packages/shared/scripts/guard-design.mjs` makes them.
 
 ---
 
@@ -417,6 +441,7 @@ products       id, name, base_price, active (archived or not),
                availability (available | coming_soon | paused), display_order,
                sizing_modes (custom, preset_s/m/l; §7a.3),
                color_options (jsonb: parts and their colors; §7a.5, 0027),
+               -- guard_designs (0029): one 3D preview document per product (§7a.6)
                cad_model(jsonb: provider, ref, variable_map, schema_version)
                -- one row per guard model tier (§7a.2); descriptor contract in §7a.2;
                -- 'available' requires cad_model (0022)

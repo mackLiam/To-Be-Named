@@ -12,7 +12,8 @@ supabase/
     0001_schema.sql   tables, updated_at trigger, pipeline_jobs queue helpers
     0002_rls.sql      Row Level Security for every table
     0003_storage.sql  storage buckets + storage.objects RLS
-  seed.sql            dev/local seed data (one sample product)
+  seed.sql            dev/local seed data (sample products)
+  seed_guard_designs.sql  their 3D shapes (psql only, see the file)
 ```
 
 Split into three numbered files instead of one giant migration so schema,
@@ -27,6 +28,8 @@ Local development (Supabase CLI, recommended):
 supabase start          # first time only, boots local Postgres/Auth/Storage
 supabase db reset        # drops, re-applies all migrations, then runs seed.sql
 ```
+
+Prefer `make db-reset` from the repo root: it also loads the guards' 3D shapes.
 
 Incremental apply against a running project (local or linked remote):
 

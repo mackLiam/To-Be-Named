@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { compareShopOrder, isPurchasable, mainImage } from './catalog';
+import { compareShopOrder, isPurchasable, mainImage, orderableFirst } from './catalog';
 
 const URL = 'https://x.supabase.co';
 const A = '11111111-1111-1111-1111-111111111111';
@@ -60,5 +60,13 @@ describe('mainImage', () => {
     expect(
       mainImage({ name: 'G', image_url: 'https://e.com/g.jpg', product_images }, undefined),
     ).toEqual({ uri: 'https://e.com/g.jpg', alt: 'G' });
+  });
+});
+
+describe('orderableFirst', () => {
+  it('puts guards on sale first and otherwise keeps the shop order', () => {
+    const p = (id: string, purchasable: boolean) => ({ id, purchasable });
+    const list = [p('a', false), p('b', true), p('c', false), p('d', true)];
+    expect(orderableFirst(list).map(({ id }) => id)).toEqual(['b', 'd', 'a', 'c']);
   });
 });

@@ -12,6 +12,7 @@ import {
   orderableLegs,
   toFailedStep,
   groupScanSessions,
+  latestLegModels,
   latestMeasurements,
   legsToRescan,
   newestOrderableSessionKey,
@@ -120,6 +121,20 @@ describe('latestMeasurements', () => {
     ]);
     expect(map.get('s')).toBe(b);
     expect(map.size).toBe(1);
+  });
+});
+
+describe('latestLegModels', () => {
+  it('keeps the newest model of each leg', () => {
+    const map = latestLegModels([
+      { scanId: 'l', model: 'new', createdAt: '2026-09-02T00:00:00.000Z' },
+      { scanId: 'l', model: 'old', createdAt: '2026-09-01T00:00:00.000Z' },
+      { scanId: 'r', model: 'right', createdAt: '2026-09-01T00:00:00.000Z' },
+    ]);
+    expect([...map]).toEqual([
+      ['l', 'new'],
+      ['r', 'right'],
+    ]);
   });
 });
 
