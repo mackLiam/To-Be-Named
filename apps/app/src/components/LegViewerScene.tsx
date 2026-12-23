@@ -22,7 +22,7 @@ import {
   glide,
   INTRO_MS,
   introAt,
-  isSidewaysDrag,
+  isDrag,
   legSpread,
   pinched,
   restingTurn,
@@ -62,11 +62,11 @@ interface SceneProps {
   onTurned?: () => void;
 }
 
-const FOV = 32;
+/** Long lens: a wide one swells whatever is nearest, which is the foot. */
+const FOV = 16;
 const SIDES = ['R', 'L'] as const;
 /** Below this a fading leg is gone. */
 const GONE = 0.02;
-const LEG_COLOR = colors.modelLeg;
 
 type Mesh = Omit<TriangleMesh, 'indices'> & Partial<Pick<TriangleMesh, 'indices'>>;
 
@@ -78,11 +78,14 @@ function useBufferGeometry(
     g.setAttribute('position', new BufferAttribute(mesh.positions, 3));
     g.setAttribute('normal', new BufferAttribute(mesh.normals, 3));
     if (mesh.alpha) {
-      const rgba = new Float32Array(mesh.alpha.length * 4).fill(1);
-      mesh.alpha.forEach((a, i) => (rgba[i * 4 + 3] = a));
+      const { alpha, shade } = mesh;
+      const rgba = new Float32Array(alpha.length * 4);
+      alpha.forEach((a, i) => {
+        rgba.fill(shade?.[i] ?? 1, i * 4, i * 4 + 3);
+        rgba[i * 4 + 3] = a;
+      });
       g.setAttribute('color', new BufferAttribute(rgba, 4));
-    }
-    if (mesh.shade) g.setAttribute('color', new BufferAttribute(mesh.shade, 3));
+    } else if (mesh.shade) g.setAttribute('color', new BufferAttribute(mesh.shade, 3));
     if (mesh.indices) g.setIndex(new BufferAttribute(mesh.indices, 1));
     return g;
   }, [mesh]);
@@ -152,6 +155,8 @@ function Leg({
   const spin = useRef<Group>(null);
   const guard = useRef<Group>(null);
   const skin = useRef<MeshLambertMaterial>(null);
+  const boot = useRef<MeshLambertMaterial>(null);
+  const bootTrim = useRef<MeshLambertMaterial>(null);
   const painted = useRef(new Map<string, MeshLambertMaterial>());
   // What the leg has on now. It follows `design` halfway through the swap.
   const [worn, setWorn] = useState(design);
@@ -164,6 +169,8 @@ function Leg({
   const now = useRef(wants);
   const invalidate = useThree((s) => s.invalidate);
   const leg = useBufferGeometry(fit.leg);
+  const upper = useBufferGeometry(fit.leg.cleat.upper);
+  const trim = useBufferGeometry(fit.leg.cleat.trim);
 
   useEffect(() => invalidate(), [focus, paint, fit, design, worn, invalidate]);
 
@@ -181,7 +188,7 @@ function Leg({
     spin.current?.scale.setScalar(grown);
     guard.current?.position.set(0, guardOffsetMm, 0);
     if (guard.current) guard.current.visible = guardVisible;
-    if (skin.current) skin.current.opacity = shown;
+    for (const { current } of [skin, boot, bootTrim]) if (current) current.opacity = shown;
 
     const s = swap.current;
     if (s.to !== design) {
@@ -218,7 +225,13 @@ function Leg({
               ))}
             </group>
             <mesh geometry={leg}>
-              <meshLambertMaterial ref={skin} color={LEG_COLOR} vertexColors transparent />
+              <meshLambertMaterial ref={skin} color={colors.clay} vertexColors transparent />
+            </mesh>
+            <mesh geometry={upper}>
+              <meshLambertMaterial ref={boot} color={colors.clayBoot} transparent />
+            </mesh>
+            <mesh geometry={trim}>
+              <meshLambertMaterial ref={bootTrim} color={colors.clayBootTrim} transparent />
             </mesh>
           </group>
         </group>
@@ -355,9 +368,9 @@ export default function LegViewerScene(props: SceneProps) {
     };
     return PanResponder.create({
       onStartShouldSetPanResponder: () => true,
-      // Sideways drags and pinches are ours; anything steeper scrolls the page.
+      // Every drag and pinch here is ours; the page does not scroll under them.
       onMoveShouldSetPanResponderCapture: (event, g) =>
-        fingersApart(event) !== null || isSidewaysDrag(g.dx, g.dy),
+        fingersApart(event) !== null || isDrag(g.dx, g.dy),
       onPanResponderTerminationRequest: () => !owned,
       onPanResponderGrant: (_, g) => {
         last = { dx: g.dx, dy: g.dy };
@@ -370,7 +383,7 @@ export default function LegViewerScene(props: SceneProps) {
         if (now !== null) {
           owned = true;
           if (apart !== null) set(pinched(control.current.orbit, now / apart));
-        } else if (owned || isSidewaysDrag(g.dx, g.dy)) {
+        } else if (owned || isDrag(g.dx, g.dy)) {
           // A finger lifted after a pinch must not jump the legs round.
           if (owned && apart === null) {
             set(dragged(control.current.orbit, g.dx - last.dx, g.dy - last.dy));

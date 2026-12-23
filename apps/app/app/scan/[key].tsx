@@ -1,15 +1,11 @@
-import type { Measurements } from '@forms/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BackButton } from '../../src/components/BackButton';
 import { Body } from '../../src/components/Body';
 import { Button } from '../../src/components/Button';
-import { ColorPicker } from '../../src/components/ColorPicker';
-import { GuardPicker } from '../../src/components/GuardPicker';
-import { FitDrawing } from '../../src/components/FitPreview';
 import { Heading } from '../../src/components/Heading';
 import { LegViewer } from '../../src/components/LegViewer';
 import type { Legs } from '../../src/components/LegViewerScene';
@@ -18,15 +14,8 @@ import { Screen } from '../../src/components/Screen';
 import { Segmented } from '../../src/components/Segmented';
 import { Stage } from '../../src/components/Stage';
 import { EmptyState, ErrorState } from '../../src/components/StateView';
-import { usePicks } from '../../src/hooks/usePicks';
-import { useProducts } from '../../src/hooks/useProducts';
 import { useDeleteScanSession, useScanSession, useSessionLegs } from '../../src/hooks/useScans';
-import { useWornGuard } from '../../src/hooks/useWornGuard';
 import { resumeParams } from '../../src/lib/captureSession';
-import { orderableFirst } from '../../src/lib/catalog';
-import { computeFitPreview } from '../../src/lib/fitPreview';
-import { pickableParts } from '../../src/lib/guardColors';
-import { plainLeg } from '../../src/lib/guardGeometry';
 import {
   failedStepGuidance,
   formatSessionDate,
@@ -40,7 +29,6 @@ import {
   type ScanSession,
   type SessionStatus,
 } from '../../src/lib/library';
-import { pickColor, rememberProduct } from '../../src/lib/pickStore';
 import type { Leg } from '../../src/lib/upload';
 import type { Focus } from '../../src/lib/viewerMotion';
 import { colors, sizing, spacing } from '../../src/theme/tokens';
@@ -60,15 +48,7 @@ export default function ScanDetailScreen() {
   const { session, measurements, models, loading, error, reload } = useScanSession(key ?? '');
   const { remove, deleting, error: deleteError } = useDeleteScanSession(session);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const { picks: allPicks, lastProductId } = usePicks();
   const legs = useSessionLegs({ session, measurements, models });
-  // Every guard with a real shape can be tried on, whether or not it is on sale.
-  const guards = orderableFirst(useProducts().data.filter((p) => p.drawable));
-  const guard = guards.find((p) => p.id === lastProductId) ?? guards[0];
-  const worn = useWornGuard(guards, guard);
-  const parts = guard?.colorOptions ?? [];
-  const picks = guard && allPicks[guard.id];
-
   async function deleteThen(rescan: boolean) {
     if (await remove()) {
       router.navigate('/');
@@ -110,13 +90,6 @@ export default function ScanDetailScreen() {
     const resume = legsToRescan(session);
     router.push({ pathname: '/capture-info', params: resume ? resumeParams(resume) : {} });
   };
-  const order = () =>
-    router.navigate({
-      pathname: '/order/[key]',
-      params: { key: session.key, ...(guard && { product: guard.id }) },
-    });
-  const orderLabel = orderable.length === 2 ? 'Order your pair' : 'Order one guard';
-
   const footer: ReactNode[] = [];
   if (status === 'needs_rescan') {
     footer.push(
@@ -132,90 +105,45 @@ export default function ScanDetailScreen() {
       </Button>,
     );
   }
-  // While the other leg is still being measured, waiting gets a pair.
+  // The scan ends at the customer's own legs. Guards are tried on and bought in the shop.
   if (orderable.length > 0 && status !== 'processing') {
-    const comingSoon = guard !== undefined && !guard.purchasable;
-    if (comingSoon && footer.length === 0) {
-      footer.push(
-        <Button key="soon" disabled>
-          Coming soon
-        </Button>,
-      );
-    }
-    if (!comingSoon)
-      footer.push(
-        <Button key="order" variant={footer.length > 0 ? 'outline' : 'primary'} onPress={order}>
-          {orderLabel}
-        </Button>,
-      );
-  }
-  if (status === 'processing') {
     footer.push(
-      <Button key="check" variant="outline" onPress={reload} busy={loading}>
-        Check again
+      <Button
+        key="shop"
+        variant={footer.length > 0 ? 'outline' : 'primary'}
+        onPress={() => router.navigate('/shop')}
+      >
+        Pick your guards
       </Button>,
     );
-    if (fresh === '1') {
-      footer.push(
-        <Button key="done" variant="text" onPress={() => router.navigate('/')}>
-          Done
-        </Button>,
-      );
-    }
+  }
+  if (status === 'processing' && fresh === '1') {
+    footer.push(
+      <Button key="done" variant="text" onPress={() => router.navigate('/')}>
+        Done
+      </Button>,
+    );
   }
 
   const failedLeg = sessionLegs(session).find((scan) => scan.status === 'failed');
   const line = failedLeg
     ? failedStepGuidance(failedLeg.failedStep)
     : status === 'processing'
-      ? 'This takes a few minutes.'
+      ? 'Your legs show up here when they are ready.'
       : `Scanned ${formatSessionDate(session.createdAt)}`;
 
   return (
     <Screen
       onRefresh={reload}
-      refreshing={loading}
+      // It reloads by itself while measuring; the spinner is for a pull.
+      refreshing={loading && status !== 'processing'}
       footer={footer.length > 0 ? footer : undefined}
-      stage={
-        <ResultStage
-          legs={legs}
-          left={session.left ? measurements.get(session.left.id) : undefined}
-          right={session.right ? measurements.get(session.right.id) : undefined}
-          status={status}
-          loading={loading}
-          worn={worn}
-        />
-      }
+      stage={<ResultStage legs={legs} status={status} loading={loading} />}
     >
       <View style={styles.title}>
         <Heading level="h1">{resultTitle(session, status)}</Heading>
         <Body color={colors.textSecondary}>{line}</Body>
       </View>
-
-      {orderable.length > 0 && guards.length > 1 && (
-        <View style={styles.guards}>
-          <GuardPicker
-            products={guards}
-            selectedId={guard?.id}
-            loading={worn.loading}
-            failed={worn.failed}
-            onSelect={(product) => {
-              if (product.id === guard?.id && worn.failed) worn.retry();
-              rememberProduct(product.id);
-            }}
-          />
-        </View>
-      )}
-
-      {guard && orderable.length > 0 && pickableParts(parts).length > 0 && (
-        <View style={styles.picker}>
-          <ColorPicker
-            parts={parts}
-            picks={picks}
-            onPick={(part, color) => pickColor(guard.id, part, color)}
-          />
-        </View>
-      )}
 
       {error && <ErrorState title="Measurements did not load." onRetry={reload} />}
 
@@ -258,7 +186,7 @@ export default function ScanDetailScreen() {
 const CAPTION = spacing.lg + 20;
 const CONTROL_AND_CAPTION = CAPTION + spacing.sm + sizing.hitTarget;
 
-function LoadingStage({ label }: { label: string }) {
+function LoadingStage({ label, words = false }: { label: string; words?: boolean }) {
   return (
     <Stage fraction={sizing.stageResult} header={<BackButton surface="dark" />}>
       <View
@@ -268,6 +196,7 @@ function LoadingStage({ label }: { label: string }) {
         accessibilityLabel={label}
       >
         <ActivityIndicator color={colors.onDark} />
+        {words && <Body color={colors.onDarkMuted}>{label}</Body>}
       </View>
     </Stage>
   );
@@ -275,31 +204,24 @@ function LoadingStage({ label }: { label: string }) {
 
 function ResultStage({
   legs,
-  left,
-  right,
   status,
   loading,
-  worn,
 }: {
   legs: Legs;
-  left: Measurements | undefined;
-  right: Measurements | undefined;
   status: SessionStatus;
   loading: boolean;
-  worn: Pick<ReturnType<typeof useWornGuard>, 'design' | 'paint'>;
 }) {
   const insets = useSafeAreaInsets();
   const [picked, setPicked] = useState<Focus>('both');
   const [turned, setTurned] = useState(false);
-  const waiting = useMemo(() => ({ R: plainLeg() }), []);
   const pair = Boolean(legs.L && legs.R);
   const only: Leg = legs.L ? 'L' : 'R';
   const focus: Focus = pair ? picked : only;
-  const fit = legs.L ?? legs.R;
-  const drawn = focus === 'both' ? right : focus === 'L' ? left : right;
-  const flat = useMemo(() => (drawn ? computeFitPreview(drawn) : null), [drawn]);
 
-  if (!fit && status !== 'processing') {
+  // Both legs or neither: the pair is matched once the second one is measured, so the
+  // first alone would change shape in front of the customer.
+  if (status === 'processing') return <LoadingStage label="Building your legs" words />;
+  if (!legs.L && !legs.R) {
     // Nothing to show but the way back: a failed scan needs its words, not a stage.
     return loading ? (
       <LoadingStage label="Loading this scan" />
@@ -313,47 +235,33 @@ function ResultStage({
       fraction={sizing.stageResult}
       header={<BackButton surface="dark" />}
       footer={
-        fit && (
-          <View style={styles.controls}>
-            {pair && <Segmented options={LEG_OPTIONS} value={picked} onChange={setPicked} />}
-            {/* Kept in place once read, so the control above does not jump. */}
-            <Body
-              variant="caption"
-              color={colors.onDarkMuted}
-              style={turned ? styles.hidden : undefined}
-              aria-hidden={turned}
-            >
-              {Platform.OS === 'web' ? 'Drag to turn.' : 'Drag to turn. Pinch to zoom.'}
-            </Body>
-          </View>
-        )
+        <View style={styles.controls}>
+          {pair && <Segmented options={LEG_OPTIONS} value={picked} onChange={setPicked} />}
+          {/* Kept in place once read, so the control above does not jump. */}
+          <Body
+            variant="caption"
+            color={colors.onDarkMuted}
+            style={turned ? styles.hidden : undefined}
+            aria-hidden={turned}
+          >
+            {Platform.OS === 'web' ? 'Drag to turn.' : 'Drag to turn. Pinch to zoom.'}
+          </Body>
+        </View>
       }
     >
       <View style={styles.viewer}>
         <LegViewer
-          legs={fit ? legs : waiting}
-          focus={fit ? focus : 'R'}
+          legs={legs}
+          focus={focus}
           covered={{ top: insets.top, bottom: pair ? CONTROL_AND_CAPTION : CAPTION }}
           onTurned={() => setTurned(true)}
-          design={fit ? worn.design : null}
-          paint={worn.paint}
-          label={
-            !fit
-              ? 'A leg being measured'
-              : focus === 'both'
-                ? 'Both legs wearing your guards'
-                : `${LEG_LABEL[focus]} wearing your guard`
-          }
-          intro={fit !== null}
+          label={focus === 'both' ? 'Both of your legs' : LEG_LABEL[focus]}
+          intro
           fallback={
-            flat?.ok ? (
-              <View style={[styles.viewer, styles.flat, { paddingTop: insets.top }]}>
-                <FitDrawing geometry={flat} paint={worn.paint} />
-              </View>
-            ) : null
+            <View style={styles.spinner}>
+              <Body color={colors.onDarkMuted}>This device cannot show your legs in 3D.</Body>
+            </View>
           }
-          // Remount when the real leg replaces the plain one, so it gets its entrance.
-          key={fit ? 'fit' : 'waiting'}
         />
       </View>
     </Stage>
@@ -371,9 +279,9 @@ function resultTitle(session: ScanSession, status: SessionStatus): string {
         : 'That scan did not work';
     }
     case 'ready':
-      return 'Your pair';
+      return 'Your legs';
     case 'one_leg':
-      return session.left ? 'Your left guard' : 'Your right guard';
+      return session.left ? 'Your left leg' : 'Your right leg';
   }
 }
 
@@ -414,12 +322,9 @@ function LegRow({ leg, scan, pairId }: { leg: Leg; scan: Scan | null; pairId: st
 const styles = StyleSheet.create({
   message: { marginTop: spacing.lg },
   title: { gap: spacing.xs, marginBottom: spacing.md },
-  guards: { marginBottom: spacing.md },
-  picker: { marginBottom: spacing.lg },
   actions: { gap: spacing.sm },
-  spinner: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  spinner: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md },
   controls: { alignItems: 'center', gap: spacing.sm },
   hidden: { opacity: 0 },
   viewer: { flex: 1 },
-  flat: { paddingBottom: CONTROL_AND_CAPTION },
 });

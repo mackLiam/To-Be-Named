@@ -33,7 +33,6 @@ describe.each(['L', 'R'] as const)('wholeLeg %s', (side) => {
     const ankleFront = Math.max(...rings[0]!.points.map(([, y]) => y));
     const toe = all.reduce((a, b) => (b[1] > a[1] ? b : a));
     expect(leg.soleMm).toBeLessThan(-50);
-    expect(Math.min(...all.map(([, , z]) => z))).toBeCloseTo(leg.soleMm, 3);
     expect(toe[1]).toBeGreaterThan(ankleFront + 100);
     expect(toe[2]).toBeLessThan(-30);
   });
@@ -44,6 +43,28 @@ describe.each(['L', 'R'] as const)('wholeLeg %s', (side) => {
     const near = all.filter(([, , z]) => z < ankle.z && z > ankle.z - 12);
     const reach = Math.max(...near.map(([, y]) => y));
     expect(Math.abs(reach - front)).toBeLessThan(6);
+  });
+
+  it('wears a cleat that stands on its studs and covers the foot', () => {
+    const trim = points(leg.cleat.trim);
+    const upper = points(leg.cleat.upper);
+    expect(Math.min(...trim.map(([, , z]) => z))).toBeCloseTo(leg.soleMm, 3);
+    expect([...leg.cleat.trim.normals, ...leg.cleat.upper.normals].every(Number.isFinite)).toBe(
+      true,
+    );
+    const toe = (mesh: [number, number, number][]) => Math.max(...mesh.map(([, y]) => y));
+    expect(toe(upper)).toBeGreaterThan(toe(all));
+    // Below any guard, which starts a fifth of the way up.
+    expect(Math.max(...upper.map(([, , z]) => z))).toBeLessThan(0);
+    for (const mesh of [leg.cleat.trim, leg.cleat.upper]) {
+      expect(Math.max(...mesh.indices)).toBeLessThan(mesh.positions.length / 3);
+    }
+  });
+
+  it('shades within bounds, one grey per vertex', () => {
+    expect(leg.shade).toHaveLength(all.length);
+    expect(Math.min(...leg.shade)).toBeGreaterThanOrEqual(0.7);
+    expect(Math.max(...leg.shade)).toBeLessThanOrEqual(1.13);
   });
 
   it('keeps the measured part solid and exactly as given', () => {
