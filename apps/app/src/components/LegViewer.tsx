@@ -4,6 +4,7 @@ import { Component, Suspense, lazy, useEffect, useRef, useState, type ReactNode 
 import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useReducedMotion } from '../hooks/useMotion';
+import { useScrollLock } from '../hooks/useScrollLock';
 import type { GuardPaint } from '../lib/guardColors';
 import { restingOrbit, sentHome, type Focus } from '../lib/viewerMotion';
 import type { Legs, ViewerControl } from './LegViewerScene';
@@ -89,6 +90,7 @@ export function LegViewer({
 }: LegViewerProps) {
   const [gl, setGl] = useState<GlStatus>('checking');
   const reduced = useReducedMotion();
+  const scrollLock = useScrollLock();
   const control = useRef<ViewerControl>({ orbit: restingOrbit(), invalidate: () => {} });
   useEffect(() => {
     setGl(detectGl() ? 'available' : 'unavailable');
@@ -114,7 +116,8 @@ export function LegViewer({
 
   return (
     <View
-      style={[styles.fill, style]}
+      {...(gl === 'available' && scrollLock)}
+      style={[styles.fill, gl === 'available' && styles.ownTouches, style]}
       accessible
       accessibilityRole="image"
       accessibilityLabel={label}
@@ -151,4 +154,8 @@ export function LegViewer({
   );
 }
 
-const styles = StyleSheet.create({ fill: { flex: 1 } });
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  // Web only: the browser must not scroll the page with a finger that is turning.
+  ownTouches: Platform.select({ web: { touchAction: 'none' } as ViewStyle, default: {} }),
+});
