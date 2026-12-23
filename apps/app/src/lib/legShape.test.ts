@@ -38,6 +38,14 @@ describe.each(['L', 'R'] as const)('wholeLeg %s', (side) => {
     expect(toe[2]).toBeLessThan(-30);
   });
 
+  it('runs from the shin into the foot without a corner', () => {
+    const ankle = rings[0]!;
+    const front = Math.max(...ankle.points.map(([, y]) => y));
+    const near = all.filter(([, , z]) => z < ankle.z && z > ankle.z - 12);
+    const reach = Math.max(...near.map(([, y]) => y));
+    expect(Math.abs(reach - front)).toBeLessThan(6);
+  });
+
   it('keeps the measured part solid and exactly as given', () => {
     const drawn = all.filter((_, i) => leg.alpha[i] === 1);
     for (const ring of [rings[0]!, rings[20]!, rings[rings.length - 1]!]) {
