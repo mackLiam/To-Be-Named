@@ -7,6 +7,8 @@ import {
   currentLeg,
   isSessionComplete,
   markUploaded,
+  parseResume,
+  resumeParams,
 } from './captureSession';
 
 function ids() {
@@ -38,6 +40,7 @@ describe('captureSession', () => {
     expect(currentLeg(session)).toBeNull();
     expect(session).toEqual({
       pairId: 'id-1',
+      legs: ['L', 'R'],
       scanIds: { L: 'id-2', R: 'id-3' },
       uploaded: { L: true, R: true },
     });
@@ -68,5 +71,42 @@ describe('captureSession', () => {
     markUploaded(session, 'L', 'x');
     expect(session.scanIds).toEqual({ L: null, R: null });
     expect(session.uploaded).toEqual({ L: false, R: false });
+  });
+});
+
+describe('scanning one leg again', () => {
+  const pairId = '3f944f00-b15c-460f-859a-054699896de1';
+
+  it('captures only the failed leg, into the same pair', () => {
+    const newId = ids();
+    const session = createCaptureSession(newId, { pairId, legs: ['R'] });
+    expect(session.pairId).toBe(pairId);
+    expect(currentLeg(session)).toBe('R');
+    expect(canCapture(session, 'L')).toBe(false);
+    const right = allocateScanId(session, 'R', newId);
+    expect(isSessionComplete(markUploaded(right.session, 'R', right.scanId))).toBe(true);
+  });
+
+  it('keeps left before right when both legs are scanned again', () => {
+    expect(createCaptureSession(ids(), { pairId, legs: ['R', 'L'] }).legs).toEqual(['L', 'R']);
+  });
+
+  it('round-trips through the route', () => {
+    expect(parseResume(resumeParams({ pairId, legs: ['R'] }))).toEqual({ pairId, legs: ['R'] });
+    expect(parseResume(resumeParams({ pairId, legs: ['L', 'R'] }))).toEqual({
+      pairId,
+      legs: ['L', 'R'],
+    });
+  });
+
+  it.each([
+    {},
+    { pairId },
+    { pairId, legs: '' },
+    { pairId, legs: 'X' },
+    { pairId: 'not-a-uuid', legs: 'R' },
+    { pairId: [pairId], legs: 'R' },
+  ])('starts a new pair for %j', (params) => {
+    expect(parseResume(params)).toBeNull();
   });
 });

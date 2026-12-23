@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -20,6 +20,8 @@ import { colors, spacing } from '../src/theme/tokens';
  */
 export default function CaptureInfoScreen() {
   const router = useRouter();
+  // Set by "Scan again": the pair and legs to scan. Checked in app/capture.tsx.
+  const { pairId, legs } = useLocalSearchParams<{ pairId?: string; legs?: string }>();
   const [availability, setAvailability] = useState<CaptureAvailability | null>(null);
 
   useEffect(() => {
@@ -67,7 +69,17 @@ export default function CaptureInfoScreen() {
   ];
 
   return (
-    <Screen footer={<Button onPress={() => router.push('/capture')}>Start</Button>}>
+    <Screen
+      footer={
+        <Button
+          onPress={() =>
+            router.push({ pathname: '/capture', params: pairId && legs ? { pairId, legs } : {} })
+          }
+        >
+          Start
+        </Button>
+      }
+    >
       <Heading level="display">Before you start</Heading>
       <View style={styles.tips}>
         {tips.map((tip, i) => (

@@ -659,6 +659,21 @@ describe('pair mode (left then right)', () => {
     expect(left?.captureMeta).not.toHaveProperty('pairId');
   });
 
+  it('scans only the leg that failed, into the pair it belongs to', async () => {
+    const uploadScan = echoUpload();
+    const { deps } = makeDeps({ uploadScan });
+    const resume = { pairId: '3f944f00-b15c-460f-859a-054699896de1', legs: ['R'] as const };
+    const controller = new CaptureFlowController(deps, () => {}, { pair: true, resume });
+    await controller.initialize();
+    expect(controller.getState()).toMatchObject({ phase: 'ready', leg: 'R' });
+
+    await controller.start();
+    expect(uploadScan).toHaveBeenCalledTimes(1);
+    expect(uploadScan.mock.calls[0]?.[0]).toMatchObject({ leg: 'R', pairId: resume.pairId });
+    controller.nextLeg();
+    expect(controller.getState()).toMatchObject({ phase: 'uploaded', leg: 'R' });
+  });
+
   it('upload retry reuses the leg scan id and the pair id', async () => {
     const uploadScan = echoUpload().mockRejectedValueOnce(
       new UploadError('ERR_UPLOAD_STORAGE', 'boom'),
