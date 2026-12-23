@@ -12,7 +12,7 @@ measurements drive a parametric CAD model that generates a print-ready STL; the
 guard is printed and shipped. The core value proposition is a **fully automated
 scan-to-print pipeline** - no human touches a CAD file per customer.
 
-The scan is never printed directly. It is a *measurement instrument*. The printed
+The scan is never printed directly. It is a _measurement instrument_. The printed
 geometry always comes from the parametric model, which guarantees printability,
 consistent wall thickness, and consistent protective properties regardless of
 scan noise.
@@ -63,7 +63,7 @@ the collaborator (see section 12).
 │  + Swift capture    │     │  account, orders,    │
 │  native module)     │     │  marketing, admin    │
 └─────────┬───────────┘     └──────────┬───────────┘
-          │  HTTPS (Supabase client + REST)         
+          │  HTTPS (Supabase client + REST)
           ▼                            ▼
 ┌──────────────────────────────────────────────────┐
 │                 Supabase (managed)               │
@@ -93,22 +93,22 @@ pipeline, and the pipeline can be tested without any phone at all.
 
 ## 4. Tech Stack (recommended, with rationale)
 
-| Layer | Choice | Why |
-|---|---|---|
-| Product app (iOS + Android + web) | React Native + **Expo Router universal app** (custom dev client / EAS) | Already started; one codebase ships as both native apps *and* the web app (`app.zells.com`) - identical UX across platforms by construction (see §5). Must move off Expo Go. |
-| Capture module | **Swift native module** wrapping `ObjectCaptureSession` / `PhotogrammetrySession` | Only way to reach Apple photogrammetry. Small, isolated, testable surface. iOS-only; gated off on other platforms. |
-| Marketing + admin | **Next.js (TypeScript)** on Vercel | `zells.com` SEO pages + internal admin panel. Server components keep admin secrets off the client. |
-| Monorepo | **pnpm workspaces + Turborepo** | Share types (measurement JSON schema, order states), API client, and design tokens between mobile and web. |
-| Language (app tier) | **TypeScript everywhere** | One shared type for the 25-variable payload prevents the most likely class of pipeline bug: key/unit mismatches. |
-| Backend platform | **Supabase** (Auth, Postgres, Storage, Edge Functions) | Already planned. Postgres + Row Level Security + signed storage URLs covers 90% of backend needs with near-zero ops. Portable: it's just Postgres if you ever leave. |
-| Pipeline service | **Python 3.12 + FastAPI worker** (trimesh/numpy/scipy) | The measurement script is already Python; the geometry ecosystem (trimesh, open3d) is Python-native. Runs as a queue consumer, not a user-facing API. |
-| Job queue | **Postgres-backed queue** (pgmq or Graphile Worker) | Pipeline jobs are minutes-long and must survive restarts/retries. Using Postgres avoids a second piece of infrastructure (no Redis/SQS yet). Swap for SQS later if needed. |
-| Worker hosting | **Fly.io or Railway** (Docker) | Cheap always-on container, scale-to-N later. Modal is a good alternative if jobs become bursty/GPU-bound. |
-| CAD generation | **Onshape REST API** (MVP) | Collaborator's parametric model already exists and accepts the 25 variables. See §7 for the scaling caveat and exit strategy. |
-| Payments | **Stripe hosted Checkout on every platform** (decided 2026-09-30, replacing Payment Sheet on mobile) | Industry default; handles SCA/tax/receipts. Hosted Checkout keeps PCI scope at SAQ-A, needs no native SDK or EAS rebuild, and physical goods may be sold outside in-app purchase. The app asks `POST /api/checkout` (apps/web) for a session URL and opens it; the server prices the order (base price per guard times legs, one function in apps/web/src/lib/checkout.ts) and the signed webhook marks it paid. Cards only (wallets included). |
-| Auth | **Supabase Auth**: email one-time code (sign-in and sign-up are one flow) + guest mode as Supabase anonymous users; Sign in with Apple once the Apple Developer account exists (+ Google for Android/web later) | Sign in with Apple is required by App Store review when any third-party login is offered. Guests are real auth users so the existing RLS scopes their scans unchanged, and a guest upgrades by attaching an email, keeping the user id, so nothing migrates. A guest whose email already has an account brings its scans along through a single-use transfer token (migration 0012). **Paying needs a member account**: RLS refuses order inserts from anonymous users. Sessions live in Keychain/Keystore on native. Accounts can be deleted and exported in-app (App Store 5.1.1(v), GDPR). Staff (admin panel) need password + TOTP (AAL2). See section 9 and supabase/README.md "Accounts and sign-in". |
-| CI/CD | **GitHub Actions** + **EAS Build/Submit** (mobile), Vercel (web), Docker deploy (worker) | Solves the "no Mac" problem for release builds - EAS builds iOS in the cloud (see §5). |
-| Errors / analytics | **Sentry** (app + worker) · **PostHog** (funnel: scan started → scan succeeded → order) | Scan failure rate is the #1 product metric; instrument it from day one. |
+| Layer                             | Choice                                                                                                                                                                                                          | Why                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Product app (iOS + Android + web) | React Native + **Expo Router universal app** (custom dev client / EAS)                                                                                                                                          | Already started; one codebase ships as both native apps _and_ the web app (`app.zells.com`) - identical UX across platforms by construction (see §5). Must move off Expo Go.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Capture module                    | **Swift native module** wrapping `ObjectCaptureSession` / `PhotogrammetrySession`                                                                                                                               | Only way to reach Apple photogrammetry. Small, isolated, testable surface. iOS-only; gated off on other platforms.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Marketing + admin                 | **Next.js (TypeScript)** on Vercel                                                                                                                                                                              | `zells.com` SEO pages + internal admin panel. Server components keep admin secrets off the client.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Monorepo                          | **pnpm workspaces + Turborepo**                                                                                                                                                                                 | Share types (measurement JSON schema, order states), API client, and design tokens between mobile and web.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Language (app tier)               | **TypeScript everywhere**                                                                                                                                                                                       | One shared type for the 25-variable payload prevents the most likely class of pipeline bug: key/unit mismatches.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Backend platform                  | **Supabase** (Auth, Postgres, Storage, Edge Functions)                                                                                                                                                          | Already planned. Postgres + Row Level Security + signed storage URLs covers 90% of backend needs with near-zero ops. Portable: it's just Postgres if you ever leave.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Pipeline service                  | **Python 3.12 + FastAPI worker** (trimesh/numpy/scipy)                                                                                                                                                          | The measurement script is already Python; the geometry ecosystem (trimesh, open3d) is Python-native. Runs as a queue consumer, not a user-facing API.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Job queue                         | **Postgres-backed queue** (pgmq or Graphile Worker)                                                                                                                                                             | Pipeline jobs are minutes-long and must survive restarts/retries. Using Postgres avoids a second piece of infrastructure (no Redis/SQS yet). Swap for SQS later if needed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Worker hosting                    | **Fly.io or Railway** (Docker)                                                                                                                                                                                  | Cheap always-on container, scale-to-N later. Modal is a good alternative if jobs become bursty/GPU-bound.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| CAD generation                    | **Onshape REST API** (MVP)                                                                                                                                                                                      | Collaborator's parametric model already exists and accepts the 25 variables. See §7 for the scaling caveat and exit strategy.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Payments                          | **Stripe hosted Checkout on every platform** (decided 2026-09-30, replacing Payment Sheet on mobile)                                                                                                            | Industry default; handles SCA/tax/receipts. Hosted Checkout keeps PCI scope at SAQ-A, needs no native SDK or EAS rebuild, and physical goods may be sold outside in-app purchase. The app asks `POST /api/checkout` (apps/web) for a session URL and opens it; the server prices the order (base price per guard times legs, one function in apps/web/src/lib/checkout.ts) and the signed webhook marks it paid. Cards only (wallets included).                                                                                                                                                                                                                                                             |
+| Auth                              | **Supabase Auth**: email one-time code (sign-in and sign-up are one flow) + guest mode as Supabase anonymous users; Sign in with Apple once the Apple Developer account exists (+ Google for Android/web later) | Sign in with Apple is required by App Store review when any third-party login is offered. Guests are real auth users so the existing RLS scopes their scans unchanged, and a guest upgrades by attaching an email, keeping the user id, so nothing migrates. A guest whose email already has an account brings its scans along through a single-use transfer token (migration 0012). **Paying needs a member account**: RLS refuses order inserts from anonymous users. Sessions live in Keychain/Keystore on native. Accounts can be deleted and exported in-app (App Store 5.1.1(v), GDPR). Staff (admin panel) need password + TOTP (AAL2). See section 9 and supabase/README.md "Accounts and sign-in". |
+| CI/CD                             | **GitHub Actions** + **EAS Build/Submit** (mobile), Vercel (web), Docker deploy (worker)                                                                                                                        | Solves the "no Mac" problem for release builds - EAS builds iOS in the cloud (see §5).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Errors / analytics                | **Sentry** (app + worker) · **PostHog** (funnel: scan started → scan succeeded → order)                                                                                                                         | Scan failure rate is the #1 product metric; instrument it from day one.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 ### Deliberately deferred
 
@@ -147,7 +147,7 @@ pipeline, and the pipeline can be tested without any phone at all.
      format as iOS), or a paid API (Luma AI, KIRI Engine).
   2. Third-party on-device SDK - pricier and quality varies.
 - Because the pipeline is server-side from the OBJ onward (§3), Android support
-  is *only* a capture problem, not a pipeline problem. This is the main payoff
+  is _only_ a capture problem, not a pipeline problem. This is the main payoff
   of the "phone captures, backend computes" split.
 - The server-side reconstruction path is also a **fallback for older iPhones**
   (photo upload instead of on-device reconstruction), widening the iOS market.
@@ -162,7 +162,7 @@ pipeline, and the pipeline can be tested without any phone at all.
   orders.
 - **Codebase strategy - one product app, three platforms:** build the product
   surface (login, scans, shop, orders, profile) as a single **Expo Router
-  universal app** that ships as the iOS app, the Android app, *and* the web app
+  universal app** that ships as the iOS app, the Android app, _and_ the web app
   (served at `app.zells.com` via Expo's web output). Identical look and behavior
   across all three is then automatic, not a discipline to maintain across two
   codebases. Platform-only features (the capture flow) are gated: on web/Android
@@ -170,21 +170,21 @@ pipeline, and the pipeline can be tested without any phone at all.
   reconstruction ships.
 - **Browser upload path:** because the pipeline starts at "mesh file in storage,"
   the web app can also accept a **direct upload** instead of capturing:
-  1. *Mesh upload (OBJ/USDZ)* - e.g. from Polycam/Scaniverse or any scanner app.
+  1. _Mesh upload (OBJ/USDZ)_ - e.g. from Polycam/Scaniverse or any scanner app.
      Technically trivial to support, but carries the **scale problem**: an OBJ
-     has no units, and pure-photogrammetry meshes (no LiDAR) have *arbitrary
-     scale* - every measurement would be precisely, plausibly wrong. Accept only
+     has no units, and pure-photogrammetry meshes (no LiDAR) have _arbitrary
+     scale_ - every measurement would be precisely, plausibly wrong. Accept only
      sources with trustworthy real-world scale (LiDAR-derived), enforce the §6
      plausibility gates, and require a user-confirmed reference measurement
      (e.g. knee-to-ankle length in cm) as a cross-check - and to rescale when
      the mesh is uniform but unscaled - before the scan is marked valid.
-  2. *Photo/video upload → server-side reconstruction* - same backend path
+  2. _Photo/video upload → server-side reconstruction_ - same backend path
      already planned for Android (§ above); the browser is just another capture
      client. Ships when the reconstruction worker ships; capture-guidance UX
      (coverage, lighting, distance) is the quality risk without a native
      guided-capture UI.
-  Primary path stays the guided iPhone capture (best quality, known scale);
-  upload is the fallback/compatibility path, not the default.
+     Primary path stays the guided iPhone capture (best quality, known scale);
+     upload is the fallback/compatibility path, not the default.
 - **Next.js stays, but smaller:** `zells.com` marketing/SEO pages and the
   **internal admin panel** (orders: status moves, tracking, history;
   products: catalog, price, availability, CAD descriptor; pipeline job
@@ -310,11 +310,11 @@ Different players want different guards. Pros wear the smallest, lightest guard
 the rules allow; parents of young players want maximum coverage and visible
 protection. Both are the same pipeline with a different model at the end:
 
-| Tier (working name) | Coverage philosophy | Target buyer | Notes |
-|---|---|---|---|
-| **FORMS Pro** | Minimal footprint: shortest legal shell, thinnest profile, lowest weight. Sits low on the shin. | Serious/adult players who cut down stock guards today | Coverage floor bounded by league rules (IFAB Law 4 requires "reasonable protection"; NOCSAE/EN 13061 define testable coverage zones, see §12.4). Do not undercut a certifiable minimum silently. |
-| **FORMS Club** | Balanced coverage and weight. The default. | Most players | This is the collaborator's existing model; Phase 0-2 ship only this. |
-| **FORMS Junior Max** | Extended coverage: shell runs higher toward the knee and wraps further around the calf; optional ankle-guard add-on. | Parents buying for kids/toddlers; safety is the purchase driver | Same 25 inputs; the model internally extends margins as functions of Leg_Length and slice dims. Youth leagues are also where certification matters most (§12.4). |
+| Tier (working name)  | Coverage philosophy                                                                                                  | Target buyer                                                    | Notes                                                                                                                                                                                            |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **FORMS Pro**        | Minimal footprint: shortest legal shell, thinnest profile, lowest weight. Sits low on the shin.                      | Serious/adult players who cut down stock guards today           | Coverage floor bounded by league rules (IFAB Law 4 requires "reasonable protection"; NOCSAE/EN 13061 define testable coverage zones, see §12.4). Do not undercut a certifiable minimum silently. |
+| **FORMS Club**       | Balanced coverage and weight. The default.                                                                           | Most players                                                    | This is the collaborator's existing model; Phase 0-2 ship only this.                                                                                                                             |
+| **FORMS Junior Max** | Extended coverage: shell runs higher toward the knee and wraps further around the calf; optional ankle-guard add-on. | Parents buying for kids/toddlers; safety is the purchase driver | Same 25 inputs; the model internally extends margins as functions of Leg_Length and slice dims. Youth leagues are also where certification matters most (§12.4).                                 |
 
 Tier count and names are product decisions, not architecture: the architecture
 supports N models from day one.
@@ -336,7 +336,7 @@ Each row in `products` carries a `cad_model` JSONB descriptor (contract shape in
 - `profile` (required, added with schema 1.1.0): how the stored leg
   measurements become the model's variables. `{"kind": "identity"}` passes
   them through; `{"kind": "crest_spline_v1", "wrap": {"inner_shin",
-  "inner_calf", "outer"}}` builds the crest-relative points the FORMS
+"inner_calf", "outer"}}` builds the crest-relative points the FORMS
   Onshape model reads (section 12.2), with the wrap fractions saying how far
   round each side the guard reaches. Wrap is per product, which is how one
   model serves a narrow Pro and a wide Junior Max.
@@ -560,13 +560,13 @@ retrofitting features.
 Scale problems arrive in this order, and the design meets each with the cheapest
 adequate answer:
 
-| Bottleneck | When | Answer already in the design |
-|---|---|---|
-| Pipeline throughput (Onshape) | ~100s of orders/week | Queue + measured latency now; code-CAD port later (§7) |
-| Reconstruction compute (Android/older-iPhone path) | When server-side capture ships | Stateless workers; add Mac minis or cloud API horizontally |
-| Storage cost (meshes are 10-100 MB) | ~1k scans | Retention policy (§9.3) + storage lifecycle rules |
-| Postgres | Very late | Supabase scales vertically a long way; RLS design is portable |
-| Web/API traffic | Late | Vercel + Supabase are elastic; nothing stateful in app tier |
+| Bottleneck                                         | When                           | Answer already in the design                                  |
+| -------------------------------------------------- | ------------------------------ | ------------------------------------------------------------- |
+| Pipeline throughput (Onshape)                      | ~100s of orders/week           | Queue + measured latency now; code-CAD port later (§7)        |
+| Reconstruction compute (Android/older-iPhone path) | When server-side capture ships | Stateless workers; add Mac minis or cloud API horizontally    |
+| Storage cost (meshes are 10-100 MB)                | ~1k scans                      | Retention policy (§9.3) + storage lifecycle rules             |
+| Postgres                                           | Very late                      | Supabase scales vertically a long way; RLS design is portable |
+| Web/API traffic                                    | Late                           | Vercel + Supabase are elastic; nothing stateful in app tier   |
 
 Everything stateful lives in Postgres + object storage; every compute tier
 (Next.js, Edge Functions, Python worker) is stateless and horizontally
@@ -580,23 +580,23 @@ rewrite.
 The stack was chosen so that pre-revenue burn is close to zero. Estimated
 monthly costs:
 
-| Item | Pre-launch | Early revenue (~100 orders/mo) |
-|---|---|---|
-| Supabase | $0 (free tier) | $25 (Pro - needed for backups/retention) |
-| Vercel (web) | $0 (Hobby) | $0-20 |
-| Worker (Fly.io/Railway) | ~$5 | ~$10-20 |
-| EAS Build | $0 (free-tier builds) | $19 (production plan, optional if builds infrequent) |
-| Sentry + PostHog | $0 (free tiers) | $0 |
-| Stripe | $0 | % of revenue only (no fixed fee) |
-| Apple Developer | $99/yr (unavoidable) | $99/yr |
-| Onshape | ⚠ see below | ⚠ |
-| Mac mini (used M1) | ~$300 **one-time** | - |
-| **Total fixed** | **≈ $15/mo + one-times** | **≈ $75/mo** |
+| Item                    | Pre-launch               | Early revenue (~100 orders/mo)                       |
+| ----------------------- | ------------------------ | ---------------------------------------------------- |
+| Supabase                | $0 (free tier)           | $25 (Pro - needed for backups/retention)             |
+| Vercel (web)            | $0 (Hobby)               | $0-20                                                |
+| Worker (Fly.io/Railway) | ~$5                      | ~$10-20                                              |
+| EAS Build               | $0 (free-tier builds)    | $19 (production plan, optional if builds infrequent) |
+| Sentry + PostHog        | $0 (free tiers)          | $0                                                   |
+| Stripe                  | $0                       | % of revenue only (no fixed fee)                     |
+| Apple Developer         | $99/yr (unavoidable)     | $99/yr                                               |
+| Onshape                 | ⚠ see below              | ⚠                                                    |
+| Mac mini (used M1)      | ~$300 **one-time**       | -                                                    |
+| **Total fixed**         | **≈ $15/mo + one-times** | **≈ $75/mo**                                         |
 
 Cost rules:
 
 - **Onshape is the one licensing trap:** the free plan makes all documents
-  *public*. A customer-measurement-driven CAD model must be private → Standard
+  _public_. A customer-measurement-driven CAD model must be private → Standard
   plan (~$1,500/yr) on a company account, or confirm the collaborator's existing
   paid seat can host it. This is the largest fixed cost in the stack and one
   more reason the code-CAD exit (§7) matters - CadQuery/build123d is free.
@@ -605,7 +605,7 @@ Cost rules:
 - **No fixed-cost infrastructure before it's earned:** no Redis, no dedicated
   queue service, no k8s - the Postgres-backed queue and free tiers carry the
   product to real order volume. Every paid upgrade in the table is triggered by
-  revenue-linked volume, so costs scale *behind* income, not ahead of it.
+  revenue-linked volume, so costs scale _behind_ income, not ahead of it.
 - **Storage is the sneaky variable cost** (meshes are 10-100 MB each): the
   retention policy in §9.3 is a cost control as much as a privacy control.
   Compress meshes (Draco/zip) before upload.
@@ -620,7 +620,7 @@ Dated, week-by-week execution plan for these phases: **`docs/ROADMAP.md`**.
 real scan via EAS dev build on a LiDAR iPhone (or borrowed Mac for the interim) →
 extraction on real mesh → 25-variable JSON Schema frozen with collaborator
 (DONE 2026-07-02, schema 1.0.0) → Onshape API round-trip → hold a printed
-guard generated with zero manual CAD. *Everything else waits on this.*
+guard generated with zero manual CAD. _Everything else waits on this._
 
 **Phase 1 - walking skeleton:** monorepo, Supabase (auth, DB, storage, RLS),
 worker + queue with the state machine, capture native module in the app, admin
@@ -753,6 +753,7 @@ code-CAD port when volume justifies it.
    and the bent knee's thigh (always behind); they are the next cues if real
    captures show toe-out or lopsided sweeps beyond this bound. The depth path's
    front-edge knee profile still uses the camera mean as its front sector.
+
 3. **Device floor** - LiDAR-only capture may exclude a large share of the target
    market; server-side reconstruction path (§5) is the hedge. Decide early.
 4. **Protective-equipment compliance** - soccer shin guards are safety gear

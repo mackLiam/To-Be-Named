@@ -22,7 +22,7 @@ import {
   glide,
   INTRO_MS,
   introAt,
-  isSidewaysDrag,
+  isDrag,
   legSpread,
   pinched,
   restingTurn,
@@ -368,9 +368,9 @@ export default function LegViewerScene(props: SceneProps) {
     };
     return PanResponder.create({
       onStartShouldSetPanResponder: () => true,
-      // Sideways drags and pinches are ours; anything steeper scrolls the page.
+      // Every drag and pinch here is ours; the page does not scroll under them.
       onMoveShouldSetPanResponderCapture: (event, g) =>
-        fingersApart(event) !== null || isSidewaysDrag(g.dx, g.dy),
+        fingersApart(event) !== null || isDrag(g.dx, g.dy),
       onPanResponderTerminationRequest: () => !owned,
       onPanResponderGrant: (_, g) => {
         last = { dx: g.dx, dy: g.dy };
@@ -383,7 +383,7 @@ export default function LegViewerScene(props: SceneProps) {
         if (now !== null) {
           owned = true;
           if (apart !== null) set(pinched(control.current.orbit, now / apart));
-        } else if (owned || isSidewaysDrag(g.dx, g.dy)) {
+        } else if (owned || isDrag(g.dx, g.dy)) {
           // A finger lifted after a pinch must not jump the legs round.
           if (owned && apart === null) {
             set(dragged(control.current.orbit, g.dx - last.dx, g.dy - last.dy));

@@ -120,9 +120,6 @@ export function isDrag(dx: number, dy: number): boolean {
   return Math.hypot(dx, dy) > 6;
 }
 
-/** TODO: LegViewerScene still asks by this name; rename there, then drop it. */
-export const isSidewaysDrag = isDrag;
-
 export type Focus = LegSide | 'both';
 
 /** Each leg's own turn at rest. On its own, a three-quarter view that shows the
