@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { BRAND_NAME } from '@forms/shared/brand';
+import { colorsLabel } from '@forms/shared/colors';
 
 import { PrintButton } from './PrintButton';
 import styles from './packing-slip.module.css';
@@ -19,7 +20,7 @@ export const dynamic = 'force-dynamic';
 
 /**
  * Deliberately outside AdminShell so no admin chrome can print. The slip shows
- * only the reference, ship-to, product, legs and a remake marker: no prices,
+ * only the reference, ship-to, product, colors, legs and a remake marker: no prices,
  * measurements or scan data (CLAUDE.md gotcha 5).
  */
 export default async function PackingSlipPage({ params }: { params: Promise<{ id: string }> }) {
@@ -71,6 +72,13 @@ export default async function PackingSlipPage({ params }: { params: Promise<{ id
 
         <h2 className={styles.label}>Product</h2>
         <p className={styles.value}>{slip.product}</p>
+
+        {slip.colors.length > 0 ? (
+          <>
+            <h2 className={styles.label}>Colors</h2>
+            <p className={styles.value}>{colorsLabel(slip.colors)}</p>
+          </>
+        ) : null}
 
         <h2 className={styles.label}>Legs</h2>
         <p className={styles.value}>{slip.legs}</p>

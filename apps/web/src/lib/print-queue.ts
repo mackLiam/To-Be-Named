@@ -1,3 +1,5 @@
+import type { OrderColor } from '@forms/shared/colors';
+
 import { formatAddress } from './shop';
 import { jobStatusMeta, shortId } from './view';
 
@@ -43,6 +45,7 @@ export interface QueueOrder {
   scan_id_right: string | null;
   remake_of: string | null;
   remake_reason: string | null;
+  colors: OrderColor[] | null;
   paid_at: string | null;
   created_at: string;
   status: string;
@@ -85,6 +88,7 @@ export interface QueueRow {
   legs: QueueLeg[];
   age: string;
   paidAt: string | null;
+  colors: OrderColor[];
   isRemake: boolean;
   remakeReason: string | null;
 }
@@ -185,6 +189,7 @@ export function shapeQueueRow({ order, jobs }: PrintQueueOrder, nowMs: number): 
     }),
     age: formatAge(paidAt, nowMs),
     paidAt,
+    colors: order.colors ?? [],
     isRemake: order.remake_of !== null,
     remakeReason: order.remake_reason,
   };
@@ -200,6 +205,7 @@ export interface SlipOrder {
   scan_id_left: string | null;
   scan_id_right: string | null;
   remake_of: string | null;
+  colors: OrderColor[] | null;
   address: Record<string, unknown> | null;
 }
 
@@ -210,6 +216,7 @@ export interface PackingSlip {
   reference: string;
   product: string;
   legs: string;
+  colors: OrderColor[];
   isRemake: boolean;
   addressLines: string[];
   addressStatus: AddressCompleteness;
@@ -240,6 +247,7 @@ export function shapePackingSlip(order: SlipOrder): PackingSlip {
     reference: shortId(order.id).toUpperCase(),
     product: order.product_name ?? 'Unknown product',
     legs: legsLabel(order),
+    colors: order.colors ?? [],
     isRemake: order.remake_of !== null,
     addressLines: slipAddressLines(order.address),
     addressStatus: addressCompleteness(order.address),

@@ -90,6 +90,7 @@ describe('row mappers', () => {
         amount_cents: 8900,
         tracking_carrier: 'UPS',
         tracking_number: '1Z9',
+        colors: [],
         created_at: '2026-09-01T00:00:00Z',
         products: { name: 'Guard', currency: 'usd' },
       }),
@@ -101,6 +102,7 @@ describe('row mappers', () => {
       currency: 'usd',
       trackingCarrier: 'UPS',
       trackingNumber: '1Z9',
+      colors: [],
       createdAt: '2026-09-01T00:00:00Z',
     });
   });
@@ -114,7 +116,9 @@ describe('row mappers', () => {
       tracking_number: null,
       created_at: '2026-09-01T00:00:00Z',
       products: null,
+      colors: null,
     });
+    expect(order.colors).toEqual([]);
     expect(order.totalCents).toBeNull();
     expect(order.productName).toBe('Shin guard');
   });
@@ -131,6 +135,7 @@ describe('row mappers', () => {
       availability: 'available',
       display_order: 0,
       sizing_modes: ['custom'],
+      color_options: [],
     };
     expect(toProduct(row)).toEqual({
       id: 'p1',
@@ -142,16 +147,27 @@ describe('row mappers', () => {
       imageAlt: 'Guard',
       availability: 'available',
       purchasable: true,
+      colorOptions: [],
+      drawable: false,
     });
     expect(toProduct({ ...row, availability: 'coming_soon' })).toMatchObject({
       availability: 'coming_soon',
       purchasable: false,
     });
     expect(toProduct({ ...row, sizing_modes: ['preset_s'] }).purchasable).toBe(false);
+    const parts = [
+      { id: 'shell', name: 'Shell', colors: [{ id: 'red', name: 'Red', hex: '#b0362c' }] },
+    ];
+    expect(toProduct({ ...row, color_options: parts }).colorOptions).toEqual(parts);
+    // A row this build cannot read offers no choice instead of a broken picker.
+    expect(toProduct({ ...row, color_options: { shell: 'red' } }).colorOptions).toEqual([]);
     expect('image' in toProduct({ ...row, image_url: null })).toBe(false);
     // The bundled shot stands in only for the guard it shows, never over an upload.
     const custom = { ...row, slug: 'custom-guard' };
-    expect(toProduct({ ...custom, image_url: null })).toMatchObject({ cutout: true });
+    expect(toProduct({ ...custom, image_url: null })).toMatchObject({
+      cutout: true,
+      drawable: true,
+    });
     expect(toProduct(custom)).toMatchObject({ image: { uri: row.image_url } });
     expect('cutout' in toProduct(custom)).toBe(false);
   });

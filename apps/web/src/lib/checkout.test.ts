@@ -76,6 +76,7 @@ function setup(
         active: true,
         availability: 'available',
         sizing_modes: ['custom'],
+        color_options: [],
         ...opts.product,
       };
     },
@@ -149,10 +150,10 @@ describe('parseCheckoutBody', () => {
   const ok = { product_id: PRODUCT, scan_id_left: LEFT, scan_id_right: null };
 
   it('accepts one or two distinct scans', () => {
-    expect(parseCheckoutBody(JSON.stringify(ok))).toEqual(ok);
+    expect(parseCheckoutBody(JSON.stringify(ok))).toEqual({ ...ok, colors: {} });
     expect(
       parseCheckoutBody(JSON.stringify({ product_id: PRODUCT, scan_id_right: RIGHT })),
-    ).toEqual({ product_id: PRODUCT, scan_id_left: null, scan_id_right: RIGHT });
+    ).toEqual({ product_id: PRODUCT, scan_id_left: null, scan_id_right: RIGHT, colors: {} });
   });
 
   it.each([
@@ -238,6 +239,7 @@ const SESSION_PRODUCT: CheckoutProduct = {
   active: true,
   availability: 'available',
   sizing_modes: ['custom'],
+  color_options: [],
 };
 
 const SESSION_CONFIG: CheckoutConfig = {
@@ -458,6 +460,7 @@ describe('handleCheckout', () => {
         product_id: PRODUCT,
         scan_id_left: LEFT,
         scan_id_right: RIGHT,
+        colors: null,
         status: 'pending_payment',
         amount_cents: 17800,
       },
@@ -632,5 +635,63 @@ describe('handleCheckout', () => {
     expect(result).toEqual({ status: 500, body: { error: 'internal_error' } });
     expect(JSON.stringify(result)).not.toContain('checkout.stripe.com');
     expect(log.deleted).toEqual([ORDER]);
+  });
+});
+
+describe('checkout colors', () => {
+  const PARTS = [
+    {
+      id: 'shell',
+      name: 'Shell',
+      colors: [
+        { id: 'black', name: 'Black', hex: '#111111' },
+        { id: 'white', name: 'White', hex: '#ffffff' },
+      ],
+    },
+    { id: 'liner', name: 'Liner', colors: [{ id: 'red', name: 'Red', hex: '#b0362c' }] },
+  ];
+  const body = (colors?: unknown) =>
+    JSON.stringify({ product_id: PRODUCT, scan_id_left: LEFT, scan_id_right: null, colors });
+
+  it('stores a snapshot from the catalog and names the colors on the Stripe page', async () => {
+    const { deps, log } = setup({ product: { color_options: PARTS } });
+    const rawBody = body({ shell: 'white', liner: 'red' });
+    expect((await handleCheckout(deps({ rawBody }))).status).toBe(200);
+    expect(log.inserted[0]!.colors).toEqual([
+      { part: 'shell', part_name: 'Shell', color: 'white', color_name: 'White', hex: '#ffffff' },
+      { part: 'liner', part_name: 'Liner', color: 'red', color_name: 'Red', hex: '#b0362c' },
+    ]);
+    expect(log.stripeCalls[0]!.params).toMatchObject({
+      line_items: [{ price_data: { product_data: { description: 'Shell: White, Liner: Red' } } }],
+    });
+  });
+
+  it.each([
+    ['no picks', undefined],
+    ['a part left out', { shell: 'white' }],
+    ['a withdrawn color', { shell: 'gold', liner: 'red' }],
+    ['a part it does not have', { shell: 'white', liner: 'red', strap: 'red' }],
+  ])('refuses %s before any order or charge', async (_label, colors) => {
+    const { deps, log } = setup({ product: { color_options: PARTS } });
+    expect(await handleCheckout(deps({ rawBody: body(colors) }))).toEqual({
+      status: 409,
+      body: { error: 'color_unavailable' },
+    });
+    expect(log.inserted).toEqual([]);
+    expect(log.stripeCalls).toEqual([]);
+  });
+
+  it('stores no colors for a product that offers none', async () => {
+    const { deps, log } = setup();
+    expect((await handleCheckout(deps({ rawBody: body({}) }))).status).toBe(200);
+    expect(log.inserted[0]!.colors).toBeNull();
+  });
+
+  it.each([
+    ['a list', ['white']],
+    ['text', 'white'],
+    ['a nested value', { shell: { id: 'x' } }],
+  ])('rejects %s as picks', (_label, colors) => {
+    expect(parseCheckoutBody(body(colors))).toBeNull();
   });
 });

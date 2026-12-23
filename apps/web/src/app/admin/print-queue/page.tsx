@@ -5,6 +5,7 @@ import { BRAND_NAME } from '@forms/shared/brand';
 
 import styles from '../admin.module.css';
 import { AdminShell } from '../AdminShell';
+import { OrderColors } from '../OrderColors';
 import { Pager } from '../Pager';
 import { StatusBadge } from '../StatusBadge';
 import queueStyles from './print-queue.module.css';
@@ -92,7 +93,10 @@ export default async function PrintQueuePage({
                       </>
                     ) : null}
                   </td>
-                  <td>{row.product}</td>
+                  <td>
+                    {row.product}
+                    <OrderColors colors={row.colors} />
+                  </td>
                   <td>
                     <StatusBadge status={row.status} kind="order" />
                   </td>

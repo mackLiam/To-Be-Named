@@ -1,4 +1,5 @@
 import type { MeasurementKey } from '@forms/shared';
+import type { ColorPart, OrderColor } from '@forms/shared/colors';
 
 // Row shapes mirror the columns in supabase/migrations/0001_schema.sql exactly.
 
@@ -33,6 +34,8 @@ export interface OrderRow {
   // Migration 0024: set on a remake, pointing at the order it replaces.
   remake_of: string | null;
   remake_reason: string | null;
+  // Migration 0027: what the customer picked; null when the order has no colors.
+  colors: OrderColor[] | null;
   created_at: string;
   updated_at: string;
 }
@@ -120,6 +123,8 @@ export interface ProductRow {
   display_order: number;
   availability: string;
   sizing_modes: string[];
+  // Migration 0027.
+  color_options: ColorPart[];
   updated_at: string;
 }
 

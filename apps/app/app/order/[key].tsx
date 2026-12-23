@@ -1,23 +1,29 @@
 import { Feather } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { colorsLabel, orderColors, resolvePicks } from '@forms/shared/colors';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { BackButton } from '../../src/components/BackButton';
 import { Body } from '../../src/components/Body';
 import { Button } from '../../src/components/Button';
+import { ColorPicker } from '../../src/components/ColorPicker';
+import { GuardGlyph } from '../../src/components/GuardGlyph';
 import { Heading } from '../../src/components/Heading';
 import { ProductImage } from '../../src/components/ProductDetail';
 import { Screen } from '../../src/components/Screen';
 import { EmptyState, ErrorState, LoadingState } from '../../src/components/StateView';
 import { useAccount } from '../../src/hooks/useAccount';
 import { useCheckout } from '../../src/hooks/useCheckout';
+import { usePicks } from '../../src/hooks/usePicks';
 import { useProducts } from '../../src/hooks/useProducts';
 import { useScanSession } from '../../src/hooks/useScans';
 import type { Product } from '../../src/lib/api';
 import { canPlaceOrder } from '../../src/lib/auth';
 import { checkoutErrorMessage, formatMoney, orderTotalCents } from '../../src/lib/checkout';
+import { guardColors, pickableParts } from '../../src/lib/guardColors';
 import { LEG_LABEL, orderableLegs } from '../../src/lib/library';
+import { pickColor } from '../../src/lib/pickStore';
 import { listView } from '../../src/lib/uiState';
 import { colors, maxFontScale, radius, sizing, spacing, typography } from '../../src/theme/tokens';
 
@@ -30,6 +36,14 @@ export default function OrderScreen() {
   const { account } = useAccount();
   const checkout = useCheckout();
   const [pickedId, setPickedId] = useState<string | null>(productParam ?? null);
+  const { picks: allPicks, lastProductId } = usePicks();
+
+  // The offer changed while the app was open: fetch what is left to pick from.
+  const colorGone = checkout.error === 'color_unavailable';
+  const reloadProducts = products.reload;
+  useEffect(() => {
+    if (colorGone) reloadProducts();
+  }, [colorGone, reloadProducts]);
 
   const legs = scan.session ? orderableLegs(scan.session, scan.measurements) : [];
 
@@ -76,7 +90,12 @@ export default function OrderScreen() {
   // The server refuses unpurchasable products; the picker never offers them.
   const options = products.data.filter((candidate) => candidate.purchasable);
   const product: Product | undefined =
-    options.find((candidate) => candidate.id === pickedId) ?? options[0];
+    options.find((candidate) => candidate.id === (pickedId ?? lastProductId)) ?? options[0];
+  const parts = product?.colorOptions ?? [];
+  const picks = resolvePicks(parts, product && allPicks[product.id]);
+  const colorLine = colorsLabel(orderColors(parts, picks));
+  // From a product the colors were just chosen, and going back changes them.
+  const pickHere = pickableParts(parts).length > 0 && (!productParam || colorGone);
 
   const member = canPlaceOrder(account);
   const productsView = listView({
@@ -97,7 +116,7 @@ export default function OrderScreen() {
         </Body>
         <Button
           busy={checkout.busy}
-          onPress={() => checkout.start({ productId: product.id, legs })}
+          onPress={() => checkout.start({ productId: product.id, legs, colors: picks })}
         >
           {checkout.busy ? 'Opening payment' : 'Continue to payment'}
         </Button>
@@ -116,13 +135,20 @@ export default function OrderScreen() {
       {product && (
         <View style={styles.summary}>
           <View style={styles.tile}>
-            <ProductImage product={product} inset={false} />
+            {product.drawable && parts.length > 0 ? (
+              <View style={styles.glyph}>
+                <GuardGlyph height={88} paint={guardColors(parts, picks)} />
+              </View>
+            ) : (
+              <ProductImage product={product} inset={false} />
+            )}
           </View>
           <View style={styles.summaryText}>
             <Heading level="h3">{product.name}</Heading>
             <Body variant="bodySmall" color={colors.textSecondary}>
               {legLine}, made from your scan
             </Body>
+            {colorLine !== '' && <Body variant="bodySmall">{colorLine}</Body>}
           </View>
         </View>
       )}
@@ -181,6 +207,16 @@ export default function OrderScreen() {
         </View>
       )}
 
+      {product && pickHere && (
+        <View style={styles.picker}>
+          <ColorPicker
+            parts={parts}
+            picks={picks}
+            onPick={(part, color) => pickColor(product.id, part, color)}
+          />
+        </View>
+      )}
+
       {product && (
         <View style={styles.total}>
           <View style={styles.totalRow} accessible>
@@ -225,6 +261,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: colors.surfaceDark,
   },
+  glyph: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  picker: { marginTop: spacing.lg },
   summaryText: { flex: 1, gap: spacing.xs },
   options: {
     marginTop: spacing.lg,

@@ -1,10 +1,12 @@
 'use client';
 
+import type { ColorPart } from '@forms/shared/colors';
 import { useActionState, useState } from 'react';
 
 import { saveProduct, type ProductFormState } from '../actions';
 import { Spinner } from '../../Spinner';
 import styles from '../admin.module.css';
+import { ColorEditor } from './ColorEditor';
 import { AVAILABILITIES, AVAILABILITY_META, SIZING_MODES, SIZING_MODE_LABEL } from '@/lib/catalog';
 import { formatMoney, parseCents } from '@/lib/money';
 
@@ -21,6 +23,7 @@ export interface ProductFormValues {
   display_order: string;
   availability: string;
   sizing_modes: string[];
+  color_options: ColorPart[];
 }
 
 /**
@@ -158,6 +161,8 @@ export function ProductForm({ initial }: { initial: ProductFormValues }) {
           </span>
         </fieldset>
       </div>
+
+      <ColorEditor initial={initial.color_options} />
 
       <label className={styles.field}>
         <span className={styles.fieldLabel}>Description</span>

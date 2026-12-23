@@ -378,6 +378,28 @@ pass before it becomes purchasable:
 5. Catalog entry: product row with correct `cad_model` descriptor, pricing,
    photos, and (if preset-capable) preset value sets.
 
+### 7a.5 Colors, per part
+
+Customers pick the guard's colors; we set which are available (decided
+2026-12-22). Colors belong to parts, not to the product as a whole, so a design
+with more parts (a soft TPU body under a harder outer shell, a strap, a badge)
+is more rows in the admin, not new code. Up to 6 parts with up to 12 colors.
+
+- `products.color_options` (0027) lists the parts and their colors, edited on the
+  admin product page. No parts means no picker; a part with one color is shown
+  but not a choice. The first color of a part is the default.
+- `orders.colors` is a snapshot of names and values, so withdrawing or renaming
+  a color never changes a paid order. Remakes copy it. It is shown in the print
+  queue, on the order and on the packing slip.
+- Checkout refuses a pick that is no longer offered (`color_unavailable`); it
+  never substitutes one. Colors do not change the price.
+- Shape and rules: `packages/shared/src/colors.ts`, the only validator. The part
+  ids `shell` and `liner` are the ones the 3D preview can paint.
+- Not modeled yet: which material a part is printed in, and per-color stock.
+  Color is not part of the CAD descriptor and never reaches the pipeline: each
+  STL is one mesh today, so printing parts in different colors needs the model to
+  export its parts separately.
+
 ---
 
 ## 8. Data Model (sketch)
@@ -394,6 +416,7 @@ measurements   id, scan_id, schema_version, values(jsonb: 25 vars),
 products       id, name, base_price, active (archived or not),
                availability (available | coming_soon | paused), display_order,
                sizing_modes (custom, preset_s/m/l; §7a.3),
+               color_options (jsonb: parts and their colors; §7a.5, 0027),
                cad_model(jsonb: provider, ref, variable_map, schema_version)
                -- one row per guard model tier (§7a.2); descriptor contract in §7a.2;
                -- 'available' requires cad_model (0022)
@@ -404,7 +427,7 @@ orders         id, user_id (null after account deletion), product_id, scan_id_le
                status, stripe_payment_intent, stripe_checkout_session_id,
                amount, address(json), paid_at, refunded_at, created_at,
                remake_of, remake_reason (0024: zero-cost remake, created paid,
-               never Stripe), stripe_refunded_cents (0025: Stripe's cumulative
+               never Stripe), colors (jsonb snapshot of the picks, 0027), stripe_refunded_cents (0025: Stripe's cumulative
                refunded total, a high-water mark)
 order_refunds  id, order_id, seq, kind (full|partial), amount_cents, stripe_refund_id,
                stripe_status, actor, created_at

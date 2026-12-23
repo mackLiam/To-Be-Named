@@ -1068,3 +1068,62 @@ input[type='file'].input {
   font-size: 14px;
   color: var(--text-secondary);
 }
+
+/* Product colors: the editor on the product form, and the picks on an order. */
+.colorPart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-md) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.colorRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.colorInput {
+  width: var(--hit);
+  height: var(--hit);
+  padding: 2px;
+  border: 1px solid var(--brown-300);
+  border-radius: var(--radius);
+  background: transparent;
+  cursor: pointer;
+}
+
+.input.colorName {
+  flex: 1 1 160px;
+  width: auto;
+}
+
+.input.colorHex {
+  width: 96px;
+}
+
+.input.colorKind {
+  width: auto;
+}
+
+.colorList {
+  list-style: none;
+  margin: var(--space-xs) 0 0;
+  padding: 0;
+}
+
+.colorList li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.colorChip {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--brown-500);
+  border-radius: 3px;
+}

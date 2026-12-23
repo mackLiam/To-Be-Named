@@ -3,6 +3,7 @@ import { Component, Suspense, lazy, useEffect, useRef, useState, type ReactNode 
 import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useReducedMotion } from '../hooks/useMotion';
+import { PHOTO_COLORS, type GuardColors } from '../lib/guardColors';
 import type { FittedGuard } from '../lib/guardGeometry';
 import { RESTING_YAW } from '../lib/viewerMotion';
 import type { Orbit } from './LegViewerScene';
@@ -51,6 +52,8 @@ export interface LegViewerProps {
   fit: FittedGuard;
   /** What the picture shows, in words. */
   label: string;
+  /** The guard's colors; change them freely, nothing remounts. */
+  paint?: GuardColors;
   /** Play the entrance. Skipped when the phone asks for reduced motion. */
   intro?: boolean;
   /** Drawn instead when this device has no 3D. */
@@ -61,7 +64,14 @@ export interface LegViewerProps {
 const TURN_STEP = Math.PI / 4;
 
 /** A leg, and the guard on it, that turns under a sideways drag. */
-export function LegViewer({ fit, label, intro = false, fallback = null, style }: LegViewerProps) {
+export function LegViewer({
+  fit,
+  label,
+  paint = PHOTO_COLORS,
+  intro = false,
+  fallback = null,
+  style,
+}: LegViewerProps) {
   const [gl, setGl] = useState<GlStatus>('checking');
   const reduced = useReducedMotion();
   const orbit = useRef<Orbit>({ yaw: RESTING_YAW, target: null, invalidate: () => {} });
@@ -97,7 +107,7 @@ export function LegViewer({ fit, label, intro = false, fallback = null, style }:
       {gl === 'available' && reduced !== null ? (
         <GlBoundary fallback={fallback}>
           <Suspense fallback={null}>
-            <LegViewerScene fit={fit} orbit={orbit} intro={intro && !reduced} />
+            <LegViewerScene fit={fit} paint={paint} orbit={orbit} intro={intro && !reduced} />
           </Suspense>
         </GlBoundary>
       ) : null}

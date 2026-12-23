@@ -1,21 +1,35 @@
 import { useRouter } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAccount } from '../hooks/useAccount';
+import { usePicks } from '../hooks/usePicks';
 import { useScanSessions } from '../hooks/useScans';
 import type { Product } from '../lib/api';
 import { canPlaceOrder } from '../lib/auth';
 import { formatMoney } from '../lib/checkout';
+import { DEFAULT_TEMPLATE } from '../lib/fitPreview';
+import { guardColors, pickableParts } from '../lib/guardColors';
+import { sampleGuard } from '../lib/guardGeometry';
 import { newestOrderableSessionKey } from '../lib/library';
+import { pickColor, rememberProduct } from '../lib/pickStore';
 import { colors, sizing, spacing } from '../theme/tokens';
 import { BackButton } from './BackButton';
 import { Body } from './Body';
 import { Button } from './Button';
+import { ColorPicker } from './ColorPicker';
 import { GuardGlyph } from './GuardGlyph';
 import { Heading } from './Heading';
+import { LegViewer } from './LegViewer';
 import { Screen } from './Screen';
+import { Segmented } from './Segmented';
 import { Stage } from './Stage';
+
+const VIEWS = [
+  { id: 'photo', label: 'Photo' },
+  { id: 'colors', label: 'Your colors' },
+] as const;
 
 /** One guard and the one next step toward buying it. Also the whole Shop
  * tab while there is a single product. */
@@ -30,6 +44,12 @@ export function ProductDetail({
   onRefresh?: () => void;
   refreshing?: boolean;
 }) {
+  const picks = usePicks().picks[product.id];
+  const parts = product.colorOptions;
+  // The photo is one fixed pair of colors, so picks are shown on the 3D guard.
+  const previews = product.drawable && pickableParts(parts).length > 0;
+  const [view, setView] = useState<'photo' | 'colors'>(picks ? 'colors' : 'photo');
+  useEffect(() => rememberProduct(product.id), [product.id]);
   return (
     <Screen
       onRefresh={onRefresh}
@@ -39,8 +59,17 @@ export function ProductDetail({
         <Stage
           fraction={sizing.stageHome}
           header={back ? <BackButton surface="dark" /> : undefined}
+          footer={
+            previews ? <Segmented options={VIEWS} value={view} onChange={setView} /> : undefined
+          }
         >
-          <ProductImage product={product} />
+          <View style={[styles.fill, previews && styles.aboveSwitch]}>
+            {previews && view === 'colors' ? (
+              <ColorPreview product={product} />
+            ) : (
+              <ProductImage product={product} />
+            )}
+          </View>
         </Stage>
       }
     >
@@ -52,9 +81,40 @@ export function ProductDetail({
             per guard
           </Body>
         </View>
+        <View style={pickableParts(parts).length > 0 && styles.picker}>
+          <ColorPicker
+            parts={parts}
+            picks={picks}
+            onPick={(part, color) => {
+              pickColor(product.id, part, color);
+              setView('colors');
+            }}
+          />
+        </View>
         <Body color={colors.textSecondary}>{product.description}</Body>
       </View>
     </Screen>
+  );
+}
+
+function ColorPreview({ product }: { product: Product }) {
+  const insets = useSafeAreaInsets();
+  const picks = usePicks().picks[product.id];
+  const paint = guardColors(product.colorOptions, picks);
+  const fit = useMemo(() => sampleGuard(DEFAULT_TEMPLATE), []);
+  return (
+    <View style={[styles.fill, { paddingTop: insets.top }]}>
+      <LegViewer
+        fit={fit}
+        paint={paint}
+        label="Your colors on a sample leg"
+        fallback={
+          <View style={styles.missing}>
+            <GuardGlyph height={200} paint={paint} />
+          </View>
+        }
+      />
+    </View>
   );
 }
 
@@ -125,7 +185,9 @@ function NextStep({ product }: { product: Product }) {
 const styles = StyleSheet.create({
   text: { gap: spacing.sm },
   price: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
+  picker: { marginVertical: spacing.md },
   fill: { flex: 1 },
+  aboveSwitch: { paddingBottom: sizing.hitTarget + spacing.md },
   missing: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   tight: { padding: spacing.sm },
   image: { flex: 1, width: '100%', height: undefined },

@@ -9,6 +9,7 @@ import { BRAND_NAME } from '@forms/shared/brand';
 import { addOrderNote, saveTracking, setOrderStatus } from '../../actions';
 import styles from '../../admin.module.css';
 import { AdminShell } from '../../AdminShell';
+import { OrderColors } from '../../OrderColors';
 import { Pager } from '../../Pager';
 import { StatusBadge } from '../../StatusBadge';
 import { SubmitButton } from '../../SubmitButton';
@@ -102,6 +103,14 @@ export default async function OrderDetailPage({
           <div className={styles.factTerm}>Product</div>
           <div className={styles.factValue}>{order.product_name ?? 'unknown'}</div>
         </div>
+        {order.colors?.length ? (
+          <div className={styles.fact}>
+            <div className={styles.factTerm}>Colors</div>
+            <div className={styles.factValue}>
+              <OrderColors colors={order.colors} />
+            </div>
+          </div>
+        ) : null}
         <div className={styles.fact}>
           <div className={styles.factTerm}>Amount</div>
           <div className={styles.factValue}>{formatMoney(order.amount_cents, order.currency)}</div>

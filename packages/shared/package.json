@@ -14,6 +14,10 @@
       "types": "./dist/brand.d.ts",
       "default": "./dist/brand.js"
     },
+    "./colors": {
+      "types": "./dist/colors.d.ts",
+      "default": "./dist/colors.js"
+    },
     "./legModel": {
       "types": "./dist/legModel.d.ts",
       "default": "./dist/legModel.js"

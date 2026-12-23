@@ -122,6 +122,7 @@ describe('createProduct', () => {
     display_order: 0,
     availability: 'coming_soon' as const,
     sizing_modes: ['custom' as const],
+    color_options: [],
   };
 
   it('turns a unique violation into a form error', async () => {

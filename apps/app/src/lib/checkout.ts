@@ -5,6 +5,8 @@
  * response path is unit-tested (checkout.test.ts).
  */
 
+import type { ColorPicks } from '@forms/shared/colors';
+
 import type { Scan } from './library';
 
 /** Error codes the endpoint returns as `{ "error": code }`. */
@@ -14,6 +16,7 @@ export const CHECKOUT_SERVER_ERRORS = [
   'account_required',
   'account_deleting',
   'product_unavailable',
+  'color_unavailable',
   'scan_not_orderable',
   'too_many_pending',
   'payments_not_configured',
@@ -39,6 +42,8 @@ export interface CheckoutInput {
   productId: string;
   /** The legs to make, from orderableLegs. */
   legs: readonly Scan[];
+  /** One color per part the product has, from resolvePicks. */
+  colors?: ColorPicks;
 }
 
 export interface CheckoutDeps {
@@ -61,6 +66,7 @@ export function checkoutRequestBody(input: CheckoutInput) {
     product_id: input.productId,
     scan_id_left: input.legs.find((scan) => scan.leg === 'L')?.id ?? null,
     scan_id_right: input.legs.find((scan) => scan.leg === 'R')?.id ?? null,
+    colors: input.colors ?? {},
   };
 }
 
@@ -109,6 +115,7 @@ export const CHECKOUT_ERROR_MESSAGES: Record<CheckoutErrorCode, string> = {
   account_required: 'Orders need a saved account. Save your scans to an account in Profile first.',
   account_deleting: 'Your account is being deleted, so it cannot place orders.',
   product_unavailable: 'That guard is no longer on sale. Pick another one.',
+  color_unavailable: 'A color you picked is no longer available. Check your colors.',
   scan_not_orderable:
     'This scan can no longer be ordered from. Pull down on the scan to refresh it, or rescan.',
   too_many_pending:

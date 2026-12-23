@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton } from '../../src/components/BackButton';
 import { Body } from '../../src/components/Body';
 import { Button } from '../../src/components/Button';
+import { ColorPicker } from '../../src/components/ColorPicker';
 import { FitDrawing } from '../../src/components/FitPreview';
 import { Heading } from '../../src/components/Heading';
 import { LegViewer } from '../../src/components/LegViewer';
@@ -15,8 +16,11 @@ import { Screen } from '../../src/components/Screen';
 import { Segmented } from '../../src/components/Segmented';
 import { Stage } from '../../src/components/Stage';
 import { EmptyState, ErrorState } from '../../src/components/StateView';
+import { usePicks } from '../../src/hooks/usePicks';
+import { useProducts } from '../../src/hooks/useProducts';
 import { useDeleteScanSession, useScanSession } from '../../src/hooks/useScans';
 import { computeFitPreview, DEFAULT_TEMPLATE } from '../../src/lib/fitPreview';
+import { guardColors, pickableParts, type GuardColors } from '../../src/lib/guardColors';
 import { fitGuard, plainLeg } from '../../src/lib/guardGeometry';
 import {
   failedStepGuidance,
@@ -30,6 +34,7 @@ import {
   type ScanSession,
   type SessionStatus,
 } from '../../src/lib/library';
+import { pickColor } from '../../src/lib/pickStore';
 import type { Leg } from '../../src/lib/upload';
 import { colors, sizing, spacing } from '../../src/theme/tokens';
 
@@ -46,6 +51,12 @@ export default function ScanDetailScreen() {
   const { session, measurements, loading, error, reload } = useScanSession(key ?? '');
   const { remove, deleting, error: deleteError } = useDeleteScanSession(session);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const { picks: allPicks, lastProductId } = usePicks();
+  // The leg wears the guard looked at last, if the 3D view can draw it.
+  const drawable = useProducts().data.filter((p) => p.drawable && p.purchasable);
+  const guard = drawable.find((p) => p.id === lastProductId) ?? drawable[0];
+  const parts = guard?.colorOptions ?? [];
+  const picks = guard && allPicks[guard.id];
 
   async function deleteThen(rescan: boolean) {
     if (await remove()) {
@@ -144,6 +155,7 @@ export default function ScanDetailScreen() {
           right={session.right ? measurements.get(session.right.id) : undefined}
           status={status}
           loading={loading}
+          paint={guardColors(parts, picks)}
         />
       }
     >
@@ -151,6 +163,16 @@ export default function ScanDetailScreen() {
         <Heading level="h1">{resultTitle(session, status)}</Heading>
         <Body color={colors.textSecondary}>{line}</Body>
       </View>
+
+      {guard && orderable.length > 0 && pickableParts(parts).length > 0 && (
+        <View style={styles.picker}>
+          <ColorPicker
+            parts={parts}
+            picks={picks}
+            onPick={(part, color) => pickColor(guard.id, part, color)}
+          />
+        </View>
+      )}
 
       {error && <ErrorState title="Measurements did not load." onRetry={reload} />}
 
@@ -209,11 +231,13 @@ function ResultStage({
   right,
   status,
   loading,
+  paint,
 }: {
   left: Measurements | undefined;
   right: Measurements | undefined;
   status: SessionStatus;
   loading: boolean;
+  paint: GuardColors;
 }) {
   const insets = useSafeAreaInsets();
   const [picked, setPicked] = useState<Leg>('L');
@@ -256,9 +280,10 @@ function ResultStage({
       >
         <LegViewer
           fit={fit ?? waiting}
+          paint={paint}
           label={fit ? `${LEG_LABEL[leg]} wearing your guard` : 'A leg being measured'}
           intro={fit !== null}
-          fallback={flat?.ok ? <FitDrawing geometry={flat} /> : null}
+          fallback={flat?.ok ? <FitDrawing geometry={flat} paint={paint} /> : null}
           // Remount when the real leg replaces the plain one, so it gets its entrance.
           key={fit ? 'fit' : 'waiting'}
         />
@@ -321,6 +346,7 @@ function LegRow({ leg, scan, pairId }: { leg: Leg; scan: Scan | null; pairId: st
 const styles = StyleSheet.create({
   message: { marginTop: spacing.lg },
   title: { gap: spacing.xs, marginBottom: spacing.lg },
+  picker: { marginBottom: spacing.lg },
   actions: { gap: spacing.sm },
   spinner: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   controls: { alignItems: 'center', gap: spacing.sm },

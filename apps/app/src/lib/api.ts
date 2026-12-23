@@ -2,6 +2,7 @@ import type { ImageSourcePropType } from 'react-native';
 
 import { BRAND_NAME } from '@forms/shared/brand';
 import type { Measurements, OrderStatus } from '@forms/shared';
+import { orderColors, toColorOptions, type ColorPart, type OrderColor } from '@forms/shared/colors';
 
 import guardSingle from '../../assets/products/guard-single.png';
 
@@ -44,6 +45,8 @@ export interface Order {
   /** Set by the admin panel when the order ships. */
   trackingCarrier: string | null;
   trackingNumber: string | null;
+  /** What was picked at checkout; empty for an order with no colors. */
+  colors: readonly OrderColor[];
   createdAt: string;
 }
 
@@ -66,6 +69,10 @@ export interface Product {
   availability: Availability;
   /** isPurchasable(): the client-side mirror of the server refusal. */
   purchasable: boolean;
+  /** Parts and the colors each comes in, set in the admin. Empty: no choice. */
+  colorOptions: readonly ColorPart[];
+  /** This is the guard the 3D view draws, so its colors can be shown on it. */
+  drawable: boolean;
 }
 
 /** Shots of the MVP guard (assets/products/render-guards.py) by product slug,
@@ -74,6 +81,30 @@ export interface Product {
 const BUNDLED_ART: Record<string, Pick<Product, 'image' | 'imageAlt' | 'cutout'>> = {
   'custom-guard': { image: guardSingle, imageAlt: 'Custom shin guard', cutout: true },
 };
+
+/** Placeholder colors for sample mode, not a real material range. */
+const DEMO_COLORS: ColorPart[] = [
+  {
+    id: 'shell',
+    name: 'Shell',
+    colors: [
+      { id: 'yellow', name: 'Yellow', hex: '#edd27a' },
+      { id: 'white', name: 'White', hex: '#f5f4f2' },
+      { id: 'black', name: 'Black', hex: '#1c1816' },
+      { id: 'blue', name: 'Blue', hex: '#2c5fa8' },
+      { id: 'green', name: 'Green', hex: '#2f7d4f' },
+    ],
+  },
+  {
+    id: 'liner',
+    name: 'Liner',
+    colors: [
+      { id: 'red', name: 'Red', hex: '#b0362c' },
+      { id: 'black', name: 'Black', hex: '#1c1816' },
+      { id: 'grey', name: 'Grey', hex: '#a8a39d' },
+    ],
+  },
+];
 
 /**
  * Demo rows for USE_FAKE_DATA mode, so every list screen renders populated in
@@ -92,6 +123,8 @@ const DEMO_PRODUCTS: Product[] = [
     ...BUNDLED_ART['custom-guard'],
     availability: 'available',
     purchasable: true,
+    colorOptions: DEMO_COLORS,
+    drawable: true,
   },
   {
     id: 'demo-keeper-guard',
@@ -101,6 +134,8 @@ const DEMO_PRODUCTS: Product[] = [
     currency: 'usd',
     availability: 'available',
     purchasable: true,
+    colorOptions: [],
+    drawable: false,
   },
 ];
 
@@ -180,6 +215,7 @@ const DEMO_ORDERS: Order[] = [
     currency: 'usd',
     trackingCarrier: null,
     trackingNumber: null,
+    colors: orderColors(DEMO_COLORS, { shell: 'blue', liner: 'grey' }) ?? [],
     createdAt: '2026-08-29T10:02:00.000Z',
   },
   {
@@ -190,6 +226,7 @@ const DEMO_ORDERS: Order[] = [
     currency: 'usd',
     trackingCarrier: 'UPS',
     trackingNumber: '1Z999AA10123456784',
+    colors: [],
     createdAt: '2026-07-14T15:37:00.000Z',
   },
 ];
@@ -256,6 +293,7 @@ export interface OrderQueryRow {
   amount_cents: number | null;
   tracking_carrier: string | null;
   tracking_number: string | null;
+  colors: OrderColor[] | null;
   created_at: string;
   products: { name: string; currency: string } | null;
 }
@@ -271,6 +309,7 @@ export interface ProductQueryRow {
   availability: string;
   display_order: number;
   sizing_modes: string[];
+  color_options: unknown;
   product_images?: ProductImageRow[] | null;
 }
 
@@ -283,6 +322,7 @@ export function toOrder(row: OrderQueryRow): Order {
     currency: row.products?.currency ?? 'usd',
     trackingCarrier: row.tracking_carrier,
     trackingNumber: row.tracking_number,
+    colors: row.colors ?? [],
     createdAt: row.created_at,
   };
 }
@@ -297,6 +337,8 @@ export function toProduct(row: ProductQueryRow): Product {
     currency: row.currency,
     availability: row.availability === 'available' ? 'available' : 'coming_soon',
     purchasable: isPurchasable(row),
+    colorOptions: toColorOptions(row.color_options),
+    drawable: row.slug in BUNDLED_ART,
     ...(image ? { image: { uri: image.uri }, imageAlt: image.alt } : BUNDLED_ART[row.slug]),
   };
 }
@@ -331,7 +373,7 @@ export async function listOrders(): Promise<Order[]> {
   const { data, error } = await getSupabaseClient()
     .from('orders')
     .select(
-      'id, status, amount_cents, tracking_carrier, tracking_number, created_at, products(name, currency)',
+      'id, status, amount_cents, tracking_carrier, tracking_number, colors, created_at, products(name, currency)',
     )
     .order('created_at', { ascending: false })
     .limit(ORDER_LIST_LIMIT);
@@ -349,7 +391,7 @@ export async function listProducts(): Promise<Product[]> {
   const { data, error } = await getSupabaseClient()
     .from('products')
     .select(
-      'id, slug, name, description, base_price_cents, currency, image_url, availability, display_order, sizing_modes, product_images(storage_path, alt_text, is_main)',
+      'id, slug, name, description, base_price_cents, currency, image_url, availability, display_order, sizing_modes, color_options, product_images(storage_path, alt_text, is_main)',
     )
     .eq('active', true)
     .order('display_order')

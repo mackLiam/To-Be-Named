@@ -1,6 +1,6 @@
 import type { Measurements } from '@forms/shared';
 
-import { computeFitPreview, profile, type GuardTemplate } from './fitPreview';
+import { computeFitPreview, DEFAULT_TEMPLATE, profile, type GuardTemplate } from './fitPreview';
 import {
   buildLegGeometry,
   ringsOf,
@@ -264,16 +264,21 @@ export function fitGuard(
 
 const PLAIN_LEG = { length: 380, widths: [66, 84, 102, 100], depths: [74, 94, 114, 108] };
 
-/** A made-up leg for the measuring state. Never presented as the customer's. */
-export function plainLeg(): FittedGuard {
+function plainRings(): Ring3[] {
   const values = { Leg_Length: PLAIN_LEG.length } as Measurements;
   SLICES.forEach((slice, i) => {
     values[sliceKey(slice, 'OW')] = PLAIN_LEG.widths[i]!;
     values[sliceKey(slice, 'OD')] = PLAIN_LEG.depths[i]!;
   });
-  return {
-    leg: tubeMesh(capped(ringsFromMeasurements(values))),
-    guard: null,
-    legLengthMm: PLAIN_LEG.length,
-  };
+  return ringsFromMeasurements(values);
+}
+
+/** A made-up leg for the measuring state. Never presented as the customer's. */
+export function plainLeg(): FittedGuard {
+  return { ...sampleGuard(DEFAULT_TEMPLATE), guard: null };
+}
+
+/** The guard on that same made-up leg, to show it in color before any scan. */
+export function sampleGuard(template: GuardTemplate): FittedGuard {
+  return fitted(plainRings(), template);
 }

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import { PanResponder, StyleSheet, View } from 'react-native';
 import { BufferAttribute, BufferGeometry, type Group } from 'three';
 
+import type { GuardColors } from '../lib/guardColors';
 import type { FittedGuard } from '../lib/guardGeometry';
 import type { TriangleMesh } from '../lib/legGeometry';
 import { INTRO_MS, introAt, isSidewaysDrag, RESTING_YAW, yawToward } from '../lib/viewerMotion';
@@ -25,6 +26,7 @@ export interface Orbit {
 
 interface SceneProps {
   fit: FittedGuard;
+  paint: GuardColors;
   orbit: RefObject<Orbit>;
   /** Play the entrance once. */
   intro: boolean;
@@ -52,7 +54,7 @@ function Part({ mesh, color }: { mesh: TriangleMesh; color: string }) {
   );
 }
 
-function Leg({ fit, orbit, intro }: SceneProps) {
+function Leg({ fit, paint, orbit, intro }: SceneProps) {
   const turn = useRef<Group>(null);
   const guard = useRef<Group>(null);
   const elapsed = useRef(intro ? 0 : INTRO_MS);
@@ -95,8 +97,8 @@ function Leg({ fit, orbit, intro }: SceneProps) {
           <Part mesh={fit.leg} color={colors.modelLeg} />
           {fit.guard && (
             <group ref={guard}>
-              <Part mesh={fit.guard.liner} color={colors.brick[500]} />
-              <Part mesh={fit.guard.shell} color={colors.yellow} />
+              <Part mesh={fit.guard.liner} color={paint.liner} />
+              <Part mesh={fit.guard.shell} color={paint.shell} />
             </group>
           )}
         </group>
@@ -105,7 +107,7 @@ function Leg({ fit, orbit, intro }: SceneProps) {
   );
 }
 
-export default function LegViewerScene({ fit, orbit, intro }: SceneProps) {
+export default function LegViewerScene({ fit, paint, orbit, intro }: SceneProps) {
   const startYaw = useRef(RESTING_YAW);
 
   const responder = useMemo(
@@ -133,7 +135,7 @@ export default function LegViewerScene({ fit, orbit, intro }: SceneProps) {
         <ambientLight intensity={1.2} />
         <directionalLight position={[-2.2, 1.6, 1.8]} intensity={2.6} />
         <directionalLight position={[2.6, 0.6, 0.4]} intensity={1.1} />
-        <Leg fit={fit} orbit={orbit} intro={intro} />
+        <Leg fit={fit} paint={paint} orbit={orbit} intro={intro} />
       </Canvas>
     </View>
   );

@@ -110,7 +110,7 @@ export async function listPipelineJobs(opts: {
 // orders carries no name or currency; both come from the product join.
 const ORDER_COLUMNS =
   'id, user_id, status, amount_cents, product_id, scan_id_left, scan_id_right, ' +
-  'tracking_carrier, tracking_number, remake_of, remake_reason, created_at, updated_at, ' +
+  'tracking_carrier, tracking_number, remake_of, remake_reason, colors, created_at, updated_at, ' +
   'products(name, currency)';
 
 type OrderQueryRow = Omit<OrderRow, 'product_name' | 'currency'> & {
@@ -202,7 +202,7 @@ export async function getPackingSlipOrder(id: string): Promise<SlipOrder | null>
   const client = await serviceClient();
   const { data, error } = await client
     .from('orders')
-    .select('id, scan_id_left, scan_id_right, remake_of, address, products(name)')
+    .select('id, scan_id_left, scan_id_right, remake_of, colors, address, products(name)')
     .eq('id', id)
     .maybeSingle();
   if (error) {
@@ -240,7 +240,7 @@ export async function listPrintQueue(opts: {
   const { data, error } = await client
     .from('orders')
     .select(
-      'id, status, scan_id_left, scan_id_right, remake_of, remake_reason, paid_at, created_at, products(name)',
+      'id, status, scan_id_left, scan_id_right, remake_of, remake_reason, colors, paid_at, created_at, products(name)',
     )
     .in('status', [...PRINT_QUEUE_STATUSES])
     .order('paid_at', { ascending: true, nullsFirst: false })
@@ -449,7 +449,7 @@ export async function lookupCustomerEmail(
 
 const PRODUCT_COLUMNS =
   'id, name, slug, description, base_price_cents, currency, image_url, active, cad_model, ' +
-  'display_order, availability, sizing_modes, updated_at';
+  'display_order, availability, sizing_modes, color_options, updated_at';
 
 export async function listProducts(): Promise<ProductRow[]> {
   if (shouldUseFake()) {

@@ -1,5 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { OrderStatus, ScanStatus } from '@forms/shared';
+import {
+  colorsLabel,
+  orderColors,
+  toColorOptions,
+  type ColorPicks,
+  type OrderColor,
+} from '@forms/shared/colors';
 import type Stripe from 'stripe';
 
 import { hasDeletionRequest } from './account-deletion';
@@ -13,8 +20,8 @@ import { isUuid } from './shop';
  * dependency-injected (same shape as stl.ts) so every branch is unit tested
  * with fakes; app/api/checkout/route.ts only wires the real clients.
  *
- * Trust: the caller supplies ids only. Ownership, leg, scan readiness,
- * product state and the price are all re-derived here from the database via
+ * Trust: the caller supplies ids only (colors included). Ownership, leg, scan
+ * readiness, product state, the colors on offer and the price are all re-derived here from the database via
  * the SERVICE ROLE store, never taken from the request.
  */
 
@@ -33,6 +40,7 @@ export type CheckoutErrorCode =
   | 'account_required'
   | 'account_deleting'
   | 'product_unavailable'
+  | 'color_unavailable'
   | 'scan_not_orderable'
   | 'too_many_pending'
   | 'payments_not_configured'
@@ -45,6 +53,7 @@ export const CHECKOUT_ERROR_STATUS: Record<CheckoutErrorCode, number> = {
   account_required: 403,
   account_deleting: 409,
   product_unavailable: 409,
+  color_unavailable: 409,
   scan_not_orderable: 409,
   too_many_pending: 429,
   payments_not_configured: 501,
@@ -69,6 +78,18 @@ export interface CheckoutRequest {
   product_id: string;
   scan_id_left: string | null;
   scan_id_right: string | null;
+  /** Part id to color id; {} when the product offers no colors. */
+  colors: ColorPicks;
+}
+
+function parsePicks(value: unknown): ColorPicks | null {
+  if (value === null || value === undefined) {
+    return {};
+  }
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    return null;
+  }
+  return Object.values(value).every((id) => typeof id === 'string') ? (value as ColorPicks) : null;
 }
 
 function optionalUuid(value: unknown): string | null | undefined {
@@ -93,13 +114,14 @@ export function parseCheckoutBody(raw: string): CheckoutRequest | null {
   const productId = optionalUuid(body.product_id);
   const left = optionalUuid(body.scan_id_left);
   const right = optionalUuid(body.scan_id_right);
-  if (!productId || left === undefined || right === undefined) {
+  const colors = parsePicks(body.colors);
+  if (!productId || left === undefined || right === undefined || !colors) {
     return null;
   }
   if ((left === null && right === null) || left === right) {
     return null;
   }
-  return { product_id: productId, scan_id_left: left, scan_id_right: right };
+  return { product_id: productId, scan_id_left: left, scan_id_right: right, colors };
 }
 
 export interface OrderPrice {
@@ -203,6 +225,8 @@ export interface CheckoutProduct {
   // purchasable here (lib/catalog.ts isPurchasable).
   availability: string;
   sizing_modes: string[];
+  // Migration 0027; read through toColorOptions.
+  color_options: unknown;
 }
 
 export interface CheckoutScan {
@@ -220,6 +244,8 @@ export interface NewOrder {
   scan_id_right: string | null;
   status: OrderStatus;
   amount_cents: number;
+  /** Snapshot of the picks (0027); null when the product offers no colors. */
+  colors: OrderColor[] | null;
 }
 
 /** The database access checkout needs; production impl below, fakes in tests. */
@@ -313,6 +339,12 @@ export async function handleCheckout(deps: CheckoutDeps): Promise<CheckoutResult
   if (!product || !isPurchasable(product)) {
     return fail('product_unavailable');
   }
+  // Refused rather than defaulted: a color can be withdrawn while the app is
+  // open, and nobody should pay for one they did not choose.
+  const colors = orderColors(toColorOptions(product.color_options), request.colors);
+  if (!colors) {
+    return fail('color_unavailable');
+  }
 
   const wanted: { id: string; leg: 'L' | 'R' }[] = [];
   if (request.scan_id_left) {
@@ -359,6 +391,7 @@ export async function handleCheckout(deps: CheckoutDeps): Promise<CheckoutResult
     scan_id_right: request.scan_id_right,
     status: PENDING,
     amount_cents: price.amount_cents,
+    colors: colors.length > 0 ? colors : null,
   });
 
   let session: { id: string; url: string | null };
@@ -367,6 +400,7 @@ export async function handleCheckout(deps: CheckoutDeps): Promise<CheckoutResult
       buildSessionParams({
         orderId,
         product,
+        colors,
         price,
         email: user.email,
         config: deps.config,
@@ -401,6 +435,7 @@ export async function handleCheckout(deps: CheckoutDeps): Promise<CheckoutResult
 export function buildSessionParams(input: {
   orderId: string;
   product: CheckoutProduct;
+  colors?: readonly OrderColor[];
   price: OrderPrice;
   email: string | null;
   config: CheckoutConfig;
@@ -409,6 +444,7 @@ export function buildSessionParams(input: {
 }): Stripe.Checkout.SessionCreateParams {
   const { orderId, product, price, email, config, now } = input;
   const gates = input.gates ?? CHECKOUT_GATES_OFF;
+  const description = colorsLabel(input.colors);
   return {
     mode: 'payment',
     // Cards only (wallets such as Apple Pay are cards): delayed methods would
@@ -419,7 +455,7 @@ export function buildSessionParams(input: {
         price_data: {
           currency: product.currency,
           unit_amount: price.unit_amount_cents,
-          product_data: { name: product.name },
+          product_data: { name: product.name, ...(description ? { description } : {}) },
         },
         quantity: price.quantity,
       },
@@ -467,7 +503,9 @@ export function supabaseCheckoutStore(client: SupabaseClient): CheckoutStore {
       return check(
         await client
           .from('products')
-          .select('id, name, base_price_cents, currency, active, availability, sizing_modes')
+          .select(
+            'id, name, base_price_cents, currency, active, availability, sizing_modes, color_options',
+          )
           .eq('id', id)
           .maybeSingle(),
       ) as CheckoutProduct | null;

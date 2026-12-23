@@ -77,6 +77,7 @@ describe('startCheckout', () => {
       product_id: 'prod-1',
       scan_id_left: 'scan-l',
       scan_id_right: 'scan-r',
+      colors: {},
     });
   });
 
@@ -109,6 +110,7 @@ describe('startCheckout', () => {
     account_required: 403,
     account_deleting: 409,
     product_unavailable: 409,
+    color_unavailable: 409,
     scan_not_orderable: 409,
     too_many_pending: 429,
     payments_not_configured: 501,
@@ -153,12 +155,23 @@ describe('checkoutRequestBody', () => {
       product_id: 'p',
       scan_id_left: 'scan-l',
       scan_id_right: null,
+      colors: {},
     });
     expect(checkoutRequestBody({ productId: 'p', legs: [RIGHT] })).toEqual({
       product_id: 'p',
       scan_id_left: null,
       scan_id_right: 'scan-r',
+      colors: {},
     });
+  });
+});
+
+describe('checkout colors', () => {
+  it('sends the picked color of every part', () => {
+    const picks = { shell: 'black', liner: 'red' };
+    expect(checkoutRequestBody({ productId: 'p', legs: [LEFT], colors: picks }).colors).toEqual(
+      picks,
+    );
   });
 });
 

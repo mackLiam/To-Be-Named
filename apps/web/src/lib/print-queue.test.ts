@@ -30,6 +30,7 @@ function order(over: Partial<QueueOrder> = {}): QueueOrder {
     scan_id_right: RIGHT,
     remake_of: null,
     remake_reason: null,
+    colors: null,
     paid_at: '2026-07-10T08:48:00Z',
     created_at: '2026-07-10T08:40:00Z',
     status: 'paid',
@@ -201,6 +202,7 @@ describe('packing slip', () => {
     expect(Object.keys(slip).sort()).toEqual([
       'addressLines',
       'addressStatus',
+      'colors',
       'isRemake',
       'legs',
       'product',
@@ -210,6 +212,18 @@ describe('packing slip', () => {
 
   it('ignores non-string address values', () => {
     expect(slipAddressLines({ line1: { nested: true }, country: 'US' })).toEqual(['US']);
+  });
+});
+
+describe('ordered colors', () => {
+  const colors = [
+    { part: 'shell', part_name: 'Shell', color: 'red', color_name: 'Red', hex: '#b0362c' },
+  ];
+
+  it('reach the queue and the slip, and are empty for an order with none', () => {
+    expect(shapeQueueRow({ order: order({ colors }), jobs: [] }, NOW).colors).toEqual(colors);
+    expect(shapeQueueRow({ order: order(), jobs: [] }, NOW).colors).toEqual([]);
+    expect(shapePackingSlip({ ...order({ colors }), address: null }).colors).toEqual(colors);
   });
 });
 

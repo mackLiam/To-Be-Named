@@ -5,6 +5,7 @@
  */
 
 import { ORDER_STATUSES, validateCadModelDescriptor, type OrderStatus } from '@forms/shared';
+import { toColorOptions, validateColorOptions, type ColorPart } from '@forms/shared/colors';
 
 import {
   isAvailability,
@@ -34,6 +35,7 @@ export interface ProductInput {
   display_order: number;
   availability: Availability;
   sizing_modes: SizingMode[];
+  color_options: ColorPart[];
 }
 
 export type ParseResult<T> = { ok: true; value: T } | { ok: false; errors: string[] };
@@ -93,6 +95,15 @@ export function parseProductForm(
     errors.push('Image URL must start with https://.');
   }
 
+  let colorOptions: ColorPart[] = [];
+  try {
+    const parsed: unknown = JSON.parse(form.color_options || '[]');
+    errors.push(...validateColorOptions(parsed));
+    colorOptions = toColorOptions(parsed);
+  } catch {
+    errors.push('Colors could not be read. Reload the page and try again.');
+  }
+
   let cadModel: Record<string, unknown> | null = null;
   if (cadRaw) {
     try {
@@ -137,6 +148,7 @@ export function parseProductForm(
       display_order: displayOrder!,
       availability: availability as Availability,
       sizing_modes: modes,
+      color_options: colorOptions,
     },
   };
 }

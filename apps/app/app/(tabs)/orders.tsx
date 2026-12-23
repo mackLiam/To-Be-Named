@@ -11,10 +11,11 @@ import { EmptyState, ErrorState, LoadingState } from '../../src/components/State
 import { useOrders } from '../../src/hooks/useOrders';
 import { formatMoney } from '../../src/lib/checkout';
 import type { Order } from '../../src/lib/api';
+import { needsOutline } from '../../src/lib/guardColors';
 import { formatSessionDate } from '../../src/lib/library';
 import { ORDER_PROGRESS, ORDER_STEPS, orderReference, trackingUrl } from '../../src/lib/orders';
 import { listView } from '../../src/lib/uiState';
-import { colors, fontFamily, spacing } from '../../src/theme/tokens';
+import { colors, fontFamily, radius, spacing } from '../../src/theme/tokens';
 
 export default function OrdersScreen() {
   const router = useRouter();
@@ -79,6 +80,22 @@ function OrderBlock({ order, first }: { order: Order; first: boolean }) {
       <Body variant="bodySmall" color={colors.textSecondary}>
         Ordered {formatSessionDate(order.createdAt)}, {orderReference(order.id)}
       </Body>
+      {order.colors.length > 0 && (
+        <View style={styles.colors}>
+          {order.colors.map((color) => (
+            <View key={color.part} style={styles.color}>
+              <View
+                style={[
+                  styles.chip,
+                  { backgroundColor: color.hex },
+                  needsOutline(color.hex) && styles.chipOutline,
+                ]}
+              />
+              <Body variant="bodySmall">{`${color.part_name}: ${color.color_name}`}</Body>
+            </View>
+          ))}
+        </View>
+      )}
       {done === null ? (
         <Body variant="bodyStrong" style={styles.sentence}>
           {sentence}
@@ -137,6 +154,10 @@ const styles = StyleSheet.create({
   divider: { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: spacing.lg },
   top: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.md },
   name: { flex: 1 },
+  colors: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.md, rowGap: spacing.xs },
+  color: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  chip: { width: 16, height: 16, borderRadius: radius / 2 },
+  chipOutline: { borderWidth: 1, borderColor: colors.neutral[500] },
   sentence: { marginTop: spacing.sm },
   progress: { marginTop: spacing.md, gap: spacing.sm },
   steps: { flexDirection: 'row', gap: spacing.xs },

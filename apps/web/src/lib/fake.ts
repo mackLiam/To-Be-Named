@@ -1,4 +1,5 @@
 import { MEASUREMENT_KEYS, type MeasurementKey } from '@forms/shared';
+import { orderColors, resolvePicks, type ColorPart } from '@forms/shared/colors';
 
 import { PRINT_QUEUE_STATUSES, type PrintQueueOrder } from './print-queue';
 import type {
@@ -101,6 +102,27 @@ const C1 = '00000000-0000-4000-8000-0000000000c1';
 const C2 = '00000000-0000-4000-8000-0000000000c2';
 const C3 = '00000000-0000-4000-8000-0000000000c3';
 
+// Placeholder colors for development, not a real material range.
+const FAKE_COLORS: ColorPart[] = [
+  {
+    id: 'shell',
+    name: 'Shell',
+    colors: [
+      { id: 'yellow', name: 'Yellow', hex: '#edd27a' },
+      { id: 'black', name: 'Black', hex: '#1c1816' },
+      { id: 'white', name: 'White', hex: '#f5f4f2' },
+    ],
+  },
+  {
+    id: 'liner',
+    name: 'Liner',
+    colors: [
+      { id: 'brick', name: 'Brick', hex: '#b0362c' },
+      { id: 'black', name: 'Black', hex: '#1c1816' },
+    ],
+  },
+];
+
 export const fakeProducts: ProductRow[] = [
   {
     id: C1,
@@ -121,6 +143,7 @@ export const fakeProducts: ProductRow[] = [
     display_order: 0,
     availability: 'available',
     sizing_modes: ['custom'],
+    color_options: FAKE_COLORS,
     updated_at: t('2026-06-20T12:00:00Z'),
   },
   {
@@ -136,6 +159,7 @@ export const fakeProducts: ProductRow[] = [
     display_order: 1,
     availability: 'coming_soon',
     sizing_modes: ['custom'],
+    color_options: [],
     updated_at: t('2026-06-20T12:00:00Z'),
   },
   {
@@ -151,6 +175,7 @@ export const fakeProducts: ProductRow[] = [
     display_order: 2,
     availability: 'coming_soon',
     sizing_modes: ['custom', 'preset_s', 'preset_m', 'preset_l'],
+    color_options: [],
     updated_at: t('2026-06-21T09:00:00Z'),
   },
 ];
@@ -207,6 +232,7 @@ function fakeOrder(
     tracking_number: tracking,
     remake_of: remake?.of ?? null,
     remake_reason: remake?.reason ?? null,
+    colors: orderColors(product.color_options, resolvePicks(product.color_options)),
     created_at: t(created),
     updated_at: t(created),
   };

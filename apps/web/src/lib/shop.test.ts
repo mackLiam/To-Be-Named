@@ -72,8 +72,23 @@ describe('parseProductForm', () => {
         display_order: 3,
         availability: 'coming_soon',
         sizing_modes: ['custom'],
+        color_options: [],
       },
     });
+  });
+
+  it('reads the color editor field and refuses a bad or broken one', () => {
+    const parts = [
+      { id: 'shell', name: 'Shell', colors: [{ id: 'red', name: 'Red', hex: '#b0362c' }] },
+    ];
+    const good = parseProductForm({ ...validForm, color_options: JSON.stringify(parts) });
+    expect(good.ok && good.value.color_options).toEqual(parts);
+    const empty = JSON.stringify([{ id: 'shell', name: 'Shell', colors: [] }]);
+    expect(parseProductForm({ ...validForm, color_options: empty })).toEqual({
+      ok: false,
+      errors: ['Shell needs at least one color.'],
+    });
+    expect(parseProductForm({ ...validForm, color_options: '{' }).ok).toBe(false);
   });
 
   it('treats a missing active checkbox as inactive', () => {

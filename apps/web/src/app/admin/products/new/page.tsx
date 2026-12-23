@@ -40,6 +40,7 @@ export default async function NewProductPage() {
           display_order: '0',
           availability: 'coming_soon',
           sizing_modes: ['custom'],
+          color_options: [],
         }}
       />
     </AdminShell>

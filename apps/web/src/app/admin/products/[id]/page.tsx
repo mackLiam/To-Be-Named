@@ -61,6 +61,7 @@ export default async function EditProductPage({
           display_order: String(product.display_order),
           availability: product.availability,
           sizing_modes: product.sizing_modes,
+          color_options: product.color_options,
         }}
       />
 
