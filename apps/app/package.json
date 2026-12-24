@@ -9,12 +9,12 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@expo-google-fonts/manrope": "^0.4.2",
+    "@expo-google-fonts/manrope": "^0.4.3",
     "@expo-google-fonts/outfit": "^0.4.3",
     "@expo/vector-icons": "^15.0.2",
     "@forms/shared": "workspace:*",
     "@react-three/fiber": "9.8.2",
-    "@supabase/supabase-js": "^2.110.0",
+    "@supabase/supabase-js": "^2.121.0",
     "expo": "~57.0.34",
     "expo-build-properties": "~57.0.24",
     "expo-constants": "~57.0.25",
@@ -34,11 +34,11 @@
     "react-native-screens": "4.26.2",
     "react-native-svg": "15.15.4",
     "react-native-web": "^0.21.2",
-    "three": "0.185.0"
+    "three": "0.188.0"
   },
   "devDependencies": {
     "@types/react": "~19.2.2",
-    "@types/three": "0.185.0",
+    "@types/three": "0.187.0",
     "typescript": "~6.0.3",
     "vitest": "^2"
   }
